@@ -7,7 +7,7 @@ from sqlalchemy import text
 
 from app.config import get_settings
 from app.database import SessionLocal
-from app.routers import admin, alerts, auth, blocklist, campaigns, events, model_health, rules, users, ws
+from app.routers import admin, alerts, auth, blocklist, campaigns, events, login_map, model_health, rules, users, ws
 
 settings = get_settings()
 logger = logging.getLogger("main")
@@ -53,6 +53,7 @@ app.add_middleware(
 
 app.include_router(auth.router)
 app.include_router(admin.router)
+app.include_router(login_map.router)  # trước events: /login-events/map
 app.include_router(events.router)
 app.include_router(alerts.router)
 app.include_router(campaigns.router)

@@ -99,6 +99,69 @@ class PaginatedLoginEvents(BaseModel):
     action_bands: ActionBandsOut  # MR23: biểu đồ vẽ đúng ngưỡng đang dùng thay vì 40/70 cố định của Tuần 4
 
 
+class MapPointOut(BaseModel):
+    """GET /login-events/map — một lần thử có toạ độ GeoIP hợp lệ (vị trí ƯỚC TÍNH theo IP, không phải GPS)."""
+
+    id: int
+    user_id: int | None
+    username: str
+    ip_address: str
+    country: str | None
+    city: str | None
+    latitude: float
+    longitude: float
+    created_at: datetime
+    success: bool
+    risk_score: int | None
+    risk_level: str | None  # normal | suspicious | danger theo action_bands; None khi lần thử chưa có điểm
+    action: str | None  # allow | alert | step_up | lock — hành động đã lưu của lần thử
+    asn: int | None = None
+    is_synthetic: bool
+    alert_id: int | None = None  # sự cố chứa lần thử (nếu có)
+    behaviors: list[str] = []  # nhãn bằng chứng của sự cố đó (luật/mô hình/danh tiếng)
+
+
+class MapTravelEndOut(BaseModel):
+    login_event_id: int
+    ip_address: str
+    country: str | None
+    city: str | None
+    latitude: float
+    longitude: float
+    created_at: datetime
+    success: bool
+    risk_score: int | None
+    action: str | None
+
+
+class MapTravelOut(BaseModel):
+    """Một đường di chuyển bất khả thi: hai lần thử thật trong login_events, số liệu lấy từ bằng chứng luật đã lưu."""
+
+    alert_id: int
+    user_id: int | None
+    username: str
+    origin: MapTravelEndOut
+    destination: MapTravelEndOut
+    distance_km: float | None
+    elapsed_minutes: float | None
+    speed_kmh: float | None
+    risk_score: int | None  # điểm của lần thử phát hiện (đầu đến)
+    risk_level: str | None  # mức của điểm đó theo action_bands
+    incident_risk_score: int  # điểm cao nhất của cả sự cố
+    detected_at: datetime
+    is_synthetic: bool
+
+
+class LoginMapOut(BaseModel):
+    points: list[MapPointOut]
+    travels: list[MapTravelOut]
+    truncated: bool  # còn lần thử có vị trí khác khớp bộ lọc nhưng vượt `limit`
+    limit: int
+    without_location: int  # lần thử khớp bộ lọc nhưng không có vị trí hợp lệ (vẫn có trong bảng log)
+    action_bands: ActionBandsOut
+    generated_at: datetime
+
+
 class AlertOut(BaseModel):
     """Dùng cho GET /alerts (nhiệm vụ 4.3). MR23: một cảnh báo = một sự cố; không còn `alert_type` (chỉ một loại)."""
 
