@@ -15,7 +15,7 @@ import { useAlertsSocket } from "../services/useAlertsSocket";
 const TOAST_DURATION_MS = 6000;
 
 // Dashboard quản trị gồm 4 khu vực, cập nhật real-time qua WebSocket: khi có cảnh báo mới, bảng log và biểu đồ tự làm
-// mới, hiện popup, bản đồ vẽ đường bay nếu sự cố có bằng chứng di chuyển bất khả thi.
+// mới, hiện popup, bản đồ tải lại ngay (ngoài lần tải định kỳ 5 giây của chính nó).
 export default function DashboardPage() {
   const [refreshKey, setRefreshKey] = useState(0);
   const [latestAlert, setLatestAlert] = useState(null);
@@ -54,8 +54,8 @@ export default function DashboardPage() {
       <div className="dashboard-grid">
         <MapPanel latestAlert={latestAlert} />
         <RiskChartPanel refreshKey={refreshKey} />
-        <LogTablePanel refreshKey={refreshKey} />
         <AlertListPanel latestAlert={latestAlert} />
+        <LogTablePanel refreshKey={refreshKey} wide />
       </div>
 
       <BlocklistPanel />

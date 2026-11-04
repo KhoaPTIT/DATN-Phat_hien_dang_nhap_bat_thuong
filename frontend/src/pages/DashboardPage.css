@@ -51,19 +51,27 @@
   box-shadow: var(--shadow-sm);
 }
 
+/* Hàng đầu: bản đồ giám sát chiếm cả chiều ngang; sau đó biểu đồ + cảnh báo, rồi bảng log rộng hết hàng. */
 .dashboard-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  grid-template-rows: repeat(2, 380px);
+  grid-template-rows: 600px;
+  grid-auto-rows: 380px;
   gap: 1.25rem;
   padding: 0.5rem 1.25rem 1.25rem;
+}
+
+.dashboard-panel--map,
+.dashboard-panel--wide {
+  grid-column: 1 / -1;
 }
 
 /* Màn hình hẹp: xếp dọc 1 cột thay vì vỡ layout. */
 @media (max-width: 900px) {
   .dashboard-grid {
     grid-template-columns: 1fr;
-    grid-template-rows: repeat(4, 340px);
+    grid-template-rows: 640px;
+    grid-auto-rows: 340px;
   }
 
   .dashboard-page__header {

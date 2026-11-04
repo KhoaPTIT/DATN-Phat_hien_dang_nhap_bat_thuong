@@ -1,0 +1,97 @@
+.log-table__filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  padding: 0.5rem 0.75rem;
+  border-bottom: 1px solid var(--border);
+  background: #fafbfc;
+}
+
+.log-table__filters input,
+.log-table__filters select {
+  font-size: 0.78rem;
+  padding: 0.3rem 0.5rem;
+}
+
+.log-table__filters input {
+  flex: 1;
+  min-width: 100px;
+}
+
+.log-table__clear-filters {
+  background: transparent;
+  color: var(--text-muted);
+  border: 1px solid var(--border);
+  font-size: 0.75rem;
+  font-weight: 500;
+  padding: 0.3rem 0.6rem;
+}
+
+.log-table__clear-filters:hover {
+  background: var(--danger-bg);
+  color: var(--danger);
+}
+
+.log-table {
+  display: flex;
+  flex-direction: column;
+  overflow: auto; /* bảng rộng cuộn ngang trong khung, không đẩy vỡ layout trang */
+  padding: 0.5rem;
+}
+
+.log-table__table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.82rem;
+}
+
+.log-table__table th {
+  padding: 0.4rem 0.6rem;
+  text-align: left;
+  font-size: 0.72rem;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  color: var(--text-muted);
+  border-bottom: 1px solid var(--border);
+  white-space: nowrap;
+}
+
+.log-table__table td {
+  padding: 0.4rem 0.6rem;
+  text-align: left;
+  border-bottom: 1px solid var(--border);
+  white-space: nowrap;
+}
+
+.log-table__table tbody tr:hover {
+  filter: brightness(0.97);
+}
+
+.risk-row--low {
+  background: var(--success-bg);
+}
+
+.risk-row--medium {
+  background: var(--warning-bg);
+}
+
+.risk-row--high {
+  background: var(--danger-bg);
+}
+
+.log-table__pagination {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.6rem;
+  font-size: 0.8rem;
+  color: var(--text-muted);
+  border-top: 1px solid var(--border);
+}
+
+.log-table__pagination button {
+  padding: 0.35rem 0.7rem;
+  font-size: 0.8rem;
+  font-weight: 500;
+}

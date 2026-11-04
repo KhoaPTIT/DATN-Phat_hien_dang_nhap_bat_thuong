@@ -1,0 +1,126 @@
+.alert-list__filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  padding: 0.5rem 0.75rem;
+  border-bottom: 1px solid var(--border);
+  background: #fafbfc;
+}
+
+.alert-list__filters input,
+.alert-list__filters select {
+  font-size: 0.78rem;
+  padding: 0.3rem 0.5rem;
+}
+
+.alert-list__filters input {
+  flex: 1;
+  min-width: 90px;
+}
+
+.alert-list__clear-filters {
+  background: transparent;
+  color: var(--text-muted);
+  border: 1px solid var(--border);
+  font-size: 0.75rem;
+  font-weight: 500;
+  padding: 0.3rem 0.6rem;
+}
+
+.alert-list__clear-filters:hover {
+  background: var(--danger-bg);
+  color: var(--danger);
+}
+
+.alert-list {
+  overflow: auto;
+  padding: 0.65rem;
+}
+
+.alert-list__items {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.alert-list__item {
+  padding: 0.5rem 0.65rem;
+  border-radius: 6px;
+  font-size: 0.82rem;
+  border-left: 3px solid var(--border);
+  line-height: 1.4;
+}
+
+.alert-list__item strong {
+  color: var(--text-h);
+}
+
+.alert-list__item--low {
+  border-left-color: var(--success);
+  background: var(--success-bg);
+}
+
+.alert-list__item--medium {
+  border-left-color: var(--warning);
+  background: var(--warning-bg);
+}
+
+.alert-list__item--high {
+  border-left-color: var(--danger);
+  background: var(--danger-bg);
+}
+
+.alert-list__feedback {
+  margin-top: 0.4rem;
+  display: flex;
+  gap: 0.4rem;
+  align-items: center;
+}
+
+.alert-list__feedback button {
+  font-size: 0.75rem;
+  padding: 0.2rem 0.5rem;
+  border-radius: 5px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text-h);
+  cursor: pointer;
+}
+
+.alert-list__feedback button:hover:not(:disabled) {
+  background: var(--accent-bg);
+}
+
+.alert-list__feedback button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.alert-list__feedback-done {
+  font-size: 0.75rem;
+  color: var(--text-muted);
+  font-style: italic;
+}
+
+/* Bằng chứng của cả sự cố: thu gọn mặc định, mở ra khi cần xem đủ */
+.alert-list__evidence {
+  margin-top: 0.3rem;
+  font-size: 0.76rem;
+}
+
+.alert-list__evidence summary {
+  cursor: pointer;
+  color: var(--text-muted);
+}
+
+.alert-list__evidence ul {
+  margin: 0.25rem 0 0;
+  padding-left: 1.1rem;
+}
+
+.alert-list__evidence-group {
+  color: var(--text-muted);
+}

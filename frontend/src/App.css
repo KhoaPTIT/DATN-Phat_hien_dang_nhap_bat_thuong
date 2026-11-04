@@ -1,0 +1,101 @@
+.app-nav {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+  padding: 0.75rem 1.25rem;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+  box-shadow: var(--shadow-sm);
+  position: sticky;
+  top: 0;
+  z-index: 10;
+}
+
+.app-nav__brand {
+  font-weight: 700;
+  color: var(--text-h);
+  margin-right: 0.5rem;
+  white-space: nowrap;
+}
+
+.app-nav a {
+  color: var(--text-muted);
+  text-decoration: none;
+  font-size: 0.9rem;
+  font-weight: 500;
+  padding: 0.35rem 0.6rem;
+  border-radius: 6px;
+  white-space: nowrap; /* mỗi link tự xuống dòng nguyên cụm khi hẹp, không vỡ chữ giữa từ */
+}
+
+@media (max-width: 480px) {
+  .app-nav {
+    padding: 0.6rem 0.85rem;
+  }
+
+  .app-nav__brand {
+    font-size: 0.9rem;
+    flex-basis: 100%; /* thương hiệu chiếm trọn dòng đầu, các link xuống dòng dưới */
+  }
+}
+
+.app-nav a:hover {
+  color: var(--text-h);
+  background: var(--accent-bg);
+}
+
+.app-nav a.active {
+  color: var(--accent);
+  background: var(--accent-bg);
+}
+
+.app-nav__logout {
+  margin-left: auto;
+  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  color: var(--text-muted);
+  font-size: 0.85rem;
+  padding: 0.3rem 0.7rem;
+  cursor: pointer;
+}
+
+.app-nav__logout:hover {
+  color: var(--text-h);
+  background: var(--accent-bg);
+}
+
+.app-main {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+
+/* Header của web app mẫu (mục tiêu bị giám sát) — cố tình tối giản, KHÁC hẳn .app-nav của khu quản trị: không có
+   bảng điều hướng, chỉ tên site + một lối nhỏ vào khu quản trị, giống trang đăng nhập khách hàng thật. */
+.site-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.85rem 1.25rem;
+  border-bottom: 1px solid var(--border);
+}
+
+.site-header__brand {
+  font-weight: 700;
+  color: var(--text-h);
+}
+
+.site-header__admin-link {
+  font-size: 0.8rem;
+  color: var(--text-muted);
+  text-decoration: none;
+  padding: 0.3rem 0.5rem;
+  border-radius: 6px;
+}
+
+.site-header__admin-link:hover {
+  color: var(--text-h);
+  background: var(--accent-bg);
+}
