@@ -1,65 +1,65 @@
-"""Mô phỏng kẻ tấn công Naive / VPN / Targeted (MR4), theo giao thức của Wiefling et al. (2022).
+"""Mô phỏng kẻ tấn công Naive / VPN / Targeted, theo giao thức của Wiefling et al. (2022).
 
 Chỉ 141 ca ATO thật (38 ở tương lai) nên không đủ để đánh giá chắc chắn. Giao thức chuẩn của nghiên cứu RBA
-là CHÈN đăng nhập của kẻ tấn công giả định vào lịch sử của user hợp lệ và đo mô hình bắt được bao nhiêu.
+là chèn đăng nhập của kẻ tấn công giả định vào lịch sử của user hợp lệ và đo mô hình bắt được bao nhiêu.
 
-Mỗi đăng nhập giả THÀNH CÔNG (đã có mật khẩu) và THAY THẾ một đăng nhập thật của nạn nhân đúng thời điểm đó (gọi là
-"đăng nhập gốc"; khi tính đặc trưng đăng nhập gốc bị bỏ khỏi luồng sự kiện, nên tổng số đếm được bảo toàn). IP lấy từ một "người cho": đăng nhập thật đầu tiên của NGƯỜI KHÁC thoả điều kiện, xảy ra SAU thời điểm chèn.
+Mỗi đăng nhập giả thành công (đã có mật khẩu) và THAY thế một đăng nhập thật của nạn nhân đúng thời điểm đó (gọi là
+"đăng nhập gốc"; khi tính đặc trưng đăng nhập gốc bị bỏ khỏi luồng sự kiện, nên tổng số đếm được bảo toàn). IP lấy từ một "người cho": đăng nhập thật đầu tiên của người khác thoả điều kiện, xảy ra sau thời điểm chèn.
 
 | Loại | Kẻ tấn công biết gì | Người cho phải | Thuộc tính đăng nhập giả |
 |---|---|---|---|
-| naive    | không biết gì | user khác | IP, ASN, quốc gia, UA, trình duyệt, OS, thiết bị của người cho |
-| vpn      | quốc gia của nạn nhân | user khác, cùng quốc gia với đăng nhập gốc | như naive |
-| targeted | toàn bộ hồ sơ phiên của nạn nhân, trừ IP | user khác, cùng ASN với đăng nhập gốc | quốc gia, ASN, UA, trình duyệt, OS, thiết bị ĐÚNG BẰNG đăng nhập gốc; chỉ IP là của người cho |
+| naive | không biết gì | user khác | IP, ASN, quốc gia, UA, trình duyệt, OS, thiết bị của người cho |
+| vpn | quốc gia của nạn nhân | user khác, cùng quốc gia với đăng nhập gốc | như naive |
+| targeted | toàn bộ hồ sơ phiên của nạn nhân, trừ IP | user khác, cùng ASN với đăng nhập gốc | quốc gia, ASN, UA, trình duyệt, OS, thiết bị đúng bằng đăng nhập gốc; chỉ IP là của người cho |
 
 "Targeted" là kẻ tấn công mạnh nhất có thể theo thuộc tính đăng nhập (cận trên sức mạnh, tức cận dưới của khả năng phát
 hiện): mọi đặc trưng liên quan đến hồ sơ của nạn nhân (mới lạ, Freeman, độ hiếm) giống hệt đăng nhập gốc, chỉ còn IP khác.
 
-Vì sao thiết kế như vậy: mô hình học từ kẻ tấn công mô phỏng dễ học CÁCH MÔ PHỎNG thay vì cách tấn công. Sáu phiên bản
+Vì sao thiết kế như vậy: mô hình học từ kẻ tấn công mô phỏng dễ học cách mô phỏng thay vì cách tấn công. Sáu phiên bản
 đầu của tôi đều để lại dấu vân tay (bảy lỗi, liệt kê dưới đây); mỗi lỗi bị phát hiện nhờ một kết quả tốt quá mức (recall 100% kể cả với Targeted)
 rồi `python -m ml.rba.audit` chỉ ra nhóm đặc trưng nào tách được đăng nhập giả khỏi đăng nhập thật:
-  1. Chèn 2–72 giờ SAU một đăng nhập thật của nạn nhân: khoảng cách giữa các lần đăng nhập ngắn hơn người thật (nhịp).
-     -> nay đăng nhập giả thay thế đúng một đăng nhập thật của nạn nhân (mốc chọn ngẫu nhiên THEO DÒNG, để độ dày
+  1. Chèn 2–72 giờ sau một đăng nhập thật của nạn nhân: khoảng cách giữa các lần đăng nhập ngắn hơn người thật (nhịp).
+     -> nay đăng nhập giả thay thế đúng một đăng nhập thật của nạn nhân (mốc chọn ngẫu nhiên theo dòng, để độ dày
      lịch sử của nạn nhân khớp với đăng nhập hợp lệ dùng làm âm tính).
-  2. Mượn IP của đăng nhập người khác NGAY TRƯỚC mốc chèn: đăng nhập của người cho nằm trong cửa sổ "IP hoạt động 1 giờ
+  2. Mượn IP của đăng nhập người khác NGAY trước mốc chèn: đăng nhập của người cho nằm trong cửa sổ "IP hoạt động 1 giờ
      qua" của đăng nhập giả, nên 100% đăng nhập giả có "IP vừa được người khác dùng" (đăng nhập hợp lệ: 43%).
-     -> nay người cho lấy SAU mốc; đặc trưng chỉ nhìn sự kiện TRƯỚC thời điểm nên đăng nhập của người cho không nằm trong
+     -> nay người cho lấy sau mốc; đặc trưng chỉ nhìn sự kiện trước thời điểm nên đăng nhập của người cho không nằm trong
      ngữ cảnh của đăng nhập giả.
   3. IP hoàn toàn mới (chưa ai từng dùng): độ hiếm IP cực đại, không có lịch sử hạ tầng; riêng nhóm đặc trưng IP đã tách
      được ~96% (đăng nhập hợp lệ gần như luôn dùng IP đã có hoạt động).
-     -> nay IP là IP THẬT của người cho; ngữ cảnh hạ tầng (IP/ASN) của đăng nhập giả là ngữ cảnh của một đăng nhập thật
-     bất kỳ. Đặc trưng của đăng nhập giả tính bằng ĐÚNG pipeline MR3, chỉ lấy đầu ra cho các dòng chèn.
-  4. Hồ sơ Targeted = giá trị HAY GẶP NHẤT của nạn nhân: quen thuộc tối đa (p_user lớn nhất) — nhóm Freeman/độ hiếm tách
+     -> nay IP là IP thật của người cho; ngữ cảnh hạ tầng (IP/ASN) của đăng nhập giả là ngữ cảnh của một đăng nhập thật
+     bất kỳ. Đặc trưng của đăng nhập giả tính bằng đúng pipeline, chỉ lấy đầu ra cho các dòng chèn.
+  4. Hồ sơ Targeted = giá trị HAY gặp nhất của nạn nhân: quen thuộc tối đa (p_user lớn nhất), nhóm Freeman/độ hiếm tách
      được 33–39% ở FPR 1%.
-  5. Hồ sơ Targeted = lần đăng nhập thành công GẦN NHẤT: trong RBA tổng hợp 52% đăng nhập hợp lệ có UA MỚI (41% trình
+  5. Hồ sơ Targeted = lần đăng nhập thành công gần nhất: trong RBA tổng hợp 52% đăng nhập hợp lệ có UA mới (41% trình
      duyệt mới, 22% OS mới) nên lần gần nhất thường là một UA mới xuất hiện một lần: "quen mong manh" (llr_ua trung vị
      −5,1 so với +0,7 của đăng nhập hợp lệ) và vẫn tách 32%. Bất kỳ hồ sơ "quen" nào tôi tự chọn đều lệch phân phối thật.
-     -> nay Targeted biết TRỌN hồ sơ phiên: thuộc tính đúng bằng đăng nhập gốc, không có lựa chọn nào của tôi để lệch.
+     -> nay Targeted biết trọn hồ sơ phiên: thuộc tính đúng bằng đăng nhập gốc, không có lựa chọn nào của tôi để lệch.
   6. Nạn nhân mỗi user một lần (và bộ val loại các user đã là nạn nhân ở bộ khác): user hoạt động nhiều bị đại diện thiếu
      ở phía dương tính nhưng vẫn có mặt ở phía âm tính; mô hình học giá trị thuộc tính của họ = "hợp lệ" (nhóm độ hiếm tách
-     được 95% ở val, kể cả Targeted mimic hoàn hảo). -> nay chọn đăng nhập gốc ĐỀU THEO DÒNG, cho phép cùng user nhiều lần
+     được 95% ở val, kể cả Targeted mimic hoàn hảo). -> nay chọn đăng nhập gốc đều theo dòng, cho phép cùng user nhiều lần
      (sửa đúng nhưng chưa đủ: val vẫn 0,91–0,94).
-  7. CHÈN thay vì THAY THẾ trong luồng sự kiện khi tính đặc trưng: mỗi đăng nhập giả cộng thêm số đếm toàn cục/hạ tầng mà
-     đăng nhập thật (đã tính sẵn ở MR3) không có; giá trị độ hiếm/LLR của đăng nhập giả lệch đều vài phần vạn và LightGBM
+  7. Chèn thay vì THAY thế trong luồng sự kiện khi tính đặc trưng: mỗi đăng nhập giả cộng thêm số đếm toàn cục/hạ tầng mà
+     đăng nhập thật (đã tính sẵn) không có; giá trị độ hiếm/LLR của đăng nhập giả lệch đều vài phần vạn và LightGBM
      (chia thùng theo phân vị, rất mịn ở vùng dày) học được độ lệch ấy. Mức tách tăng theo số đăng nhập giả đã tích luỹ:
-     test ~6–9%, train ~15–18%, val 59–64% (val tích luỹ nhiều nhất). -> nay đăng nhập gốc bị BỎ khỏi luồng sự kiện.
+     test ~6–9%, train ~15–18%, val 59–64% (val tích luỹ nhiều nhất). -> nay đăng nhập gốc bị bỏ khỏi luồng sự kiện.
 
-Hệ quả cần nhớ: kẻ tấn công mô phỏng HOÀ LẪN với người thật về hạ tầng; chúng chỉ khác ở quan hệ với LỊCH SỬ của nạn nhân
+Hệ quả cần nhớ: kẻ tấn công mô phỏng hoà lẫn với người thật về hạ tầng; chúng chỉ khác ở quan hệ với lịch sử của nạn nhân
 (quốc gia/ASN/thiết bị/IP lạ hoặc quen). Tấn công có dấu hiệu hạ tầng rõ (IP tấn công dò mật khẩu hàng loạt) do nhãn
 `Is Attack IP` và mô hình `gbm_attack_ip` phụ trách. Kẻ tấn công bắt chước hoàn hảo cả IP, thiết bị và giờ là giới hạn
 đã biết của mọi hệ thống chấm điểm rủi ro theo thuộc tính đăng nhập. Hai đăng nhập giả có thể chung ASN/IP nên ảnh hưởng nhẹ
-lên đặc trưng của nhau (vài nghìn dòng chèn trên 22 triệu sự kiện); đặc trưng của các dòng THẬT không bị đổi vì chúng đã
-tính sẵn ở MR3 không có dòng chèn.
+lên đặc trưng của nhau (vài nghìn dòng chèn trên 22 triệu sự kiện); đặc trưng của các dòng thật không bị đổi vì chúng đã
+tính sẵn không có dòng chèn.
 
 Chạy:
     cd backend
-    venv\\Scripts\\python.exe -m ml.rba.attackers                    # bộ TEST (nạn nhân giai đoạn test), ~10 phút
-    venv\\Scripts\\python.exe -m ml.rba.attackers --period trainval  # bộ HUẤN LUYỆN (train) và CHỌN MÔ HÌNH (val), ~10 phút
-    venv\\Scripts\\python.exe -m ml.rba.audit                        # KIỂM ĐỊNH dấu vân tay sau mỗi lần sinh
+    venv\\Scripts\\python.exe -m ml.rba.attackers # bộ TEST (nạn nhân giai đoạn test), ~10 phút
+    venv\\Scripts\\python.exe -m ml.rba.attackers --period trainval # bộ huấn luyện (train) và chọn mô hình (val), ~10 phút
+    venv\\Scripts\\python.exe -m ml.rba.audit # kiểm định dấu vân tay sau mỗi lần sinh
 
-Ba bộ (train, val, test) chọn nạn nhân từ ba giai đoạn khác nhau nên không chung đăng nhập gốc; chúng CÓ THỂ chung user
+Ba bộ (train, val, test) chọn nạn nhân từ ba giai đoạn khác nhau nên không chung đăng nhập gốc; chúng có thể chung user
 (user hoạt động nhiều xuất hiện ở cả ba, đúng như khi triển khai). Chỉ user có ATO thật bị loại, để phần đánh giá ngoài trên
-ATO thật luôn sạch. Mô hình học từ kẻ tấn công mô phỏng được chấm trên kẻ tấn công mô phỏng KHÁC và trên ATO thật.
+ATO thật luôn sạch. Mô hình học từ kẻ tấn công mô phỏng được chấm trên kẻ tấn công mô phỏng khác và trên ATO thật.
 """
 
 from __future__ import annotations
@@ -84,7 +84,7 @@ INJECT_ROW_ID_BASE = 4_000_000_000  # bộ test
 INJECT_ROW_ID_BASE_TRAINVAL = 5_000_000_000
 HOUR_US = 3_600 * 1_000_000
 ATTACKER_TYPES = ("naive", "vpn", "targeted")
-DONOR_WINDOWS_HOURS = (1, 24)  # người cho là đăng nhập thoả điều kiện ĐẦU TIÊN sau mốc; không có trong 1 giờ thì tìm tới 24 giờ
+DONOR_WINDOWS_HOURS = (1, 24)  # người cho là đăng nhập thoả điều kiện đầu tiên sau mốc; không có trong 1 giờ thì tìm tới 24 giờ
 PERIOD_END = {"train": splits.TRAIN_END, "val": splits.VAL_END, "test": splits.TEST_END}
 _INT64_MAX = int(np.iinfo(np.int64).max)
 
@@ -106,10 +106,10 @@ def select_victims(
     exclude_users=(),
     id_offset: int = 0,
 ) -> pd.DataFrame:
-    """Nạn nhân = một đăng nhập thật ("đăng nhập gốc") chọn NGẪU NHIÊN ĐỀU THEO DÒNG trong số đăng nhập hợp lệ, thành công, của
+    """Nạn nhân = một đăng nhập thật ("đăng nhập gốc") chọn ngẫu nhiên đều theo dòng trong số đăng nhập hợp lệ, thành công, của
     tài khoản đã có lịch sử (`u_n_success >= 1`) ở `partition`; chia đều cho 3 loại kẻ tấn công. Một user có thể bị chọn nhiều
     lần, đúng theo tỉ lệ đăng nhập của họ (không user nào chiếm quá ~0,2% số dòng nên không ai áp đảo). Nhờ vậy phân phối của
-    đăng nhập gốc — thuộc tính, độ dày lịch sử, thời điểm — KHỚP CHÍNH XÁC đăng nhập hợp lệ dùng làm âm tính khi đánh giá và
+    đăng nhập gốc, thuộc tính, độ dày lịch sử, thời điểm, khớp chính xác đăng nhập hợp lệ dùng làm âm tính khi đánh giá và
     huấn luyện. Chọn mỗi user một lần (kể cả theo dòng) hay loại user đã là nạn nhân ở bộ khác đều làm lệch phân phối này:
     user hoạt động nhiều bị đại diện thiếu ở phía dương tính nhưng vẫn có mặt ở phía âm tính, và mô hình học được giá trị
     thuộc tính đặc trưng của họ (audit: nhóm độ hiếm tách được 95% ở val). Cột: victim_id, attacker_type, uid, anchor_row_id,
@@ -162,7 +162,7 @@ def simulate_attackers(
     donor_rows: pd.DataFrame | None = None,
 ) -> pd.DataFrame:
     """`events_relation`: tên view/bảng có cột row_id, t, uid, ip, asn, country, ua, browser, os, device_type, success.
-    `donor_rows`: DataFrame có cột row_id — các đăng nhập thật được phép làm "người cho" (mặc định mọi đăng nhập thành công
+    `donor_rows`: DataFrame có cột row_id, các đăng nhập thật được phép làm "người cho" (mặc định mọi đăng nhập thành công
     có user). Trả các dòng chèn (cùng cột + victim_id, attacker_type); nạn nhân chưa từng đăng nhập thành công trước
     thời điểm chèn hoặc không có người cho phù hợp (trong 24 giờ sau mốc và trước `period_end_us`) bị bỏ."""
     if "period_end_us" not in victims:
@@ -172,14 +172,14 @@ def simulate_attackers(
 
     if "anchor_row_id" not in victims:
         raise ValueError("victims cần cột anchor_row_id: đăng nhập thật bị thay thế, nguồn hồ sơ của kẻ tấn công Targeted/VPN")
-    # Nạn nhân phải từng đăng nhập thành công TRƯỚC mốc: âm tính khi đánh giá đều là tài khoản đã có lịch sử.
+    # Nạn nhân phải từng đăng nhập thành công trước mốc: âm tính khi đánh giá đều là tài khoản đã có lịch sử.
     con.execute(
         f"""
         CREATE OR REPLACE TEMP TABLE victim_history AS
         SELECT DISTINCT v.victim_id FROM victims v JOIN {events_relation} e ON e.uid = v.uid AND e.t < v.t_inj_us AND e.success
         """
     )
-    # Hồ sơ = thuộc tính của CHÍNH đăng nhập thành công bị thay thế ("đăng nhập gốc"): kẻ tấn công Targeted biết trọn hồ sơ
+    # Hồ sơ = thuộc tính của chính đăng nhập thành công bị thay thế ("đăng nhập gốc"): kẻ tấn công Targeted biết trọn hồ sơ
     # phiên của nạn nhân. Không chọn "hồ sơ hay gặp nhất" hay "lần gần nhất": trong RBA 52% đăng nhập hợp lệ có UA mới nên
     # mọi hồ sơ "quen" tự chọn đều lệch khỏi phân phối đăng nhập hợp lệ và mô hình học được sự lệch đó (xem docstring).
     con.execute(
@@ -250,7 +250,7 @@ def simulate_attackers(
     picked = pd.concat(picks, ignore_index=True)
     if picked.empty:
         return _empty_injected()
-    # targeted: thuộc tính đúng bằng đăng nhập gốc (kể cả quốc gia); chỉ IP (và ASN — đã bằng nhau theo điều kiện chọn người
+    # targeted: thuộc tính đúng bằng đăng nhập gốc (kể cả quốc gia); chỉ IP (và ASN, đã bằng nhau theo điều kiện chọn người
     # cho) là của người cho. naive/vpn: mọi thuộc tính của người cho.
     is_targeted = picked["attacker_type"].eq("targeted")
     injected = picked.assign(
@@ -290,12 +290,12 @@ def compute_attacker_features(
     extra_columns: tuple[str, ...] = (),
     replaced_row_ids=None,
 ) -> pd.DataFrame:
-    """Đặc trưng của các dòng chèn, tính trên (sự kiện thật trước end_us + các dòng chèn) bằng pipeline MR3.
+    """Đặc trưng của các dòng chèn, tính trên (sự kiện thật trước end_us + các dòng chèn) bằng pipeline.
 
-    `replaced_row_ids`: row_id của các đăng nhập gốc bị đăng nhập giả THAY THẾ. Chúng bị BỎ khỏi luồng sự kiện: đăng nhập giả
-    không được cộng thêm vào số đếm toàn cục/hạ tầng mà đăng nhập thật (đã tính sẵn ở MR3 không có dòng chèn) không có. Nếu
-    chỉ CHÈN (không bỏ), mọi giá trị thuộc tính nhận thêm số đếm từ các đăng nhập giả trước đó: độ hiếm/LLR của đăng nhập giả
-    lệch đều một chút so với đăng nhập thật, LightGBM (chia thùng theo phân vị nên rất mịn ở vùng dày) học được độ lệch ấy —
+    `replaced_row_ids`: row_id của các đăng nhập gốc bị đăng nhập giả THAY thế. Chúng bị bỏ khỏi luồng sự kiện: đăng nhập giả
+    không được cộng thêm vào số đếm toàn cục/hạ tầng mà đăng nhập thật (đã tính sẵn không có dòng chèn) không có. Nếu
+    chỉ chèn (không bỏ), mọi giá trị thuộc tính nhận thêm số đếm từ các đăng nhập giả trước đó: độ hiếm/LLR của đăng nhập giả
+    lệch đều một chút so với đăng nhập thật, LightGBM (chia thùng theo phân vị nên rất mịn ở vùng dày) học được độ lệch ấy -
     nhóm độ hiếm tách 59–64% ở val, nơi tích luỹ nhiều đăng nhập giả nhất; thay thế thì tổng số đếm được bảo toàn."""
     columns = ["row_id", "t", "uid", "ip", "asn", "country", "ua", "browser", "os", "device_type", "success"]
     con.register("injected_df", injected[columns])
@@ -354,7 +354,7 @@ def main() -> int:
         MODEL_TABLE_PARQUET,
         columns=["row_id", "ts", "user_id", "partition", "in_warmup", "cur_success", "is_attack_ip", "is_ato", "u_n_success"],
     )
-    # Người cho: đăng nhập thật hợp lệ, thành công, của tài khoản đã có lịch sử — cùng loại dòng với âm tính khi đánh giá,
+    # Người cho: đăng nhập thật hợp lệ, thành công, của tài khoản đã có lịch sử, cùng loại dòng với âm tính khi đánh giá,
     # để ngữ cảnh IP/ASN mượn về giống ngữ cảnh của đăng nhập hợp lệ (không mượn từ IP tấn công đã gắn nhãn).
     donor_rows = model_table.loc[
         (model_table["cur_success"] == 1) & ~model_table["is_attack_ip"] & ~model_table["is_ato"] & ~model_table["in_warmup"]
@@ -385,7 +385,7 @@ def main() -> int:
         injected = injected.assign(period=injected["victim_id"].map(victims.set_index("victim_id")["period"]))
     say(f"sinh {len(injected)} đăng nhập giả: {injected['attacker_type'].value_counts().to_dict()}")
 
-    replaced = victims.loc[victims["victim_id"].isin(injected["victim_id"]), "anchor_row_id"]  # chỉ nạn nhân THẬT SỰ có đăng nhập giả
+    replaced = victims.loc[victims["victim_id"].isin(injected["victim_id"]), "anchor_row_id"]  # chỉ nạn nhân thật sự có đăng nhập giả
     features = compute_attacker_features(con, injected, events_sql, end_us, on_stage=say, extra_columns=extra, replaced_row_ids=replaced)
     features.to_parquet(out_path, index=False)
     say(f"đã ghi {out_path} ({len(features)} dòng)")

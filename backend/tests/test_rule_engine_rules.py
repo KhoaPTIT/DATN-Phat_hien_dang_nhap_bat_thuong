@@ -1,4 +1,4 @@
-"""MR9 — từng luật của rule engine v2: ca dương (phải báo) và ca âm (không được báo) trên dữ liệu tổng hợp nhỏ, chạy qua RuleEngine thật."""
+"""Từng luật của rule engine v2: ca dương (phải báo) và ca âm (không được báo) trên dữ liệu tổng hợp nhỏ, chạy qua RuleEngine thật."""
 
 import random
 
@@ -44,10 +44,10 @@ def test_brute_force_fires_from_the_threshold_within_the_window():
 def test_brute_force_ignores_slow_scattered_or_successful_attempts():
     assert fired(run(RuleEngine(), [make(i * 10) for i in range(4)]), "brute_force") == []  # 4 lần: chưa đủ
     assert fired(run(RuleEngine(), [make(i * 90) for i in range(5)]), "brute_force") == []  # 5 lần nhưng trải 6 phút: cửa sổ 5 phút chỉ còn 4
-    assert fired(run(RuleEngine(), [make(t) for t in (0, 75, 150, 225, 300)]), "brute_force") == []  # lần đầu cách đúng 300 giây: KHÔNG tính (cửa sổ mở)
+    assert fired(run(RuleEngine(), [make(t) for t in (0, 75, 150, 225, 300)]), "brute_force") == []  # lần đầu cách đúng 300 giây: không tính (cửa sổ mở)
     assert fired(run(RuleEngine(), [make(i, username="alice") for i in range(3)] + [make(i + 3, username="bob") for i in range(3)]), "brute_force") == []
     mixed = [make(i, success=(i % 2 == 0)) for i in range(10)]  # 5 sai xen 5 đúng
-    assert fired(run(RuleEngine(), mixed), "brute_force") == [9]  # chỉ đủ 5 lần SAI ở lần thứ 10; nếu đếm cả thành công thì đã báo từ lần thứ 5
+    assert fired(run(RuleEngine(), mixed), "brute_force") == [9]  # chỉ đủ 5 lần sai ở lần thứ 10; nếu đếm cả thành công thì đã báo từ lần thứ 5
     assert fired(run(RuleEngine(), [make(i, success=True) for i in range(20)]), "brute_force") == []
 
 
@@ -136,7 +136,7 @@ def test_password_spray_also_works_per_asn():
 
 
 def test_password_spray_skips_an_office_nat_where_most_attempts_succeed():
-    """MR27: NAT văn phòng lớn — 20 nhân viên mỗi người gõ sai một lần rồi vào được: đúng dáng rải mật khẩu nhưng tỉ lệ thành công 50%."""
+    """NAT văn phòng lớn, 20 nhân viên mỗi người gõ sai một lần rồi vào được: đúng dáng rải mật khẩu nhưng tỉ lệ thành công 50%."""
     office = []
     for i in range(20):
         office += [make(i * 1500, username=f"staff{i}", ip="5.5.5.5"), make(i * 1500 + 30, username=f"staff{i}", ip="5.5.5.5", success=True)]
@@ -146,7 +146,7 @@ def test_password_spray_skips_an_office_nat_where_most_attempts_succeed():
 
 
 def test_wide_asn_scope_findings_are_evidence_that_never_forces_a_minimum_action():
-    """MR27: phạm vi ASN (cả một nhà mạng) của nhồi thông tin / rải mật khẩu không được ép hành động tối thiểu; phạm vi IP vẫn ép."""
+    """Phạm vi ASN (cả một nhà mạng) của nhồi thông tin / rải mật khẩu không được ép hành động tối thiểu; phạm vi IP vẫn ép."""
     stuffing_asn = run(RuleEngine(), [make(i, username=f"u{i % 25}", ip=f"10.1.0.{i % 8}", asn=64500) for i in range(40)])
     assert hit(stuffing_asn[39], "credential_stuffing").forces is False
     spray_asn = run(RuleEngine(), [make(i * 900, username=f"user{i}", ip=f"6.6.{i // 200}.{i % 200}", asn=64501) for i in range(60)])
@@ -155,7 +155,7 @@ def test_wide_asn_scope_findings_are_evidence_that_never_forces_a_minimum_action
     assert hit(stuffing_ip[9], "credential_stuffing").forces is True
 
 
-# ------------------------------------------------------------------------------------------------ MR28: OTP, khoá, nhiều tài khoản
+# ------------------------------------------------------------------------------------------------ OTP, khoá, nhiều tài khoản
 
 
 def test_otp_guessing_fires_once_two_codes_worth_of_wrong_otps_are_recorded():
@@ -210,12 +210,12 @@ def test_multi_account_success_ignores_an_office_ip_people_already_use_and_peopl
     _accounts_with_home(wifi, 6, ua=lambda k: f"UA{k}")  # wifi hội nghị: IP lạ nhưng máy của chính mình
     later = run(wifi, [make(1000 + k, username=f"user{k}", success=True, ip="5.6.7.8", user_agent=f"UA{k}") for k in range(6)])
     assert fired(later, "multi_account_success") == []
-    fresh = RuleEngine()  # tài khoản chưa từng thành công: lần đầu của ai cũng "lạ" — không tính
+    fresh = RuleEngine()  # tài khoản chưa từng thành công: lần đầu của ai cũng "lạ", không tính
     first = run(fresh, [make(k, username=f"new{k}", success=True, ip="5.6.7.8", user_agent="AttackerTool/1.0") for k in range(6)])
     assert fired(first, "multi_account_success") == []
 
 
-# ------------------------------------------------------------------------------------------------ success_burst (MR27)
+# ------------------------------------------------------------------------------------------------ success_burst
 
 
 def test_success_burst_fires_from_the_eighth_success_within_ten_minutes():
@@ -486,7 +486,7 @@ def test_recent_accounts_failures_and_first_logins_are_not_dormant():
     first_ever = run(RuleEngine(), [make(0, success=True, country="US")])
     assert fired(first_ever, "dormant_account_login") == [] and "dormant_account_login" in first_ever[0].skipped
     only_failures = run(RuleEngine(), [make(0, success=False), make(200 * DAY, success=True, country="US")])
-    assert fired(only_failures, "dormant_account_login") == []  # chưa từng có lần THÀNH CÔNG nào để "ngủ đông"
+    assert fired(only_failures, "dormant_account_login") == []  # chưa từng có lần thành công nào để "ngủ đông"
 
 
 # ------------------------------------------------------------------------------------------------ rare_network_login
@@ -559,7 +559,7 @@ def test_datacenter_and_vpn_ranges_are_flagged_in_shadow_mode():
 
 
 def test_anonymizer_new_device_needs_an_anonymizing_ip_and_a_device_new_to_an_account_with_history():
-    """MR29 — luật kết hợp: Tor/VPN/datacenter VÀ thiết bị chưa từng đăng nhập thành công vào tài khoản (đã có lịch sử)."""
+    """Luật kết hợp: Tor/VPN/datacenter và thiết bị chưa từng đăng nhập thành công vào tài khoản (đã có lịch sử)."""
     engine = RuleEngine(intel=intel())
     engine.evaluate(make(0, success=True, ip="113.160.1.1", user_agent="Home browser"))  # lịch sử: alice ở nhà, máy quen
     vpn = hit(engine.evaluate(make(10, success=True, ip="185.159.157.200", user_agent="Attacker browser")), "anonymizer_new_device")

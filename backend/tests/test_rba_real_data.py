@@ -1,7 +1,7 @@
-"""MR2 — kiểm tra các bất biến trên MẪU RBA THẬT (backend/ml/data/rba/rba_sample.parquet).
+"""Kiểm tra các bất biến trên mẫu RBA thật (backend/ml/data/rba/rba_sample.parquet).
 
 Tự bỏ qua nếu chưa chạy `python -m ml.rba.etl` và `python -m ml.rba.sample` (file dữ liệu ~1GB
-không nằm trong git). Đây là bằng chứng cho điều kiện "Xong khi" của MR2: không IP tấn công nào
+không nằm trong git). Đây là bằng chứng cho điều kiện "Xong khi": không IP tấn công nào
 trùng giữa tập huấn luyện và các tập đánh giá.
 """
 

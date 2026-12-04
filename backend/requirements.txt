@@ -1,11 +1,12 @@
 # Tuần 1 — khung backend + kết nối DB
-fastapi==0.115.6
+fastapi==0.165.0  # FINAL_CODE_AUDIT_V2: nâng cùng starlette (0.41.3 có lỗ hổng đã công bố)
+starlette==1.10.0
 uvicorn[standard]==0.34.0
 sqlalchemy==2.0.36
 psycopg2-binary==2.9.10
 alembic==1.14.0
 pydantic-settings==2.7.0
-python-dotenv==1.0.1
+python-dotenv==1.2.4
 
 # Tuần 2 — đăng nhập + dữ liệu giả lập
 bcrypt==4.2.1
@@ -16,7 +17,7 @@ redis==5.2.1
 geoip2==4.8.0
 
 # Tuần 5 — JWT admin & WebSocket
-pyjwt==2.10.1
+pyjwt==2.15.1
 
 # Tuần 7 — ML tầng 3 (Isolation Forest, Local Outlier Factor, Autoencoder-MLP)
 scikit-learn==1.6.0
@@ -32,7 +33,7 @@ duckdb==1.5.5
 user-agents==2.2.0
 
 # Kiểm thử
-pytest==8.3.4
+pytest==9.2.0
 httpx==0.28.1
 fakeredis==2.26.2  # giả lập Redis trong test, không cần Docker khi chạy pytest
 pytest-cov==7.1.0  # MR34: đo độ phủ test

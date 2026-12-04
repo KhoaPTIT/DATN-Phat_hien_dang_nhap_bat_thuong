@@ -130,8 +130,7 @@
   overflow: auto;
 }
 
-/* Đứng SAU .campaign-detail__panel (cùng độ ưu tiên CSS, khai sau mới thắng) — đồ thị cần hiển thị trọn vẹn, không
-   cuộn bên trong như timeline/danh sách tài khoản. */
+/* Khai báo sau .campaign-detail__panel để ghi đè: khung đồ thị không cuộn. */
 .campaign-detail__panel--graph {
   grid-column: 1 / -1;
   max-height: none;

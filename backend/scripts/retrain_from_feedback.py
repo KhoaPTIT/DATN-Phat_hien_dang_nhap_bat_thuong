@@ -1,11 +1,11 @@
-"""MR15 — "Vòng phản hồi": script chạy ĐỊNH KỲ (không phải ngay mỗi lần admin bấm "Đúng"/"Báo nhầm", xem
-`POST /alerts/{id}/feedback` ở `app/routers/alerts.py`) — đọc LẠI TOÀN BỘ `Alert.status` đã có phản hồi
-(`resolved`/`false_positive`), tính lại `threshold_delta` cho TỪNG tài khoản đủ mẫu (`app/detection/adaptive_threshold.py`)
-và GHI ĐÈ `UserRiskProfile` (không cộng dồn theo từng lần chạy — mỗi lần tính LẠI TỪ ĐẦU trên toàn bộ lịch sử phản hồi
+"""Vòng phản hồi: script chạy định kỳ (không phải ngay mỗi lần admin bấm "Đúng"/"Báo nhầm", xem
+`POST /alerts/{id}/feedback` ở `app/routers/alerts.py`), đọc lại toàn bộ `Alert.status` đã có phản hồi
+(`resolved`/`false_positive`), tính lại `threshold_delta` cho từng tài khoản đủ mẫu (`app/detection/adaptive_threshold.py`)
+và GHI đè `UserRiskProfile` (không cộng dồn theo từng lần chạy, mỗi lần tính lại từ đầu trên toàn bộ lịch sử phản hồi
 tích luỹ đến hiện tại, nên kết quả không phụ thuộc đã chạy script này bao nhiêu lần trước đó, chỉ phụ thuộc dữ liệu
-phản hồi HIỆN CÓ — tính chất quan trọng để kiểm chứng bằng mô phỏng nhiều vòng, xem `feedback_loop_sim.py`).
+phản hồi hiện có, tính chất quan trọng để kiểm chứng bằng mô phỏng nhiều vòng, xem `feedback_loop_sim.py`).
 
-KHÔNG PHẢI retrain mô hình học máy — chỉ tính lại một con số (`threshold_delta`) cho mỗi tài khoản, xem lý do ở
+Không phải retrain mô hình học máy, chỉ tính lại một con số (`threshold_delta`) cho mỗi tài khoản, xem lý do ở
 docstring `app/detection/adaptive_threshold.py` và `app/models.py::UserRiskProfile`.
 
 Chạy: cd backend && venv\\Scripts\\python.exe -m scripts.retrain_from_feedback [--dry-run]
@@ -26,8 +26,8 @@ _FEEDBACK_STATUSES = ("resolved", "false_positive")
 
 
 def tally_feedback(db: Session) -> dict[int, tuple[int, int]]:
-    """`{user_id: (tổng phản hồi, số phản hồi "báo nhầm")}` — chỉ tính alert CÓ tài khoản thật (bỏ qua tên đăng nhập
-    không tồn tại, không có `UserRiskProfile` để chỉnh) và ĐÃ có phản hồi (`status` trong `_FEEDBACK_STATUSES`)."""
+    """`{user_id: (tổng phản hồi, số phản hồi "báo nhầm")}`, chỉ tính alert có tài khoản thật (bỏ qua tên đăng nhập
+    không tồn tại, không có `UserRiskProfile` để chỉnh) và đã có phản hồi (`status` trong `_FEEDBACK_STATUSES`)."""
     total = dict(
         db.query(Alert.user_id, func.count(Alert.id))
         .filter(Alert.user_id.isnot(None), Alert.status.in_(_FEEDBACK_STATUSES))
@@ -42,7 +42,7 @@ def tally_feedback(db: Session) -> dict[int, tuple[int, int]]:
 
 def retrain(db: Session, *, dry_run: bool = False) -> list[dict]:
     """Tính lại `threshold_delta` cho mọi tài khoản đủ mẫu, GHI (trừ khi `dry_run`) và trả danh sách thay đổi (kể cả
-    khi delta không đổi — dùng cho báo cáo/mô phỏng, xem `feedback_loop_sim.py`)."""
+    khi delta không đổi, dùng cho báo cáo/mô phỏng, xem `feedback_loop_sim.py`)."""
     changes = []
     for user_id, (feedback_count, false_positive_count) in tally_feedback(db).items():
         if feedback_count < MIN_FEEDBACK_FOR_PERSONAL_THRESHOLD:

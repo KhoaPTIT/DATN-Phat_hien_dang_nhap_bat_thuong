@@ -1,14 +1,14 @@
-# So sánh mô hình trên bộ RBA (MR5–MR6) — bảng đầy đủ
+# So sánh mô hình trên bộ RBA: bảng đầy đủ
 
-> **Ghi chép theo thời điểm (MR5–MR6)** — mô tả và số đo lúc đó, giữ để truy vết; hệ thống đã thay đổi ở các MR sau (đến MR36). Bản hiện hành: [`architecture.md`](architecture.md) · mục lục tài liệu: [`README.md`](README.md).
+> **Ghi chép theo thời điểm**: mô tả và số đo lúc đó, giữ để truy vết; hệ thống đã thay đổi ở các MR sau (đến). Bản hiện hành: [`architecture.md`](architecture.md) · mục lục tài liệu: [`README.md`](README.md).
 
 Sinh bằng `cd backend && venv\Scripts\python.exe -m ml.rba.report all --n-boot 300` ngày 21/09/2026: **13 mô hình × 11 bài**. Mỗi ô là `giá trị [khoảng tin cậy 95%]`.
-> ⚠️ **Cập nhật CP2 (26/09/2026):** bảng này là của 13 mô hình MR6. Bản chốt (`hybrid_cp2` và ba thành phần `_cp2`) được so với bản MR6 trên các bài chính ở [`ml-model-selection.md`](ml-model-selection.md) mục 5; báo cáo đầy đủ của chúng: `python -m ml.rba.report gbm_attack_ip_cp2 gbm_attacker_sim_cp2 isolation_forest_cp2 hybrid_cp2`.
+> **Cập nhật CP2 (26/09/2026):** bảng này là của 13 mô hình Bản chốt (`hybrid_cp2` và ba thành phần `_cp2`) được so với bản trước trên các bài chính ở [`ml-model-selection.md`](ml-model-selection.md) mục 5; báo cáo đầy đủ của chúng: `python -m ml.rba.report gbm_attack_ip_cp2 gbm_attacker_sim_cp2 isolation_forest_cp2 hybrid_cp2`.
 
 Cách đọc, định nghĩa các bài và chỉ số: [`rba-evaluation.md`](rba-evaluation.md). Diễn giải và kết luận: [`ml-evaluation-v2.md`](ml-evaluation-v2.md). Mô hình: [`model-card-rba.md`](model-card-rba.md).
 Dữ liệu là **tổng hợp** ([`rba-data-card.md`](rba-data-card.md)); ATO tương lai chỉ có 38 ca nên khoảng tin cậy rộng.
 
-- Mọi chỉ số dùng **trọng số dân số** (`pop_weight`); bảng này **thay thế** bảng CP1 (MR5), vốn dùng trọng số mẫu và bộ mô phỏng kẻ tấn công còn "dấu vân tay" — xem "Đính chính" trong [`ml-evaluation-v2.md`](ml-evaluation-v2.md).
+- Mọi chỉ số dùng **trọng số dân số** (`pop_weight`); bảng này **thay thế** bảng CP1, vốn dùng trọng số mẫu và bộ mô phỏng kẻ tấn công còn "dấu vân tay", xem "Đính chính" trong [`ml-evaluation-v2.md`](ml-evaluation-v2.md).
 - Các bài `attack_ip/val` và `attacker_val/*` được dùng để **chọn mô hình** (dừng sớm, chọn ρ, chọn thành phần) nên **không phải kết quả**; kết quả báo cáo là `attack_ip/test`, `attack_ip/late`, `ato/future`, `ato/all`, `attacker/*`.
 - Mô hình `gbm_*`, `knn_distance`, `autoencoder`, `hybrid` học từ `train` và không bao giờ thấy 141 ca ATO thật; `random`, `tier2_current`, `freeman_*` không học.
 - Bài `attacker/*` chỉ so với đăng nhập hợp lệ của tài khoản đã có lịch sử; `gbm_attacker_sim` và `hybrid` được huấn luyện trên **họ mô phỏng này** (nạn nhân, giai đoạn và kẻ tấn công khác bộ đánh giá) nên có lợi thế so với các mô hình khác trên các bài này.

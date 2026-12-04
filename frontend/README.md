@@ -1,16 +1,26 @@
-# React + Vite
+# Frontend
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+Giao diện React (Vite) của hệ thống phát hiện đăng nhập bất thường, gồm hai phần:
 
-Currently, two official plugins are available:
+- **Web app mẫu** (`/login`): trang đăng nhập của khách hàng, là hệ thống được giám sát.
+- **Khu quản trị** (`/admin/login`, `/dashboard`...): dashboard giám sát, chiến dịch tấn công, cấu hình luật, hồ sơ rủi ro người dùng.
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+## Chạy
 
-## React Compiler
+```
+npm install
+npm run dev      # http://localhost:5173
+npm run build    # bản build vào dist/
+npm run lint     # kiểm tra lỗi bằng oxlint
+```
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+Địa chỉ backend lấy từ `VITE_API_BASE_URL` trong file `.env` ở thư mục gốc dự án. Hướng dẫn cài đặt đầy đủ:
+[`docs/getting-started.md`](../docs/getting-started.md).
 
-## Expanding the Oxlint configuration
+## Thư mục
 
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and Oxlint's TypeScript related rules in your project.
+| Thư mục | Nội dung |
+|---|---|
+| `src/pages/` | Các trang (đăng nhập, dashboard, chiến dịch, luật, mô hình, hồ sơ người dùng) |
+| `src/components/` | Các khung của dashboard (thẻ số, biểu đồ, bản đồ, log, cảnh báo, khoá tạm...) |
+| `src/services/` | Gọi API (axios), lưu token quản trị, WebSocket cảnh báo, hàm dùng chung |

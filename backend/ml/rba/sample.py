@@ -1,20 +1,20 @@
-"""Lấy mẫu theo user + gán phân vùng train/val/test cho bộ RBA (MR2).
+"""Lấy mẫu theo user + gán phân vùng train/val/test cho bộ RBA.
 
 Chạy (sau `python -m ml.rba.etl`):
     cd backend
     venv\\Scripts\\python.exe -m ml.rba.sample
 
 Nguyên tắc:
-- Lấy mẫu THEO USER và giữ NGUYÊN toàn bộ lịch sử của user được chọn — đặc trưng
+- Lấy mẫu theo USER và giữ nguyên toàn bộ lịch sử của user được chọn, đặc trưng
   theo user (mới lạ, tần suất) cần lịch sử đầy đủ; cắt bớt sự kiện sẽ làm sai.
-- Đủ 100% user có ATO (138 user) — đây là mẫu hiếm nhất, không được bỏ sót.
+- Đủ 100% user có ATO (138 user), đây là mẫu hiếm nhất, không được bỏ sót.
 - Phân tầng theo mức hoạt động vì ~40% user chỉ có 1 lần đăng nhập; lấy ngẫu
   nhiên đều sẽ áp đảo bởi nhóm ít thông tin nhất.
 - Hai "user" khổng lồ bị loại khỏi mẫu (không phải người dùng thật): một là "thùng
   chứa" các lần thử vào tài khoản không tồn tại (14 triệu sự kiện, 0% thành công,
   2 triệu IP), một là client tự động thử lại liên tục (70 nghìn sự kiện, 0% thành
   công, 4 IP). Chúng vẫn nằm trong file Parquet đầy đủ để tính đặc trưng cấp
-  IP/ASN (MR3).
+  IP/ASN.
 - `ua` được thay bằng `ua_hash`: chỉ cần biết "cùng/khác chuỗi UA", không cần
   giữ ~150 ký tự × hàng triệu dòng trong bộ nhớ.
 """

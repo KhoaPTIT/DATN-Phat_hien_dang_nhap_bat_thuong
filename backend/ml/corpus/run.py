@@ -1,25 +1,25 @@
-"""Chạy bộ dữ liệu hiệu chỉnh (MR24) qua CHÍNH pipeline thật và ghi bằng chứng thô từng lần thử.
+"""Chạy bộ dữ liệu hiệu chỉnh qua chính pipeline thật và ghi bằng chứng thô từng lần thử.
 
-Mỗi biến thể: DB SQLite trong bộ nhớ MỚI + fakeredis MỚI (không đụng Postgres/Redis dev), lịch sử ghi thẳng KÈM sổ sách như
-một lần đăng nhập thành công thật (baseline giờ, thiết bị/vị trí quen — bài học MR22), rồi từng lần thử đi qua
-`pipeline._run_detection_pipeline_sync`. Mô hình và tình báo nạp MỘT lần mỗi tiến trình con.
+Mỗi biến thể: DB SQLite trong bộ nhớ mới + fakeredis mới (không đụng Postgres/Redis dev), lịch sử ghi thẳng kèm sổ sách như
+một lần đăng nhập thành công thật (baseline giờ, thiết bị/vị trí quen, bài học), rồi từng lần thử đi qua
+`pipeline._run_detection_pipeline_sync`. Mô hình và tình báo nạp một lần mỗi tiến trình con.
 
-Mỗi lần thử ghi: hành động, điểm, luật đã khớp (kèm shadow), xác suất `hybrid_cp2` và `ml_geo`, luật đã ép hành động — đủ để
-MR25/MR26 tính lại điểm với trọng số/ngưỡng khác mà không chạy lại pipeline. `--with-model-inputs` (MR26) ghi thêm điểm THÔ của
+Mỗi lần thử ghi: hành động, điểm, luật đã khớp (kèm shadow), xác suất `hybrid_cp2` và `ml_geo`, luật đã ép hành động, đủ để
+/ tính lại điểm với trọng số/ngưỡng khác mà không chạy lại pipeline. `--with-model-inputs` ghi thêm điểm thô của
 `hybrid_cp2` (trước ánh xạ điểm -> xác suất), xác suất đuôi từng thành phần và 50 đặc trưng.
 
-MR28: tái hiện CỬA của `POST /login` bằng chính các hàm của nó (`app/detection/gate.py`) — tài khoản/IP đang bị khoá thì lần thử bị từ chối
+tái hiện cửa của `POST /login` bằng chính các hàm của nó (`app/detection/gate.py`), tài khoản/IP đang bị khoá thì lần thử bị từ chối
 ngay, không qua pipeline (ghi `"gated": true`, hành động `lock`); bước `otp_fail` ghi một lần gửi sai mã OTP như `POST /login/verify-otp`.
-Biến thể có thể mang khoá có sẵn (`Variant.locks`). Phép đo chỉ tính lần thử ĐƯỢC CHẤM (`scored`): bỏ bước OTP và lần thử bị từ chối ở cửa.
-Hai chế độ cửa (`--gate`): `setup` (mặc định) — chỉ khoá DỰNG SẴN của kịch bản chặn ở cửa; khoá do pipeline tạo trong biến thể chỉ là bằng
-chứng `blocklist_hit` như MR24–MR27 — để đo "tín hiệu riêng của hành vi có bắt được không" mà không bị tín hiệu khác chặn kẻ tấn công trước;
-`full` — mọi khoá còn hiệu lực đều chặn, như hệ thống chạy thật (số đo của cả hệ thống).
+Biến thể có thể mang khoá có sẵn (`Variant.locks`). Phép đo chỉ tính lần thử được chấm (`scored`): bỏ bước OTP và lần thử bị từ chối ở cửa.
+Hai chế độ cửa (`--gate`): `setup` (mặc định), chỉ khoá dựng sẵn của kịch bản chặn ở cửa; khoá do pipeline tạo trong biến thể chỉ là bằng
+chứng `blocklist_hit`–để đo "tín hiệu riêng của hành vi có bắt được không" mà không bị tín hiệu khác chặn kẻ tấn công trước;
+`full`, mọi khoá còn hiệu lực đều chặn, như hệ thống chạy thật (số đo của cả hệ thống).
 
     cd backend
     venv\\Scripts\\python.exe -m ml.corpus.run --split both --workers 6
     venv\\Scripts\\python.exe -m ml.corpus.run --split both --with-model-inputs --out-dir ml/artifacts/corpus/mr26
-Kết quả: ml/artifacts/corpus/{calibration,evaluation}.jsonl + summary.json (không commit — tái tạo được từ seed). Hành động ghi
-lại là của cấu hình lúc chạy: số "trước" của MR25 dựa trên lần chạy với cấu hình MR24, nên lần chạy sau ghi ra thư mục khác."""
+Kết quả: ml/artifacts/corpus/{calibration,evaluation}.jsonl + summary.json (không commit, tái tạo được từ seed). Hành động ghi
+lại là của cấu hình lúc chạy: số "trước" dựa trên lần chạy với cấu hình, nên lần chạy sau ghi ra thư mục khác."""
 
 from __future__ import annotations
 
@@ -42,7 +42,7 @@ SETUP_LOCK_REASON = "khoá có sẵn của kịch bản (MR28)"
 
 
 def scored(step: dict) -> bool:
-    """Lần thử đi qua pipeline (được chấm) — không phải bước gửi mã OTP, không bị cửa `/login` từ chối vì đang khoá (MR28)."""
+    """Lần thử đi qua pipeline (được chấm), không phải bước gửi mã OTP, không bị cửa `/login` từ chối vì đang khoá."""
     return step.get("kind", "login") == "login" and not step.get("gated", False)
 
 
@@ -81,7 +81,7 @@ def _init_worker(with_model_inputs: bool = False, gate_mode: str = "setup") -> N
     Base.metadata.create_all(bind=engine)
     db = sessionmaker(bind=engine)()
     model_registry.ensure_registered(db)
-    hybrid_runtime._engine = None  # engine riêng của tiến trình này — không mang theo thuộc tính gắn lên singleton ở nơi khác
+    hybrid_runtime._engine = None  # engine riêng của tiến trình này, không mang theo thuộc tính gắn lên singleton ở nơi khác
     hybrid_runtime.load_at_startup(db)
     db.close()
     if not hybrid_runtime.get_engine().ml_available:
@@ -97,7 +97,7 @@ def _init_worker(with_model_inputs: bool = False, gate_mode: str = "setup") -> N
         _capture.append({
             "ml": None if result.ml_probability is None else round(result.ml_probability, 5),
             "ml_geo": None if result.ml_geo_probability is None else round(result.ml_geo_probability, 5),
-            "hits": [[h.rule_id, bool(h.is_shadow), bool(h.forces)] for h in hits],  # forces: MR27 (phạm vi ASN không ép)
+            "hits": [[h.rule_id, bool(h.is_shadow), bool(h.forces)] for h in hits],  # forces: (phạm vi ASN không ép)
             "forced_by": result.overridden_by,
             **(_model_inputs(self, features) if with_model_inputs else {}),
         })
@@ -154,7 +154,7 @@ def _run_variant(args: tuple[str, int]) -> dict:
         update_baseline_after_successful_login(db, user, event)
         record_known_device_if_new(db, user, event.device_fingerprint, h.user_agent)
         record_known_location_if_new(db, user, event.country, event.city)
-    for lock in variant.locks:  # MR28: khoá có sẵn (vd hệ thống vừa tự khoá) — như mục pipeline tự thêm (`added_by="system"`, có hạn dùng)
+    for lock in variant.locks:  # Khoá có sẵn (vd hệ thống vừa tự khoá), như mục pipeline tự thêm (`added_by="system"`, có hạn dùng)
         db.add(BlocklistEntry(kind=lock.kind, value=lock.value.lower() if lock.kind == "username" else lock.value,
                               reason=SETUP_LOCK_REASON, added_by="system", expires_at=BASE_TS + timedelta(seconds=lock.until_s)))
     db.commit()
@@ -170,13 +170,13 @@ def _run_variant(args: tuple[str, int]) -> dict:
             "ip": s.ip.ip, "pool": s.ip.pool, "country": s.ip.country, "asn": s.ip.asn, "ua": s.user_agent[:60],
             "offset_s": round(s.offset_s, 1), "malicious": s.malicious,
         }
-        if s.kind == "otp_fail":  # như `POST /login/verify-otp` gửi sai mã (MR28)
+        if s.kind == "otp_fail":  # như `POST /login/verify-otp` gửi sai mã
             if s.username in user_ids:
                 gate.record_otp_failure(user_ids[s.username], at)
             steps.append({**base, "action": None, "score": None})
             continue
         gdb = factory()
-        try:  # cửa của `POST /login` (MR16 + MR28): đang bị khoá thì từ chối ngay, ghi bộ đếm, không chấm
+        try:  # cửa của `POST /login` ( +): đang bị khoá thì từ chối ngay, ghi bộ đếm, không chấm
             entry = gate.blocking_entry(gdb, username=s.username, ip=s.ip.ip, at=at)
             if entry is not None and _gate_mode == "setup" and entry.reason != SETUP_LOCK_REASON:
                 entry = None  # chế độ `setup`: khoá do pipeline tạo không chặn ở cửa (xem docstring module)

@@ -1,7 +1,7 @@
-"""MR15 — kiểm tra phần THUẦN (tính toán số đo, viết báo cáo) của scripts/feedback_loop_sim.py bằng RoundResult tự
-dựng, KHÔNG gọi `run_simulation()` thật: hàm đó trỏ thẳng `app.detection.pipeline.SessionLocal` và
-`app.detection.rate_counter.redis_client` vào state DÙNG CHUNG cho cả tiến trình (không qua fixture `monkeypatch` nên
-KHÔNG tự hoàn tác) — cùng lý do đã áp dụng cho tests/test_alert_intelligence_sim.py (MR13). Chạy mô phỏng thật:
+"""Kiểm tra phần thuần (tính toán số đo, viết báo cáo) của scripts/feedback_loop_sim.py bằng RoundResult tự
+dựng, không gọi `run_simulation()` thật: hàm đó trỏ thẳng `app.detection.pipeline.SessionLocal` và
+`app.detection.rate_counter.redis_client` vào state dùng CHUNG cho cả tiến trình (không qua fixture `monkeypatch` nên
+không tự hoàn tác), cùng lý do đã áp dụng cho tests/test_alert_intelligence_sim.py. Chạy mô phỏng thật:
 `python -m scripts.feedback_loop_sim` (độc lập, xem docs/feedback-loop.md kết quả đã ghi)."""
 
 from scripts.feedback_loop_sim import RoundResult, SimReport, build_payload, render
@@ -22,8 +22,8 @@ def test_suppressed_from_round_finds_the_first_round_that_stays_quiet_until_the_
 
 
 def test_suppressed_from_round_is_none_if_it_alerts_again_later():
-    """Vòng 3 im lặng nhưng vòng 4 lại báo -> vòng 3 KHÔNG được tính là "đã ngừng hẳn" — suppressed_from_round phải
-    tìm điểm IM LẶNG ĐẾN HẾT, không phải điểm im lặng đầu tiên bất kỳ."""
+    """Vòng 3 im lặng nhưng vòng 4 lại báo -> vòng 3 không được tính là "đã ngừng hẳn", suppressed_from_round phải
+    tìm điểm IM lặng đến hết, không phải điểm im lặng đầu tiên bất kỳ."""
     report = SimReport([_round(1, fp_alerted=True), _round(2, fp_alerted=False), _round(3, fp_alerted=True)])
     assert report.suppressed_from_round is None
 

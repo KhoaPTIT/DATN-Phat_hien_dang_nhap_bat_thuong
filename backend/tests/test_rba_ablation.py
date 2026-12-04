@@ -1,4 +1,4 @@
-"""MR7 — ablation theo nhóm đặc trưng: cấu hình đúng, và phép đo tìm ra đúng nhóm mang tín hiệu."""
+"""Ablation theo nhóm đặc trưng: cấu hình đúng, và phép đo tìm ra đúng nhóm mang tín hiệu."""
 
 import numpy as np
 import pandas as pd
@@ -63,7 +63,7 @@ def test_gbm_ablation_finds_the_group_that_carries_the_attack_signal(world):
     assert recall("tat_ca") > 0.8 and recall("chi:rarity") > 0.8  # tín hiệu nằm ở nhóm độ hiếm và một mình nó đủ
     assert recall("bo:rarity") < 0.2 and recall("chi:cur") < 0.2 and recall("chi:history") < 0.2  # bỏ nó hoặc chỉ dùng nhóm khác thì mất
     assert recall("bo:infra_ip") > 0.8 and recall("bo:cur") > 0.8  # bỏ nhóm không liên quan không đổi
-    assert recall("bo_top1") > 0.8  # còn đặc trưng thứ hai cùng nhóm nên không phụ thuộc MỘT đặc trưng
+    assert recall("bo_top1") > 0.8  # còn đặc trưng thứ hai cùng nhóm nên không phụ thuộc một đặc trưng
     assert recall("bo_top3") < recall("tat_ca")  # nhưng bỏ cả ba đặc trưng đầu (đủ cả hai của nhóm) thì mất
     assert rows["tat_ca"]["removed"] == [] and set(rows["bo:rarity"]["removed"]) == set(FEATURE_GROUPS["rarity"]) and rows["chi:rarity"]["removed"] is None
 

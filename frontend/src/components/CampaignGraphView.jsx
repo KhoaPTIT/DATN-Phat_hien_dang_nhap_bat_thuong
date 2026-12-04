@@ -13,10 +13,10 @@ const KIND_COLOR = {
   device: "var(--success)",
 };
 
-const KIND_ICON = { user: "👤", ip: "🌐", asn: "📡", device: "💻" };
+const KIND_ICON = { user: "TK", ip: "IP", asn: "ASN", device: "TB" };
 
-// Đồ thị liên kết user–IP–ASN–thiết bị để tìm hạ tầng dùng chung. SVG tự vẽ theo bố cục vòng tròn: số node của một
-// chiến dịch nhỏ nên không cần thư viện mô phỏng lực.
+// Đồ thị liên kết tài khoản - IP - ASN - thiết bị của một chiến dịch.
+// Vẽ bằng SVG, các node xếp trên một vòng tròn (mỗi chiến dịch chỉ có vài chục node).
 export default function CampaignGraphView({ graph }) {
   const positions = useMemo(() => {
     const map = {};

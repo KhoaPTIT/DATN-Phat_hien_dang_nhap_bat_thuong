@@ -1,14 +1,14 @@
-"""ETL bộ RBA (MR2): file zip ~8,4GB CSV -> Parquet cột nén, đọc theo chunk.
+"""ETL bộ RBA: file zip ~8,4GB CSV -> Parquet cột nén, đọc theo chunk.
 
 Chạy:
     cd backend
-    venv\\Scripts\\python.exe -m ml.rba.etl              # toàn bộ (~vài phút)
-    venv\\Scripts\\python.exe -m ml.rba.etl --max-rows 200000   # thử nhanh
+    venv\\Scripts\\python.exe -m ml.rba.etl # toàn bộ (~vài phút)
+    venv\\Scripts\\python.exe -m ml.rba.etl --max-rows 200000 # thử nhanh
 
 Chỉ giữ các cột dùng được làm đặc trưng hoặc nhãn (xem docs/rba-data-card.md
 mục 4): bỏ Region, City, Round-Trip Time vì README nói chúng không phản ánh
 quan hệ thật. Kèm thống kê toàn vẹn (đối chiếu cột `index`, thứ tự thời gian)
-ghi ra etl_stats.json — để biết chắc không mất dòng khi đọc.
+ghi ra etl_stats.json, để biết chắc không mất dòng khi đọc.
 """
 
 from __future__ import annotations

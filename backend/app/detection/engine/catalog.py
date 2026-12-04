@@ -1,9 +1,9 @@
-"""Sinh danh mục luật (docs/rule-catalog.md) TỰ ĐỘNG từ sổ đăng ký luật:
+"""Sinh danh mục luật (docs/rule-catalog.md) tự động từ sổ đăng ký luật:
 
     cd backend
-    venv\\Scripts\\python.exe -m app.detection.engine.catalog            # in ra màn hình
-    venv\\Scripts\\python.exe -m app.detection.engine.catalog --write    # ghi docs/rule-catalog.md
-    venv\\Scripts\\python.exe -m app.detection.engine.catalog --check    # thoát mã 1 nếu tệp trong docs/ đã lỗi thời (dùng cho CI)
+    venv\\Scripts\\python.exe -m app.detection.engine.catalog # in ra màn hình
+    venv\\Scripts\\python.exe -m app.detection.engine.catalog --write # ghi docs/rule-catalog.md
+    venv\\Scripts\\python.exe -m app.detection.engine.catalog --check # thoát mã 1 nếu tệp trong docs/ đã lỗi thời (dùng cho CI)
 
 Không sửa tay tệp docs/rule-catalog.md: mọi thứ trong đó (mã, mô tả, mức, MITRE, tham số và mặc định, dữ liệu cần, chế độ) lấy từ chính khai báo `@rule(...)`,
 nên tài liệu không thể lệch khỏi mã. tests/test_rule_engine_catalog.py kiểm tra điều đó.
@@ -64,7 +64,7 @@ def render(registry: Mapping[str, RuleSpec] | None = None) -> str:
     lines = [
         "# Danh mục luật (rule engine v2)",
         "",
-        "> **Tệp này được TỰ SINH** từ sổ đăng ký luật (`python -m app.detection.engine.catalog --write`) — đừng sửa tay. `tests/test_rule_engine_catalog.py` báo lỗi nếu tệp lỗi thời so với mã.",
+        "> **Tệp này được tự SINH** từ sổ đăng ký luật (`python -m app.detection.engine.catalog --write`), đừng sửa tay. `tests/test_rule_engine_catalog.py` báo lỗi nếu tệp lỗi thời so với mã.",
         "",
         "Mã: [`backend/app/detection/engine/`](../backend/app/detection/engine/) · kiểm thử: `tests/test_rule_engine_*.py` · đo từng luật trên log lịch sử: `python -m app.detection.engine.replay` (kết quả trên RBA: [`rule-replay.md`](rule-replay.md)) · ngưỡng đã tinh chỉnh trên train RBA: [`rule-tuning.md`](rule-tuning.md).",
         "",
@@ -87,15 +87,15 @@ def render(registry: Mapping[str, RuleSpec] | None = None) -> str:
         "",
         "## 2. Cách hoạt động",
         "",
-        "- **Đầu vào duy nhất** của mọi luật là `LoginAttempt` (một lần thử đăng nhập đã chuẩn hoá: thời điểm SỰ KIỆN, tên đăng nhập, kết quả, IP, ASN, quốc gia, toạ độ, User-Agent...) và lịch sử tài khoản. Luồng thật (MR12), replay log lịch sử và test đều gọi cùng `RuleEngine.evaluate`; luật không biết dữ liệu đến từ đâu và **không bao giờ đọc nhãn** (`labels`) của log replay.",
-        "- **Thời gian là thời gian của sự kiện**, không phải giờ hệ thống: replay log năm 2020 cho đúng kết quả của năm 2020. Cửa sổ là (đầu, hiện tại] — sự kiện đúng bằng đầu cửa sổ không được tính.",
+        "- **Đầu vào duy nhất** của mọi luật là `LoginAttempt` (một lần thử đăng nhập đã chuẩn hoá: thời điểm sự kiện, tên đăng nhập, kết quả, IP, ASN, quốc gia, toạ độ, User-Agent...) và lịch sử tài khoản. Luồng thật, replay log lịch sử và test đều gọi cùng `RuleEngine.evaluate`; luật không biết dữ liệu đến từ đâu và **không bao giờ đọc nhãn** (`labels`) của log replay.",
+        "- **Thời gian là thời gian của sự kiện**, không phải giờ hệ thống: replay log năm 2020 cho đúng kết quả của năm 2020. Cửa sổ là (đầu, hiện tại], sự kiện đúng bằng đầu cửa sổ không được tính.",
         "- **Trạng thái cửa sổ thời gian** (đếm lần sai, đếm tên/IP/User-Agent khác nhau...) nằm ở `WindowStore`: `MemoryStore` cho replay và test, `RedisStore` cho luồng thật; một bộ test chung chứng minh hai cài đặt cùng hợp đồng và cho cùng kết quả trên lưu lượng ngẫu nhiên. Chi phí mỗi sự kiện bị chặn bởi ngưỡng, không tăng theo độ dài cửa sổ.",
-        "- **Luật khớp là bằng chứng có trọng số** cho hybrid risk engine ([`hybrid-risk-engine.md`](hybrid-risk-engine.md)): trọng số là độ chính xác đã hiệu chỉnh của luật, nên luật ồn tự đóng góp ít. **Luật xác định mang hành động tối thiểu** (MR21): khớp ở chế độ `enforce` thì hành động ít nhất là mức đó (`alert` < `step_up` < `lock`) bất kể điểm — tổng quát hoá cơ chế ghi đè trước đây chỉ dành cho `blocklist_hit`. Mức hiện tại là TẠM THỜI, chốt ở MR25 bằng số đo báo nhầm.",
-        "- **Ba chế độ** cho mỗi luật: `enforce` (bằng chứng + được ép hành động tối thiểu), `shadow` (vẫn chạy, vẫn là bằng chứng có trọng số, nhưng KHÔNG BAO GIỜ tự ép hành động — luật chưa kiểm chứng đủ trên log thật), `off` (không chạy).",
-        "- **Một bộ luật duy nhất** (MR21): tầng 1 (ba luật đếm Redis riêng, Tuần 3) và bảng cộng điểm tay của tầng 2 (Tuần 4) đã xoá; ánh xạ từng thành phần cũ sang luật ở đây: [`rule-unification.md`](rule-unification.md).",
+        "- **Luật khớp là bằng chứng có trọng số** cho hybrid risk engine ([`hybrid-risk-engine.md`](hybrid-risk-engine.md)): trọng số là độ chính xác đã hiệu chỉnh của luật, nên luật ồn tự đóng góp ít. **Luật xác định mang hành động tối thiểu**: khớp ở chế độ `enforce` thì hành động ít nhất là mức đó (`alert` < `step_up` < `lock`) bất kể điểm, tổng quát hoá cơ chế ghi đè trước đây chỉ dành cho `blocklist_hit`. Mức hiện tại là tạm thời bằng số đo báo nhầm.",
+        "- **Ba chế độ** cho mỗi luật: `enforce` (bằng chứng + được ép hành động tối thiểu), `shadow` (vẫn chạy, vẫn là bằng chứng có trọng số, nhưng không BAO giờ tự ép hành động, luật chưa kiểm chứng đủ trên log thật), `off` (không chạy).",
+        "- **Một bộ luật duy nhất**: tầng 1 (ba luật đếm Redis riêng) và bảng cộng điểm tay của tầng 2 đã xoá; ánh xạ từng thành phần cũ sang luật ở đây: [`rule-unification.md`](rule-unification.md).",
         "- **Thiếu dữ liệu ≠ báo động:** luật cần dữ liệu mà lần thử không có (ví dụ chưa có file GeoLite2-ASN) bị **bỏ qua** và `Evaluation.skipped` ghi lý do; luật gặp lỗi được ghi ở `Evaluation.errors` và không ảnh hưởng luật khác hay luồng đăng nhập.",
-        "- **Thông điệp** ngắn tiếng Việt cùng phong cách chuỗi cảnh báo hiện có; ba luật gốc (`brute_force`, `credential_stuffing`, `impossible_travel`) giữ đúng chuỗi và ngưỡng mặc định của luật tầng 1 cũ (đã xoá ở MR21).",
-        "- ⚠️ Ánh xạ MITRE ATT&CK là **gần đúng**: ATT&CK mô tả kỹ thuật của kẻ tấn công, còn luật nhận diện dấu hiệu của chúng trong log đăng nhập.",
+        "- **Thông điệp** ngắn tiếng Việt cùng phong cách chuỗi cảnh báo hiện có; ba luật gốc (`brute_force`, `credential_stuffing`, `impossible_travel`) giữ đúng chuỗi và ngưỡng mặc định của luật tầng 1 cũ (đã xoá).",
+        "- Ánh xạ MITRE ATT&CK là **gần đúng**: ATT&CK mô tả kỹ thuật của kẻ tấn công, còn luật nhận diện dấu hiệu của chúng trong log đăng nhập.",
         "",
         "### Cấu hình",
         "",
@@ -160,7 +160,7 @@ def main(argv: list[str] | None = None) -> int:
     if "--check" in argv:
         current = DOC_PATH.read_text(encoding="utf-8") if DOC_PATH.is_file() else ""
         if current != text:
-            print("docs/rule-catalog.md đã lỗi thời — chạy: python -m app.detection.engine.catalog --write")
+            print("docs/rule-catalog.md đã lỗi thời, chạy: python -m app.detection.engine.catalog --write")
             return 1
         print("docs/rule-catalog.md khớp sổ đăng ký")
         return 0

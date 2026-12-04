@@ -1,4 +1,4 @@
-"""MR22 — phần offline của nguồn `ml_geo`: độ dốc xác suất và bảng cold-start (ml/train.py), bảng điểm làm việc theo kiểu
+"""Phần offline của nguồn `ml_geo`: độ dốc xác suất và bảng cold-start (ml/train.py), bảng điểm làm việc theo kiểu
 bất thường (ml/evaluate.py), bộ sinh dữ liệu có seed (ml/generate_dataset.py). Dữ liệu tổng hợp nhỏ, không cần DB hay
 artifacts đã train."""
 
@@ -20,7 +20,7 @@ BANDS = ActionBands(32, 58, 70)
 
 
 def _frame(n_normal=300, n_anomaly=40, seed=0, successes=10):
-    """Bình thường quanh 0, bất thường lệch xa — đủ để Isolation Forest tách được."""
+    """Bình thường quanh 0, bất thường lệch xa, đủ để Isolation Forest tách được."""
     rng = np.random.default_rng(seed)
     normal = rng.normal(0.0, 1.0, size=(n_normal, len(FEATURE_NAMES)))
     anomaly = rng.normal(4.0, 1.0, size=(n_anomaly, len(FEATURE_NAMES)))
@@ -57,7 +57,7 @@ def test_cold_start_table_reports_the_flagged_share_of_normal_logins_per_history
 
     assert rows["0"] == {"successes_before": "0", "normal_logins": 2, "flagged_share": 0.5}
     assert rows["1"]["flagged_share"] == 1.0 and rows["5-9"]["flagged_share"] == 0.0 and rows["10-19"]["normal_logins"] == 1
-    assert "20+" not in rows  # dòng duy nhất ở nhóm này là bất thường — bảng chỉ đếm đăng nhập BÌNH THƯỜNG
+    assert "20+" not in rows  # dòng duy nhất ở nhóm này là bất thường, bảng chỉ đếm đăng nhập bình thường
 
 
 def _fit(df):
@@ -69,7 +69,7 @@ def _fit(df):
 
 
 def test_past_the_gate_the_ml_geo_decision_is_exactly_the_models_own_threshold():
-    """Điều MR22 khẳng định trong docs: neo xác suất ở ngưỡng alert nên quyết định cảnh báo của tầng 3 không đổi."""
+    """Điều khẳng định trong docs: neo xác suất ở ngưỡng alert nên quyết định cảnh báo của tầng 3 không đổi."""
     df = _frame(successes=10)
     forest, X = _fit(df)
     meta = {"contamination": 0.1, "geo_calibration": {"slope": 48.0}, "cold_start_min_successes": 5}
@@ -90,7 +90,7 @@ def test_the_gate_removes_accounts_below_the_minimum_history():
 
     flagged = forest.predict(X) == -1
     anomaly, past_gate = df.is_anomaly.values == 1, df.successful_login_count_so_far.values >= 5
-    assert (flagged & anomaly & ~past_gate).any()  # có ca mô hình gắn cờ nằm dưới cổng — test có ý nghĩa
+    assert (flagged & anomaly & ~past_gate).any()  # có ca mô hình gắn cờ nằm dưới cổng, test có ý nghĩa
     assert table.loc["ALL (recall)", "ml_geo_mr22"] == pytest.approx((flagged & anomaly & past_gate).sum() / anomaly.sum())
     assert table.loc["ALL (recall)", "model_threshold"] == pytest.approx((flagged & anomaly).sum() / anomaly.sum())
 

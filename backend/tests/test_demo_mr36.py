@@ -1,11 +1,11 @@
-"""MR36 — dữ liệu demo: luôn trỏ vào DB riêng `lad_demo` (không bao giờ DB dev), dữ liệu sinh ra giống nhau mỗi lần và mốc thời gian tính
+"""Dữ liệu demo: luôn trỏ vào DB riêng `lad_demo` (không bao giờ DB dev), dữ liệu sinh ra giống nhau mỗi lần và mốc thời gian tính
 theo lúc chạy (không có lần đăng nhập nào ở tương lai)."""
 
 from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from app.models import Admin, LoginEvent, User, UserBaseline
+from app.models import Admin, KnownDevice, KnownLocation, LoginEvent, User, UserBaseline
 from app.utils.time import ensure_utc
 from scripts import demo
 
@@ -40,7 +40,13 @@ def test_seed_is_repeatable_relative_to_now_and_builds_baselines(db_session):
     assert max(times) <= now - timedelta(hours=11)                       # không có lần đăng nhập ở tương lai
     assert min(times) >= now - timedelta(days=demo.HISTORY_DAYS + 2)
     assert all(e.is_synthetic and e.success for e in events)
+    # Trang hồ sơ đọc thiết bị/vị trí quen từ hai bảng này, lịch sử demo phải có, với mốc thời gian của lịch sử.
+    assert db_session.query(KnownDevice).filter(KnownDevice.user_id == events[0].user_id).count() >= 1
+    locations = db_session.query(KnownLocation).filter(KnownLocation.user_id == events[0].user_id).all()
+    assert locations and all(ensure_utc(loc.first_seen_at) <= ensure_utc(loc.last_seen_at) <= now - timedelta(hours=11) for loc in locations)
 
+    db_session.query(KnownDevice).delete()
+    db_session.query(KnownLocation).delete()
     db_session.query(UserBaseline).delete()
     db_session.query(LoginEvent).delete()
     db_session.query(User).delete()

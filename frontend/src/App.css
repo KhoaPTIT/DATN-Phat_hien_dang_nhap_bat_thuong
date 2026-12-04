@@ -72,8 +72,7 @@
   flex-direction: column;
 }
 
-/* Header của web app mẫu (mục tiêu bị giám sát) — cố tình tối giản, KHÁC hẳn .app-nav của khu quản trị: không có
-   bảng điều hướng, chỉ tên site + một lối nhỏ vào khu quản trị, giống trang đăng nhập khách hàng thật. */
+/* Header của web app mẫu: chỉ có tên site và một link nhỏ vào khu quản trị. */
 .site-header {
   display: flex;
   align-items: center;
@@ -87,15 +86,3 @@
   color: var(--text-h);
 }
 
-.site-header__admin-link {
-  font-size: 0.8rem;
-  color: var(--text-muted);
-  text-decoration: none;
-  padding: 0.3rem 0.5rem;
-  border-radius: 6px;
-}
-
-.site-header__admin-link:hover {
-  color: var(--text-h);
-  background: var(--accent-bg);
-}

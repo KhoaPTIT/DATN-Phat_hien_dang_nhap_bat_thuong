@@ -1,4 +1,4 @@
-"""Kiểm tra nhiệm vụ 7.1 — tầng 3 (ML) không bao giờ chặn luồng đăng nhập,
+"""Kiểm tra nhiệm vụ 7.1, tầng 3 (ML) không bao giờ chặn luồng đăng nhập,
 kể cả khi chưa train model."""
 
 import app.detection.ml_model as ml_model
@@ -44,7 +44,7 @@ def test_predict_works_with_real_trained_model_if_present():
 
 
 def test_predict_matches_sklearn_predict_and_score_samples_exactly_if_trained():
-    """MR20: predict() chấm MỘT lần qua bộ chấm nhanh thay cho predict() + score_samples() của sklearn — cờ bất thường
+    """Predict() chấm một lần qua bộ chấm nhanh thay cho predict() + score_samples() của sklearn, cờ bất thường
     và điểm phải giống hệt cách cũ trên nhiều vector khác nhau, không chỉ đúng dạng."""
     import numpy as np
 
@@ -66,7 +66,7 @@ def test_predict_matches_sklearn_predict_and_score_samples_exactly_if_trained():
 
 
 def test_predict_margin_is_the_distance_to_the_models_own_threshold_if_trained():
-    """MR22: `margin` = offset_ − score_samples, > 0 đúng khi mô hình gắn cờ — đầu vào của geo_probability."""
+    """`Margin` = offset_ − score_samples, > 0 đúng khi mô hình gắn cờ, đầu vào của geo_probability."""
     import numpy as np
 
     _reset_module_cache()

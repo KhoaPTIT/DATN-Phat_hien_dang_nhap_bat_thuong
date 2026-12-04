@@ -1,4 +1,4 @@
-"""MR4 — chỉ số có trọng số: khớp scikit-learn, khớp tính vét cạn trên đường cong ROC, bootstrap đúng."""
+"""Chỉ số có trọng số: khớp scikit-learn, khớp tính vét cạn trên đường cong ROC, bootstrap đúng."""
 
 import numpy as np
 import pytest

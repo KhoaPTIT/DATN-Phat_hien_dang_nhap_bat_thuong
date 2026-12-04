@@ -1,4 +1,4 @@
-"""MR8 — giải thích cảnh báo: SHAP cho LightGBM, z-score fallback cho không giám sát, gộp yếu tố, câu tiếng Việt, ngữ cảnh "thường … nay …"."""
+"""Giải thích cảnh báo: SHAP cho LightGBM, z-score fallback cho không giám sát, gộp yếu tố, câu tiếng Việt, ngữ cảnh "thường … nay …"."""
 
 import math
 
@@ -17,7 +17,7 @@ FLAGS = [f"new_{a}" for a in ("country", "asn", "ip", "ua", "browser", "os", "de
 
 
 def make_table(n=6000, seed=0):
-    """Đăng nhập tổng hợp: IP tấn công (8%) có ip_distinct_users_24h và rare_asn cao — tín hiệu đã biết để kiểm tra giải thích."""
+    """Đăng nhập tổng hợp: IP tấn công (8%) có ip_distinct_users_24h và rare_asn cao, tín hiệu đã biết để kiểm tra giải thích."""
     rng = np.random.default_rng(seed)
     df = pd.DataFrame({name: rng.gamma(2.0, 1.0, n) for name in FEATURE_NAMES})
     for name in FLAGS:

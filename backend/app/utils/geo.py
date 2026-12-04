@@ -1,6 +1,6 @@
 """Tính toán địa lý dùng chung: khoảng cách great-circle giữa hai toạ độ.
 
-Trước MR21 nằm trong `app/detection/rules.py` (tầng 1, đã xoá); luật `impossible_travel` của rule engine v2
+Trước đây nằm trong `app/detection/rules.py` (tầng 1, đã xoá); luật `impossible_travel` của rule engine v2
 (`app/detection/engine/rules_context.py`) và đặc trưng ML tầng 3 (`ml/features.py`) đều dùng hàm này.
 """
 

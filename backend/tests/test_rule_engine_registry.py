@@ -1,4 +1,4 @@
-"""MR9 — sổ đăng ký luật: siêu dữ liệu đầy đủ, kiểm tra khai báo, ép kiểu tham số, cấu hình bật/tắt/shadow."""
+"""Sổ đăng ký luật: siêu dữ liệu đầy đủ, kiểm tra khai báo, ép kiểu tham số, cấu hình bật/tắt/shadow."""
 
 import json
 
@@ -54,8 +54,8 @@ def test_unvalidated_or_noisy_rules_start_in_shadow_mode():
 
 
 def test_original_tier1_thresholds_are_preserved_as_defaults():
-    """Ngưỡng của ba luật tầng 1 gốc (Tuần 3: 5 lần sai/5 phút; 10 lần sai + 5 tên/5 phút từ một IP; 900 km/h — module
-    tầng 1 đã xoá ở MR21, giá trị viết thẳng ở đây làm mốc) phải còn nguyên là mặc định của luật v2 thay thế chúng."""
+    """Ngưỡng của ba luật tầng 1 gốc (Tuần 3: 5 lần sai/5 phút; 10 lần sai + 5 tên/5 phút từ một IP; 900 km/h, module
+    tầng 1 đã xoá, giá trị viết thẳng ở đây làm mốc) phải còn nguyên là mặc định của luật v2 thay thế chúng."""
     assert REGISTRY["brute_force"].defaults() == {"threshold": 5, "window_s": 300}
     stuffing = REGISTRY["credential_stuffing"].defaults()
     assert (stuffing["min_fails"], stuffing["min_users"], stuffing["window_s"]) == (10, 5, 300)

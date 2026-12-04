@@ -1,4 +1,4 @@
-"""MR15 — scripts/retrain_from_feedback.py: đọc Alert.status đã có phản hồi, tính lại UserRiskProfile.threshold_delta."""
+"""Scripts/retrain_from_feedback.py: đọc Alert.status đã có phản hồi, tính lại UserRiskProfile.threshold_delta."""
 
 from datetime import datetime, timezone
 
@@ -79,7 +79,7 @@ def test_dry_run_computes_but_does_not_write_to_the_database(db_session):
 
 
 def test_rerunning_retrain_recomputes_from_scratch_and_can_lower_the_delta_back_down(db_session):
-    """Không cộng dồn theo số lần chạy — chạy lại sau khi có thêm phản hồi "đúng" phải tính LẠI từ đầu trên toàn bộ
+    """Không cộng dồn theo số lần chạy, chạy lại sau khi có thêm phản hồi "đúng" phải tính lại từ đầu trên toàn bộ
     lịch sử hiện có, delta có thể giảm (kể cả về 0), không bị kẹt ở mức đã tăng từ lần chạy trước."""
     alice = _user(db_session, "alice")
     for _ in range(5):

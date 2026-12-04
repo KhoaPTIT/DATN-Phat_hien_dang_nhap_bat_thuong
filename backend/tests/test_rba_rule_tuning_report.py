@@ -1,4 +1,4 @@
-"""MR10 — báo cáo tinh chỉnh: chọn bậc chỉ trên train, các bộ luật gộp, ngân sách đơn điệu, định dạng tài liệu và hồ sơ cấu hình."""
+"""Báo cáo tinh chỉnh: chọn bậc chỉ trên train, các bộ luật gộp, ngân sách đơn điệu, định dạng tài liệu và hồ sơ cấu hình."""
 
 import json
 
@@ -73,7 +73,7 @@ def test_both_procedures_are_recomputed_independently(frame, payload):
         both = next((r for r in range(1, len(ladder.rungs) + 1) if max(_independent_fa(frame, p, ladder.column, r) for p in ("train", "val")) <= RT.PRIMARY_BUDGET), None)
         selected = payload["ladders"][ladder.name]["selected"]
         assert selected["train_only"][str(RT.PRIMARY_BUDGET)] == only and selected["train_val"][str(RT.PRIMARY_BUDGET)] == both, ladder.name
-        assert both is None or only is None or both >= only  # thêm điều kiện không bao giờ làm bậc LỎNG hơn
+        assert both is None or only is None or both >= only  # thêm điều kiện không bao giờ làm bậc lỏng hơn
 
 
 def test_selection_never_looks_at_test_late_or_ato_and_the_original_procedure_not_even_at_val(frame):

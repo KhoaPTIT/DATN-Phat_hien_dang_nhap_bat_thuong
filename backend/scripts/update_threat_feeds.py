@@ -1,11 +1,11 @@
-"""Tải danh sách threat-intel công khai về backend/threat_intel/ (MR1).
+"""Tải danh sách threat-intel công khai về backend/threat_intel/.
 
-Chạy:  python -m scripts.update_threat_feeds
+Chạy: python -m scripts.update_threat_feeds
 
-Nguồn (đều công khai, dạng văn bản thuần, dùng cho rule Tor/VPN/datacenter ở MR9):
+Nguồn (đều công khai, dạng văn bản thuần, dùng cho rule Tor/VPN/datacenter):
   - Tor Project: danh sách exit node chính thức.
   - X4BNet/lists_vpn: dải CIDR datacenter và VPN thương mại (danh sách cộng đồng,
-    KHÔNG đầy đủ và có thể báo nhầm với VPN doanh nghiệp hợp lệ — chỉ là tín hiệu
+    không đầy đủ và có thể báo nhầm với VPN doanh nghiệp hợp lệ, chỉ là tín hiệu
     tham khảo, không phải kết luận).
 
 Mỗi dòng được kiểm tra bằng module ipaddress; nếu bản tải về rỗng/hỏng thì giữ

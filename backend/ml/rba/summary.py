@@ -1,7 +1,7 @@
-"""Bảng tóm tắt từ các báo cáo đã lưu (MR6):  python -m ml.rba.summary
+"""Bảng tóm tắt từ các báo cáo đã lưu: python -m ml.rba.summary
 
 Đọc ml/artifacts/rba_reports/*.json (sinh bởi `python -m ml.rba.report`) và in ma trận mô hình × bài cho từng chỉ số, để
-đưa thẳng vào tài liệu — số trong tài liệu luôn sinh từ báo cáo, không gõ tay.
+đưa thẳng vào tài liệu, số trong tài liệu luôn sinh từ báo cáo, không gõ tay.
 """
 
 from __future__ import annotations

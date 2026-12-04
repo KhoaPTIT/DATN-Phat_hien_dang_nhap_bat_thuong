@@ -1,15 +1,15 @@
-"""Bộ replay (MR9): phát lại log đăng nhập lịch sử qua rule engine v2 và đo TỪNG luật.
+"""Bộ replay: phát lại log đăng nhập lịch sử qua rule engine v2 và đo từng luật.
 
     cd backend
     venv\\Scripts\\python.exe -m app.detection.engine.replay rba --start 2020-02-03 --end 2020-08-01 --out ../docs/rule-replay.md
     venv\\Scripts\\python.exe -m app.detection.engine.replay db --config rules.json
 
-Luồng: bộ chuyển đổi (RBA, bảng `login_events`, hay bất kỳ danh sách nào) sinh `LoginAttempt` THEO THỨ TỰ THỜI GIAN → `replay()` đưa từng lần thử vào
+Luồng: bộ chuyển đổi (RBA, bảng `login_events`, hay bất kỳ danh sách nào) sinh `LoginAttempt` theo thứ tự thời gian → `replay()` đưa từng lần thử vào
 `RuleEngine.evaluate` (cùng đường chấm với luồng thật và test) → `ReplayReport` với số đo của từng luật.
 
-NHÃN (`LoginAttempt.labels`, ví dụ RBA `is_attack_ip`/`is_ato`) chỉ được ĐỌC Ở ĐÂY để chấm điểm luật sau khi engine đã trả kết quả; engine và luật không bao giờ
-thấy chúng (tests/test_rule_engine_engine.py đổi nhãn và kiểm tra kết quả không đổi). Dòng "không nhãn" được coi là hợp lệ — giả định của bộ dữ liệu, không phải sự thật
-tuyệt đối. Các con số là ĐO LƯỜNG MÔ TẢ của luật với tham số cho trước, chưa phải kết quả đã tinh chỉnh (tinh chỉnh ngưỡng là MR10).
+Nhãn (`LoginAttempt.labels`, ví dụ RBA `is_attack_ip`/`is_ato`) chỉ được đọc ở đây để chấm điểm luật sau khi engine đã trả kết quả; engine và luật không bao giờ
+thấy chúng (tests/test_rule_engine_engine.py đổi nhãn và kiểm tra kết quả không đổi). Dòng "không nhãn" được coi là hợp lệ, giả định của bộ dữ liệu, không phải sự thật
+tuyệt đối. Các con số là đo lường mô tả của luật với tham số cho trước, chưa phải kết quả đã tinh chỉnh (tinh chỉnh ngưỡng là).
 """
 
 from __future__ import annotations
@@ -73,16 +73,16 @@ def rss_mb() -> float | None:
         return None
 
 
-# ------------------------------------------------------------------------------------------------ số đo
+# Số đo
 
 
 @dataclass
 class Tally:
-    """Số lần khớp của MỘT luật (hoặc của "bất kỳ luật nào") chia theo nhãn của dòng bị khớp."""
+    """Số lần khớp của một luật (hoặc của "bất kỳ luật nào") chia theo nhãn của dòng bị khớp."""
 
     hits: int = 0
     success_hits: int = 0  # khớp ở lần đăng nhập thành công (phần còn lại: ở lần thất bại)
-    unlabelled: int = 0  # khớp trên dòng KHÔNG nhãn (coi là báo nhầm)
+    unlabelled: int = 0  # khớp trên dòng không nhãn (coi là báo nhầm)
     unlabelled_success: int = 0
     by_label: Counter = field(default_factory=Counter)  # nhãn -> số dòng mang nhãn đó bị khớp
     ips_by_label: dict[str, set[str]] = field(default_factory=dict)  # nhãn -> IP khác nhau bị khớp ít nhất một lần
@@ -126,7 +126,7 @@ class Tally:
 
 
 class LatencyHistogram:
-    """Độ trễ engine mỗi lần thử, gom ô 0,05 ms — đủ chính xác cho trung vị/p95/p99 mà không giữ hàng triệu số."""
+    """Độ trễ engine mỗi lần thử, gom ô 0,05 ms, đủ chính xác cho trung vị/p95/p99 mà không giữ hàng triệu số."""
 
     def __init__(self) -> None:
         self.counts: Counter[int] = Counter()
@@ -182,14 +182,14 @@ class ReplayReport:
     successes: int = 0
     first_ts: float | None = None
     last_ts: float | None = None
-    out_of_order: int = 0  # số lần thử có thời gian nhỏ hơn lần trước — nguồn dữ liệu phải sắp theo thời gian
+    out_of_order: int = 0  # số lần thử có thời gian nhỏ hơn lần trước, nguồn dữ liệu phải sắp theo thời gian
     unlabelled: int = 0
     unlabelled_success: int = 0
     labels: Counter = field(default_factory=Counter)  # nhãn -> số dòng mang nhãn
     label_ips: dict[str, int] = field(default_factory=dict)  # nhãn -> số IP khác nhau
     rules: dict[str, RuleResult] = field(default_factory=dict)
     off_rules: list[str] = field(default_factory=list)  # luật tắt (`off`) trong lần chạy: không chạy nên không có số đo
-    any_enforced: Tally = field(default_factory=Tally)  # có ÍT NHẤT MỘT luật enforce khớp
+    any_enforced: Tally = field(default_factory=Tally)  # có ít nhất một luật enforce khớp
     any_rule: Tally = field(default_factory=Tally)  # có ít nhất một luật khớp (kể cả shadow)
     latency: LatencyHistogram = field(default_factory=LatencyHistogram)
     elapsed_s: float = 0.0
@@ -205,7 +205,7 @@ class ReplayReport:
         return self.events / self.elapsed_s if self.elapsed_s else 0.0
 
     def per_10k(self, count: int) -> float | None:
-        """`count` trên 10.000 đăng nhập THÀNH CÔNG không nhãn — cùng mẫu số với các báo cáo mô hình (báo nhầm trên 10.000 đăng nhập hợp lệ)."""
+        """`count` trên 10.000 đăng nhập thành công không nhãn, cùng mẫu số với các báo cáo mô hình (báo nhầm trên 10.000 đăng nhập hợp lệ)."""
         return None if not self.unlabelled_success else count / self.unlabelled_success * 10_000
 
     def to_dict(self) -> dict[str, Any]:
@@ -223,7 +223,7 @@ class ReplayReport:
         path.write_text(json.dumps(self.to_dict(), ensure_ascii=False, indent=1), encoding="utf-8")
 
 
-# ------------------------------------------------------------------------------------------------ chạy
+# Chạy
 
 
 def replay(
@@ -304,11 +304,11 @@ def replay(
     return report
 
 
-# ------------------------------------------------------------------------------------------------ bộ chuyển đổi: bảng login_events
+# Bộ chuyển đổi: bảng login_events
 
 
 def attempt_from_event(row: Any) -> LoginAttempt:
-    """`LoginEvent` (app/models.py) -> `LoginAttempt`. Bản ghi chưa lưu ASN (thêm ở MR12) nên `asn=None`; nhãn duy nhất là `is_synthetic`."""
+    """`LoginEvent` (app/models.py) -> `LoginAttempt`. Bản ghi chưa lưu ASN (thêm) nên `asn=None`; nhãn duy nhất là `is_synthetic`."""
     created = row.created_at
     if created.tzinfo is None:
         created = created.replace(tzinfo=timezone.utc)  # SQLite trả về mốc thời gian không múi giờ; hệ thống ghi UTC
@@ -319,7 +319,7 @@ def attempt_from_event(row: Any) -> LoginAttempt:
         ip=row.ip_address,
         user_agent=row.user_agent,
         timestamp=created,
-        geo=row,  # LoginEvent có sẵn country/city/latitude/longitude — `from_request` chỉ đọc bốn thuộc tính đó
+        geo=row,  # LoginEvent có sẵn country/city/latitude/longitude, `from_request` chỉ đọc bốn thuộc tính đó
         labels={"is_synthetic": bool(row.is_synthetic)},
     )
 
@@ -339,7 +339,7 @@ def db_attempts(session, *, start: datetime | None = None, end: datetime | None 
         yield attempt_from_event(row)
 
 
-# ------------------------------------------------------------------------------------------------ báo cáo Markdown
+# Báo cáo Markdown
 
 
 def _pct(part: int, whole: int, digits: int = 1) -> str:
@@ -390,7 +390,7 @@ def to_markdown(report: ReplayReport, *, title: str, caveats: Mapping[str, str] 
         "## 2. Số lần khớp và báo nhầm",
         "",
         "\"Báo nhầm\" = khớp trên dòng KHÔNG nhãn (giả định hợp lệ). \"/10.000\" = số lần khớp trên dòng không nhãn, chia cho số đăng nhập thành công không nhãn, nhân 10.000. "
-        "Một luật khớp tối đa một lần cho mỗi lần thử; chưa gộp cảnh báo trùng (MR13), nên luật báo ở MỖI lần thất bại sau khi chạm ngưỡng cho số lớn — cột \"IP không nhãn bị khớp\" (số nguồn khác nhau) phản ánh khối lượng cảnh báo sau khi gộp theo IP.",
+        "Một luật khớp tối đa một lần cho mỗi lần thử; chưa gộp cảnh báo trùng, nên luật báo ở mỗi lần thất bại sau khi chạm ngưỡng cho số lớn — cột \"IP không nhãn bị khớp\" (số nguồn khác nhau) phản ánh khối lượng cảnh báo sau khi gộp theo IP.",
         "",
         "| Luật | Chế độ | Chạy | Bỏ qua | Khớp | Khớp: thành công / thất bại | Khớp trên dòng không nhãn | IP không nhãn bị khớp | /10.000 | Khớp/ngày (không nhãn) |",
         "|---|---|---:|---:|---:|---|---:|---:|---:|---:|",
@@ -467,7 +467,7 @@ def to_markdown(report: ReplayReport, *, title: str, caveats: Mapping[str, str] 
     return "\n".join(lines).rstrip("\n") + "\n"
 
 
-# ------------------------------------------------------------------------------------------------ dòng lệnh
+# Dòng lệnh
 
 
 def _progress_printer(total_label: str = "") -> Callable[[int, float, float], None]:
@@ -479,7 +479,7 @@ def _progress_printer(total_label: str = "") -> Callable[[int, float, float], No
 
 
 def _canonical_command(argv: list[str]) -> str:
-    """Lệnh sinh lại báo cáo ghi trong tiêu đề: chỉ giữ tham số xác định DỮ LIỆU và LUẬT, bỏ đường dẫn đầu ra và tiến độ (chúng thay đổi theo máy/lần chạy)."""
+    """Lệnh sinh lại báo cáo ghi trong tiêu đề: chỉ giữ tham số xác định dữ liệu và luật, bỏ đường dẫn đầu ra và tiến độ (chúng thay đổi theo máy/lần chạy)."""
     ignored, kept, skip_next = {"--out", "--json", "--progress"}, [], False
     for token in argv:
         if skip_next:

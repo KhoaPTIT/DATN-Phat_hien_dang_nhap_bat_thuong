@@ -1,7 +1,7 @@
-"""GET /campaigns, GET /campaigns/{id} — API "chiến dịch" (MR14): chiến dịch được `app/detection/pipeline.py` gán khi
-nhiều tài khoản KHÁC NHAU bị tấn công từ CÙNG hạ tầng (IP/ASN) trong 24h (`app/detection/campaign_correlation.py`).
+"""GET /campaigns, GET /campaigns/{id}, API "chiến dịch": chiến dịch được `app/detection/pipeline.py` gán khi
+nhiều tài khoản khác nhau bị tấn công từ cùng hạ tầng (IP/ASN) trong 24h (`app/detection/campaign_correlation.py`).
 
-Yêu cầu JWT admin hợp lệ (nhiệm vụ 5.1) — xem app/dependencies.py.
+Yêu cầu JWT admin hợp lệ, xem app/dependencies.py.
 """
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -25,8 +25,8 @@ router = APIRouter()
 
 
 def _targeted_accounts_count(db: Session, campaign_id: int) -> int:
-    """Số tài khoản KHÁC NHAU bị nhắm: user_id khác NULL đếm phân biệt, CỘNG 1 nếu có ít nhất một alert nhắm vào
-    tên đăng nhập KHÔNG TỒN TẠI (mọi tên không tồn tại gộp thành một mục "tài khoản không tồn tại" trên UI)."""
+    """Số tài khoản khác nhau bị nhắm: user_id khác NULL đếm phân biệt, cộng 1 nếu có ít nhất một alert nhắm vào
+    tên đăng nhập không tồn tại (mọi tên không tồn tại gộp thành một mục "tài khoản không tồn tại" trên UI)."""
     distinct_users = db.query(func.count(func.distinct(Alert.user_id))).filter(Alert.campaign_id == campaign_id, Alert.user_id.isnot(None)).scalar() or 0
     has_unknown = db.query(Alert.id).filter(Alert.campaign_id == campaign_id, Alert.user_id.is_(None)).first() is not None
     return distinct_users + (1 if has_unknown else 0)

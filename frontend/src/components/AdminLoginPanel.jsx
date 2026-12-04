@@ -4,11 +4,11 @@ import { apiClient } from "../services/api";
 import "./BlocklistPanel.css";
 
 const LIMIT = 20;
-const OUTCOME_LABELS = { success: "✅ Thành công", failed: "❌ Sai mật khẩu", rejected: "⛔ Bị từ chối" };
+const OUTCOME_LABELS = { success: "Thành công", failed: "Sai mật khẩu", rejected: "Bị từ chối" };
 const SCOPE_LABELS = { ip: "quá nhiều lần sai từ IP này", account: "quá nhiều lần sai vào tài khoản này" };
 
-// Nhật ký đăng nhập quản trị (GET /admin/login-attempts, đọc từ audit_log). "IP quen" = IP đã từng đăng nhập quản trị
-// thành công bằng tên đó; lần sai từ IP lạ và IP quen được đếm riêng.
+// Nhật ký đăng nhập quản trị (GET /admin/login-attempts).
+// "IP quen" là IP đã từng đăng nhập quản trị thành công bằng tên đó.
 export default function AdminLoginPanel() {
   const [attempts, setAttempts] = useState(null);
   const [error, setError] = useState(null);
@@ -19,7 +19,9 @@ export default function AdminLoginPanel() {
     apiClient
       .get("/admin/login-attempts", { params: { limit: LIMIT } })
       .then((res) => {
-        if (!cancelled) setAttempts(res.data);
+        if (cancelled) return;
+        setAttempts(res.data);
+        setError(null); // lỗi tạm thời không được dính lại sau lần tải thành công
       })
       .catch(() => {
         if (!cancelled) setError("Không tải được nhật ký đăng nhập quản trị.");
@@ -33,8 +35,8 @@ export default function AdminLoginPanel() {
     <section className="dashboard-panel blocklist-panel" aria-label="Đăng nhập quản trị gần đây">
       <h2>
         Đăng nhập quản trị gần đây
-        <button type="button" className="blocklist-panel__refresh" onClick={() => setReloadKey((k) => k + 1)} title="Làm mới">
-          🔄
+        <button type="button" className="blocklist-panel__refresh" onClick={() => setReloadKey((k) => k + 1)}>
+          Làm mới
         </button>
       </h2>
       <div className="dashboard-panel__body">
@@ -63,7 +65,10 @@ export default function AdminLoginPanel() {
               {attempts.map((a) => (
                 <tr key={a.id}>
                   <td>{new Date(a.created_at).toLocaleString("vi-VN")}</td>
-                  <td title={a.refused_scope ? SCOPE_LABELS[a.refused_scope] : ""}>
+                  <td
+                    title={a.refused_scope ? SCOPE_LABELS[a.refused_scope] : ""}
+                    className={a.outcome === "success" ? "result-ok" : "result-fail"}
+                  >
                     {OUTCOME_LABELS[a.outcome] ?? a.outcome}
                   </td>
                   <td className="blocklist-panel__value">{a.username}</td>
@@ -71,7 +76,7 @@ export default function AdminLoginPanel() {
                     {a.ip} <span className="blocklist-panel__added-by">({a.familiar_ip ? "IP quen" : "IP lạ"})</span>
                   </td>
                   <td className="blocklist-panel__reason" title={a.user_agent ?? ""}>
-                    {a.user_agent ?? "—"}
+                    {a.user_agent ?? "-"}
                   </td>
                 </tr>
               ))}

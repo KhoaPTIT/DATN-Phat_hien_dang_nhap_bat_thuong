@@ -1,4 +1,4 @@
-"""MR2 — lấy mẫu theo user và kiểm tra bất biến (dùng dữ liệu tổng hợp nhỏ, không cần file RBA thật)."""
+"""Lấy mẫu theo user và kiểm tra bất biến (dùng dữ liệu tổng hợp nhỏ, không cần file RBA thật)."""
 
 import numpy as np
 import pandas as pd

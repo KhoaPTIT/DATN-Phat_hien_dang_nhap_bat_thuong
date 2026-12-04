@@ -3,10 +3,17 @@ import { useEffect, useState } from "react";
 import { apiClient } from "../services/api";
 import "./RulesPage.css";
 
-// Mọi luật đang chạy (Bật hoặc Theo dõi) đều góp bằng chứng có trọng số vào điểm rủi ro; chỉ luật "Bật" mới được ép
-// hành động tối thiểu của nó (min_action).
-const MODE_LABELS = { enforce: "Bật", shadow: "Theo dõi (không tự ép hành động)", off: "Tắt" };
+// Luật ở chế độ "Bật" hay "Chỉ theo dõi" đều góp bằng chứng vào điểm rủi ro;
+// chỉ luật "Bật" mới áp hành động tối thiểu (min_action).
+const MODE_LABELS = { enforce: "Bật", shadow: "Chỉ theo dõi", off: "Tắt" };
 const MIN_ACTION_LABELS = { alert: "cảnh báo", step_up: "xác thực thêm (OTP)", lock: "khoá tạm" };
+const SEVERITY_LABELS = { high: "mức cao", medium: "mức trung bình", low: "mức thấp" };
+
+// Nhãn tham số: mô tả tiếng Việt viết hoa chữ đầu (tên kỹ thuật trong cấu hình hiện khi rê chuột)
+function paramLabel(param) {
+  const text = param.description || param.name;
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
 
 function paramInput(param, value, onChange) {
   if (param.kind === "bool") {
@@ -36,11 +43,12 @@ function paramInput(param, value, onChange) {
   );
 }
 
-// Chỉnh ngưỡng và bật/tắt luật: GET/PUT/DELETE /rules đọc/ghi bảng rule_overrides, backend áp dụng sau tối đa 15s (cache).
+// Cấu hình luật: bật/tắt và chỉnh tham số qua GET/PUT/DELETE /rules.
+// Backend cache 15 giây nên thay đổi có hiệu lực gần như ngay.
 export default function RulesPage() {
   const [rules, setRules] = useState(null);
   const [error, setError] = useState(null);
-  const [drafts, setDrafts] = useState({}); // { [ruleId]: { mode, params: {name: value} } } — chỉnh CHƯA lưu
+  const [drafts, setDrafts] = useState({}); // thay đổi chưa lưu: { [ruleId]: { mode, params } }
   const [savingId, setSavingId] = useState(null);
   const [message, setMessage] = useState(null);
 
@@ -96,9 +104,9 @@ export default function RulesPage() {
 
   return (
     <main className="rules-page">
-      <h1>⚙️ Cấu hình luật</h1>
+      <h1>Cấu hình luật</h1>
       <p className="rules-page__hint">
-        Bật/tắt từng luật và chỉnh tham số áp dụng cho lần đăng nhập TIẾP THEO (không hồi tố log cũ) — thay đổi có hiệu lực trong tối đa 15 giây.
+        Bật, tắt và chỉnh tham số từng luật. Thay đổi áp dụng cho các lần đăng nhập sau, có hiệu lực trong khoảng 15 giây.
       </p>
 
       {message && <p className={`rules-page__message rules-page__message--${message.kind}`}>{message.text}</p>}
@@ -120,9 +128,9 @@ export default function RulesPage() {
                 <article key={rule.id} className="rule-card">
                   <div className="rule-card__header">
                     <h3>{rule.title}</h3>
-                    <span className={`rule-card__severity rule-card__severity--${rule.severity}`}>{rule.severity}</span>
+                    <span className={`rule-card__severity rule-card__severity--${rule.severity}`}>{SEVERITY_LABELS[rule.severity] ?? rule.severity}</span>
                     {rule.min_action && (
-                      <span className="rule-card__min-action" title="Khớp ở chế độ Bật thì hành động ít nhất là mức này, bất kể điểm rủi ro">
+                      <span className="rule-card__min-action" title="Khi luật khớp, hành động ít nhất là mức này">
                         tối thiểu: {MIN_ACTION_LABELS[rule.min_action] ?? rule.min_action}
                       </span>
                     )}
@@ -145,9 +153,9 @@ export default function RulesPage() {
                   {rule.params.length > 0 && (
                     <div className="rule-card__params">
                       {rule.params.map((p) => (
-                        <div key={p.name} className="rule-card__field" title={p.description}>
+                        <div key={p.name} className="rule-card__field" title={p.name}>
                           <label>
-                            {p.name}
+                            {paramLabel(p)}
                             {p.unit ? ` (${p.unit})` : ""}
                           </label>
                           {paramInput(p, draft.params[p.name] ?? p.value, (value) => updateDraft(rule.id, { params: { ...draft.params, [p.name]: value } }))}
@@ -162,7 +170,7 @@ export default function RulesPage() {
                     </button>
                     {rule.is_overridden && (
                       <button type="button" className="rule-card__reset" disabled={savingId === rule.id} onClick={() => reset(rule)}>
-                        ↩ Khôi phục mặc định
+                        Khôi phục mặc định
                       </button>
                     )}
                   </div>

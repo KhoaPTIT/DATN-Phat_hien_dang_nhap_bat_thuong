@@ -1,5 +1,5 @@
-"""Tầng 3 — ML địa lý-thời gian (nhiệm vụ 7.1). Từ MR22 KHÔNG còn tạo alert
-`ml_anomaly` riêng: là nguồn bằng chứng `ml_geo` của hybrid risk engine —
+"""Tầng 3, ML địa lý-thời gian. Không còn tạo alert
+`ml_anomaly` riêng: là nguồn bằng chứng `ml_geo` của hybrid risk engine -
 `predict()` trả biên độ so với ngưỡng quyết định của mô hình, pipeline đổi
 sang xác suất qua `app.detection.hybrid.calibration.geo_probability` (độ dốc
 `geo_slope()`) và chỉ chấm tài khoản đã có ít nhất `cold_start_min_successes()`
@@ -7,10 +7,10 @@ lần đăng nhập thành công (cổng cold-start, xem ml/train.py).
 
 Dùng model Isolation Forest đã huấn luyện ở backend/ml/train.py. Nếu chưa
 train (chưa chạy `python -m ml.train`), module tự chuyển sang "không khả
-dụng" — không raise lỗi, không chặn luồng đăng nhập (giống triết lý xử lý
+dụng", không raise lỗi, không chặn luồng đăng nhập (giống triết lý xử lý
 lỗi của app/detection/geoip.py).
 
-⚠️ Giới hạn thật — xem docs/ml-evaluation.md mục 5: huấn luyện trên dữ liệu
+Giới hạn thật, xem docs/ml-evaluation.md mục 5: huấn luyện trên dữ liệu
 tự sinh, chưa qua kiểm định với dữ liệu tấn công thật. Vì vậy xác suất
 `ml_geo` bị chặn trên dưới ngưỡng `step_up`: một mình mô hình này chỉ đủ để
 cảnh báo, không đủ để chặn hay khoá (xem `geo_probability`).
@@ -28,17 +28,18 @@ from ml.features import FEATURE_NAMES
 
 logger = logging.getLogger("ml_model")
 
-# Tên tiếng Việt dễ hiểu cho từng đặc trưng — dùng khi giải thích (explain()).
-# hour_sin/hour_cos cố tình KHÔNG có trong bảng này: chỉ là mã hoá lượng
+# Tên tiếng Việt dễ hiểu cho từng đặc trưng, dùng khi giải thích (explain()).
+# hour_sin/hour_cos cố tình không có trong bảng này: chỉ là mã hoá lượng
 # giác của giờ, một mình chúng không có ý nghĩa để báo cho admin đọc.
-_FEATURE_LABELS_VI = {
-    "day_of_week": "thứ trong tuần",
-    "hour_deviation_from_avg": "lệch giờ quen thuộc",
-    "is_new_location": "vị trí mới",
-    "is_new_device": "thiết bị mới",
-    "minutes_since_last_login": "khoảng cách lần đăng nhập trước",
-    "logins_last_24h": "tần suất đăng nhập 24h",
-    "distance_km_from_home": "khoảng cách xa nhà",
+# Cách nói khi đặc trưng cao hơn / thấp hơn mức bình thường đã học.
+_FEATURE_PHRASES_VI = {
+    "day_of_week": ("ngày trong tuần ít gặp", "ngày trong tuần ít gặp"),
+    "hour_deviation_from_avg": ("lệch giờ quen", "đúng giờ quen"),
+    "is_new_location": ("vị trí mới", "vị trí quen"),
+    "is_new_device": ("thiết bị mới", "thiết bị quen"),
+    "minutes_since_last_login": ("lâu không đăng nhập", "vừa đăng nhập gần đây"),
+    "logins_last_24h": ("đăng nhập nhiều trong 24 giờ", "ít đăng nhập trong 24 giờ"),
+    "distance_km_from_home": ("khoảng cách xa nơi quen", "gần nơi quen"),
 }
 
 _ARTIFACTS_DIR = os.path.join(os.path.dirname(__file__), "..", "..", "ml", "artifacts")
@@ -57,7 +58,7 @@ def _load() -> None:
     _load_attempted = True
 
     try:
-        import joblib  # import trễ — tránh phụ thuộc joblib nếu chưa cần ML
+        import joblib  # import trễ, tránh phụ thuộc joblib nếu chưa cần ML
 
         from ml.fast_iforest import build_verified
 
@@ -88,8 +89,8 @@ def is_available() -> bool:
 
 def predict(features: dict) -> dict | None:
     """Trả {"is_anomaly": bool, "anomaly_score": float, "margin": float} hoặc None nếu model chưa sẵn sàng. `margin` =
-    điểm bất thường − ngưỡng quyết định của chính mô hình (> 0 <=> `is_anomaly`), đầu vào của `geo_probability` (MR22).
-    Không bao giờ raise — mọi lỗi được nuốt và log lại.
+    điểm bất thường − ngưỡng quyết định của chính mô hình (> 0 <=> `is_anomaly`), đầu vào của `geo_probability`.
+    Không bao giờ raise, mọi lỗi được nuốt và log lại.
     """
     _load()
     if _iso_forest is None or _scaler is None:
@@ -98,7 +99,7 @@ def predict(features: dict) -> dict | None:
     try:
         vector = np.array([[features[name] for name in FEATURE_NAMES]])
         scaled = _scaler.transform(vector)
-        # MỘT lần chấm thay cho predict() + score_samples() như trước (predict của sklearn tự tính lại đúng điểm này):
+        # Một lần chấm thay cho predict() + score_samples() như trước (predict của sklearn tự tính lại đúng điểm này):
         # sklearn coi là bất thường khi score_samples - offset_ < 0.
         forest = _fast_forest or _iso_forest
         score = float(forest.score_samples(scaled)[0])
@@ -109,12 +110,12 @@ def predict(features: dict) -> dict | None:
         return None
 
 
-DEFAULT_COLD_START_MIN_SUCCESSES = 5  # khi meta.json cũ (trước MR22) chưa ghi giá trị đo được — xem ml/train.py
+DEFAULT_COLD_START_MIN_SUCCESSES = 5  # khi meta.json chưa ghi giá trị đo được, xem ml/train.py
 
 
 def geo_slope() -> float | None:
-    """Độ dốc của đường xác suất `ml_geo` (MR22, ml/train.py), None nếu chưa có mô hình hoặc meta.json chưa có hiệu chỉnh
-    (mô hình train trước MR22) — khi đó không dùng tầng 3 làm bằng chứng, không đoán bừa một độ dốc."""
+    """Độ dốc của đường xác suất `ml_geo` (ml/train.py). None nếu chưa có mô hình hoặc meta.json chưa có hiệu chỉnh;
+    khi đó không dùng mô hình này làm bằng chứng."""
     _load()
     if _iso_forest is None or _meta is None:
         return None
@@ -123,16 +124,15 @@ def geo_slope() -> float | None:
 
 
 def cold_start_min_successes() -> int:
-    """Số lần đăng nhập thành công TỐI THIỂU trước đó để tầng 3 được chấm một tài khoản (cổng cold-start, MR22)."""
+    """Số lần đăng nhập thành công tối thiểu trước đó để tầng 3 được chấm một tài khoản (cổng cold-start)."""
     _load()
     return int((_meta or {}).get("cold_start_min_successes", DEFAULT_COLD_START_MIN_SUCCESSES))
 
 
 def explain(features: dict, top_n: int = 3) -> str:
-    """Giải thích NGƯỜI ĐỌC ĐƯỢC: đặc trưng nào lệch nhiều nhất so với phân
+    """Giải thích người đọc được: đặc trưng nào lệch nhiều nhất so với phân
     phối "bình thường" đã học (mean/std của tập train, lưu ở meta.json).
-    Dùng cho nhãn của nguồn `ml_geo` trong cảnh báo hybrid (trước MR22: message
-    của Alert 'ml_anomaly') — thay vì chỉ đưa 1 điểm số, chỉ ra CỤ THỂ điều gì
+    Dùng cho nhãn của nguồn `ml_geo` trong cảnh báo hybrid: chỉ ra cụ thể điều gì
     khiến lần đăng nhập này bị coi là lạ.
 
     Trả chuỗi rỗng nếu model/thống kê chưa sẵn sàng (không raise).
@@ -146,7 +146,7 @@ def explain(features: dict, top_n: int = 3) -> str:
         stds = _meta["feature_std"]
         deviations = []
         for i, name in enumerate(FEATURE_NAMES):
-            if name not in _FEATURE_LABELS_VI:
+            if name not in _FEATURE_PHRASES_VI:
                 continue
             std = stds[i] if stds[i] > 1e-6 else 1.0
             z = (features[name] - means[i]) / std
@@ -159,8 +159,8 @@ def explain(features: dict, top_n: int = 3) -> str:
         for _abs_z, z, name in top:
             if abs(z) < 0.5:
                 continue  # gần mức trung bình, không đáng nhắc tới
-            arrow = "↑" if z > 0 else "↓"
-            parts.append(f"{_FEATURE_LABELS_VI[name]} {arrow}")
+            high, low = _FEATURE_PHRASES_VI[name]
+            parts.append(high if z > 0 else low)
 
         if not parts:
             return "không có yếu tố nổi bật"

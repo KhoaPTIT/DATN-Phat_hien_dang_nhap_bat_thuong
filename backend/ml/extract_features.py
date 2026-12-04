@@ -1,14 +1,14 @@
 """Trích xuất ma trận đặc trưng từ login_events (user101-140) + nhãn
-labels.csv → ml/data/features.csv (nhiệm vụ 7.1).
+labels.csv → ml/data/features.csv.
 
-Xử lý TUẦN TỰ theo thời gian, RIÊNG cho từng user (giống hệt cách hệ thống
-thật sẽ thấy dữ liệu real-time) — đây là bước quan trọng nhất để tránh rò
+Xử lý tuần tự theo thời gian, riêng cho từng user (giống hệt cách hệ thống
+thật sẽ thấy dữ liệu real-time), đây là bước quan trọng nhất để tránh rò
 rỉ dữ liệu tương lai vào đặc trưng (xem ml/features.py).
 
 Ngoài 9 đặc trưng cho ML, còn ghi thêm 4 cột "ngữ cảnh" (avg/stddev giờ,
-số lần đăng nhập, lần đầu tiên) — KHÔNG dùng làm input cho ML, chỉ để
-ml/evaluate.py dựng lại đúng `UserBaseline` và gọi THẲNG hàm
-`compute_risk_score()` của tầng 2 (nguyên văn hàm đã chạy thật tới MR20, nay ở
+số lần đăng nhập, lần đầu tiên), không dùng làm input cho ML, chỉ để
+ml/evaluate.py dựng lại đúng `UserBaseline` và gọi thẳng hàm
+`compute_risk_score()` của tầng 2 (nguyên văn hàm đã chạy thật, nay ở
 ml/tier2_baseline.py làm phương pháp đối chứng), đảm bảo so sánh tầng 2 vs
 tầng 3 công bằng, không phải bản viết lại song song có thể lệch nhau.
 
@@ -76,8 +76,8 @@ def main() -> None:
                     created_at=event.created_at,
                 )
 
-                # Ngữ cảnh cho tầng 2 thật (xem docstring đầu file) — TÍNH TỪ
-                # LỊCH SỬ TRƯỚC sự kiện này, giống hệt nguyên tắc chống rò rỉ
+                # Ngữ cảnh cho tầng 2 thật (xem docstring đầu file), tính từ
+                # Lịch sử trước sự kiện này, giống hệt nguyên tắc chống rò rỉ
                 # dữ liệu tương lai áp dụng cho đặc trưng ML.
                 if len(state.login_hours) >= 2:
                     avg_hour_so_far = sum(state.login_hours) / len(state.login_hours)

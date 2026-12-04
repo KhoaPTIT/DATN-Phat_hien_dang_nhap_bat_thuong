@@ -7,15 +7,12 @@
   background: #fafbfc;
 }
 
-.alert-list__filters input,
 .alert-list__filters select {
+  flex: 1;
+  min-width: 140px;
+  max-width: 100%;
   font-size: 0.78rem;
   padding: 0.3rem 0.5rem;
-}
-
-.alert-list__filters input {
-  flex: 1;
-  min-width: 90px;
 }
 
 .alert-list__clear-filters {
@@ -82,11 +79,12 @@
 
 .alert-list__feedback button {
   font-size: 0.75rem;
-  padding: 0.2rem 0.5rem;
+  font-weight: 500;
+  padding: 0.2rem 0.6rem;
   border-radius: 5px;
   border: 1px solid var(--border);
   background: var(--surface);
-  color: var(--text-h);
+  color: var(--text);
   cursor: pointer;
 }
 
@@ -105,7 +103,7 @@
   font-style: italic;
 }
 
-/* Bằng chứng của cả sự cố: thu gọn mặc định, mở ra khi cần xem đủ */
+/* Danh sách bằng chứng, mặc định thu gọn */
 .alert-list__evidence {
   margin-top: 0.3rem;
   font-size: 0.76rem;

@@ -1,13 +1,13 @@
-"""MR32 — bảo vệ chính cửa đăng nhập quản trị `POST /admin/login` (trước MR32: thử không giới hạn, không ghi vết).
+"""Bảo vệ cửa đăng nhập quản trị `POST /admin/login`.
 
-Mọi lần thử được ghi vào `audit_log` (nguồn sự thật duy nhất, quản trị viên xem ở dashboard qua `GET /admin/login-attempts` — không
+Mọi lần thử được ghi vào `audit_log` (nguồn sự thật duy nhất, quản trị viên xem ở dashboard qua `GET /admin/login-attempts`, không
 cần bảng mới hay Redis), và hai giới hạn đọc lại từ chính các dòng đó:
   1. Theo IP: >= 10 lần sai trong 15 phút từ một IP (với mọi tên) -> IP đó bị từ chối (429) cho tới khi lần sai cũ ra khỏi cửa sổ.
-  2. Theo tài khoản, kiểu "khoá thông minh": >= 5 lần sai trong 15 phút vào một tên -> tên đó bị từ chối, nhưng đếm RIÊNG hai cửa:
-     IP QUEN (đã đăng nhập quản trị thành công bằng tên này trong 90 ngày) và IP LẠ. Kẻ tấn công từ IP lạ chỉ khoá được cửa IP lạ —
+  2. Theo tài khoản, kiểu "khoá thông minh": >= 5 lần sai trong 15 phút vào một tên -> tên đó bị từ chối, nhưng đếm riêng hai cửa:
+     IP QUEN (đã đăng nhập quản trị thành công bằng tên này trong 90 ngày) và IP lạ. Kẻ tấn công từ IP lạ chỉ khoá được cửa IP lạ -
      quản trị viên ở máy quen vẫn vào được, cơ chế khoá không thành công cụ để chặn quản trị viên. Đăng nhập đúng xoá bộ đếm của cửa đó.
 
-Chống vượt giới hạn bằng request song song: dòng của lần thử được GHI TRƯỚC (tạm coi là sai) rồi mới đếm, và bcrypt chạy sau — trong
+Chống vượt giới hạn bằng request song song: dòng của lần thử được GHI trước (tạm coi là sai) rồi mới đếm, và bcrypt chạy sau, trong
 N request đồng thời, request có dòng thứ (giới hạn + 1) chắc chắn đếm thấy đủ và bị từ chối. Lần bị từ chối không chạy bcrypt (không
 tốn CPU băm) và không tính là lần sai (không kéo dài khoá mãi).
 
@@ -79,7 +79,7 @@ def _failures_since_last_success(rows: list[_Row]) -> list[_Row]:
 
 
 def _refusal(rows: list[_Row], own_id: int, limit: int, scope: str, now: datetime) -> Refusal | None:
-    """`rows` gồm cả dòng của chính lần thử này (tạm coi là sai): vượt giới hạn khi số lần sai TRƯỚC nó đã đủ `limit`."""
+    """`rows` gồm cả dòng của chính lần thử này (tạm coi là sai): vượt giới hạn khi số lần sai trước nó đã đủ `limit`."""
     earlier = sorted(r.at for r in _failures_since_last_success(rows) if r.id != own_id)
     if len(earlier) < limit:
         return None

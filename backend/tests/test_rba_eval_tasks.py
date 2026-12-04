@@ -1,4 +1,4 @@
-"""MR4 — dựng bài kiểm tra và bảng báo cáo (dùng bảng đặc trưng tổng hợp nhỏ, không cần dữ liệu RBA thật)."""
+"""Dựng bài kiểm tra và bảng báo cáo (dùng bảng đặc trưng tổng hợp nhỏ, không cần dữ liệu RBA thật)."""
 
 import numpy as np
 import pandas as pd

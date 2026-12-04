@@ -1,7 +1,7 @@
-"""Lịch sử tài khoản và thống kê toàn hệ thống cho rule engine v2 (MR9).
+"""Lịch sử tài khoản và thống kê toàn hệ thống cho rule engine v2.
 
-Luồng thật (MR12) cài hai giao diện này bằng DB; replay và test dùng bản trong bộ nhớ ở đây, được engine cập nhật SAU KHI chấm mỗi lần thử
-(nên khi chấm lần thử thứ n, lịch sử chỉ chứa n−1 lần trước — cùng ngữ nghĩa "chỉ nhìn quá khứ" như đặc trưng ở ml/rba/features.py).
+Luồng thật cài hai giao diện này bằng DB; replay và test dùng bản trong bộ nhớ ở đây, được engine cập nhật sau khi chấm mỗi lần thử
+(nên khi chấm lần thử thứ n, lịch sử chỉ chứa n−1 lần trước, cùng ngữ nghĩa "chỉ nhìn quá khứ" như đặc trưng ở ml/rba/features.py).
 """
 
 from __future__ import annotations
@@ -59,7 +59,7 @@ class MemoryHistory:
 
 
 class MemoryGlobalStats:
-    """Đếm đăng nhập THÀNH CÔNG vào tài khoản có thật, theo ASN — nền cho luật "nhà mạng cực hiếm" (share = số lần của ASN / tổng)."""
+    """Đếm đăng nhập thành công vào tài khoản có thật, theo ASN, nền cho luật "nhà mạng cực hiếm" (share = số lần của ASN / tổng)."""
 
     def __init__(self) -> None:
         self._total = 0

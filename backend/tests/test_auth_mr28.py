@@ -1,5 +1,5 @@
-"""MR28 — cửa của `POST /login` và `POST /login/verify-otp` ghi tín hiệu cho rule engine (`app/detection/gate.py`), và luật đọc chúng ở lần
-đăng nhập kế tiếp qua CHÍNH pipeline thật: đoán mã OTP -> khoá; cứ thử khi đang bị khoá -> xác thực thêm khi khoá hết hạn."""
+"""Cửa của `POST /login` và `POST /login/verify-otp` ghi tín hiệu cho rule engine (`app/detection/gate.py`), và luật đọc chúng ở lần
+đăng nhập kế tiếp qua chính pipeline thật: đoán mã OTP -> khoá; cứ thử khi đang bị khoá -> xác thực thêm khi khoá hết hạn."""
 
 from datetime import datetime, timedelta, timezone
 
@@ -33,7 +33,7 @@ def _login(client, username="alice"):
 
 
 def _step_up_once(monkeypatch):
-    """Ép hành động step_up cho MỘT lần chấm (để có mã OTP), rồi trả engine về như cũ."""
+    """Ép hành động step_up cho một lần chấm (để có mã OTP), rồi trả engine về như cũ."""
     engine = hybrid_runtime.get_engine()
     original = engine.evaluate
     forced = RiskResult(score=60, action="step_up", probability=0.6, ml_probability=None, rule_probability=0.6, reputation_probability=0.0,

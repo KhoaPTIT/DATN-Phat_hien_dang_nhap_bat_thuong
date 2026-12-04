@@ -1,4 +1,4 @@
-"""MR6 — hiệu chỉnh xác suất, hybrid "bất kỳ bộ phát hiện nào báo động" và chọn/chuyển ngưỡng."""
+"""Hiệu chỉnh xác suất, hybrid "bất kỳ bộ phát hiện nào báo động" và chọn/chuyển ngưỡng."""
 
 import numpy as np
 import pandas as pd

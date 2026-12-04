@@ -1,30 +1,30 @@
-"""MR31 — đặc trưng theo TÀI KHOẢN cho từng sự kiện xác thực LANL, cùng triết lý với hệ thống đồ án: chỉ dùng QUÁ KHỨ của chính tài khoản
+"""Đặc trưng theo tài khoản cho từng sự kiện xác thực LANL, cùng triết lý với hệ thống đồ án: chỉ dùng quá khứ của chính tài khoản
 (không rò rỉ tương lai), "mới với chính tài khoản" + đếm trong cửa sổ 1 giờ + lệch thói quen giờ.
 
-| Đặc trưng LANL        | Tương ứng trong hệ thống đồ án                         |
+| Đặc trưng LANL | Tương ứng trong hệ thống đồ án |
 |-----------------------|--------------------------------------------------------|
-| `new_src`             | thiết bị mới (`known_devices`, `is_new_device`)          |
-| `new_dst`             | vị trí/đích mới (`is_new_location`) — di chuyển ngang    |
-| `new_auth`, `new_logon`| User-Agent/kiểu truy cập mới (`new_ua`)                 |
-| `hour_rarity`         | lệch giờ quen (`hour_deviation_from_avg`)                |
-| `events_1h`           | tốc độ (`u_attempts_1h`)                                |
-| `new_dst_1h`          | lan sang nhiều máy trong thời gian ngắn                  |
-| `fails_1h`            | lần sai gần đây (`u_fails_24h`, luật dò mật khẩu)         |
-| `log_prior`           | độ dày lịch sử (cổng cold-start)                         |
+| `new_src` | thiết bị mới (`known_devices`, `is_new_device`) |
+| `new_dst` | vị trí/đích mới (`is_new_location`), di chuyển ngang |
+| `new_auth`, `new_logon`| User-Agent/kiểu truy cập mới (`new_ua`) |
+| `hour_rarity` | lệch giờ quen (`hour_deviation_from_avg`) |
+| `events_1h` | tốc độ (`u_attempts_1h`) |
+| `new_dst_1h` | lan sang nhiều máy trong thời gian ngắn |
+| `fails_1h` | lần sai gần đây (`u_fails_24h`, luật dò mật khẩu) |
+| `log_prior` | độ dày lịch sử (cổng cold-start) |
 
-Chỉ sự kiện ĐĂNG NHẬP (`orientation = LogOn`, thành công hay thất bại): tương ứng một lần gọi `/login` của hệ thống, và cả 701 sự kiện
-red team đều là LogOn (NTLM, Network); bỏ LogOff/TGS/TGT/AuthMap (~63% số dòng) cho vừa máy 16 GB — lịch sử "mới với tài khoản" vì thế
-tính trên các lần đăng nhập trước, đúng như hệ thống. Khác Tuor et al. 2018 (giữ mọi dòng gắn với người dùng) — ghi ở báo cáo.
+Chỉ sự kiện đăng nhập (`orientation = LogOn`, thành công hay thất bại): tương ứng một lần gọi `/login` của hệ thống, và cả 701 sự kiện
+red team đều là LogOn (NTLM, Network); bỏ LogOff/TGS/TGT/AuthMap (~63% số dòng) cho vừa máy 16 GB, lịch sử "mới với tài khoản" vì thế
+tính trên các lần đăng nhập trước, đúng như hệ thống. Khác Tuor et al. 2018 (giữ mọi dòng gắn với người dùng), ghi ở báo cáo.
 
-Lấy mẫu người dùng như RBA (MR2): MỌI người dùng có sự kiện red team + 20% người dùng còn lại (chọn bằng băm tên, tái lập được), trọng số 5
-cho nhóm lấy mẫu — số đo quy về toàn bộ người dùng. Nhãn: sự kiện trùng (thời điểm, người dùng, máy nguồn, máy đích) với `redteam.txt`.
+Lấy mẫu người dùng như RBA: mọi người dùng có sự kiện red team + 20% người dùng còn lại (chọn bằng băm tên, tái lập được), trọng số 5
+cho nhóm lấy mẫu, số đo quy về toàn bộ người dùng. Nhãn: sự kiện trùng (thời điểm, người dùng, máy nguồn, máy đích) với `redteam.txt`.
 
-Cách tính: DuckDB sắp xếp MỘT lần theo (người dùng, thời điểm), rồi đọc tuần tự và cập nhật lịch sử từng tài khoản (tập máy nguồn/đích đã
-thấy, đếm theo giờ, hàng đợi 1 giờ) — đúng cách hệ thống dựng lịch sử tài khoản; sáu hàm cửa sổ của DuckDB trên hàng chục triệu dòng thì
+Cách tính: DuckDB sắp xếp một lần theo (người dùng, thời điểm), rồi đọc tuần tự và cập nhật lịch sử từng tài khoản (tập máy nguồn/đích đã
+thấy, đếm theo giờ, hàng đợi 1 giờ), đúng cách hệ thống dựng lịch sử tài khoản; sáu hàm cửa sổ của DuckDB trên hàng chục triệu dòng thì
 tràn bộ nhớ trên máy 16 GB (đã thử). Sự kiện cùng thời điểm: xử lý theo thứ tự đọc, sự kiện sau thấy sự kiện trước.
 
     cd backend
-    venv\\Scripts\\python.exe -m ml.lanl.features     # ghi ml/data/lanl/features.parquet
+    venv\\Scripts\\python.exe -m ml.lanl.features # ghi ml/data/lanl/features.parquet
 """
 
 from __future__ import annotations

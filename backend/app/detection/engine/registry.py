@@ -1,25 +1,24 @@
-"""Sổ đăng ký luật của rule engine v2 (MR9).
+"""Sổ đăng ký luật của rule engine v2.
 
 Mỗi luật là một hàm `f(ctx) -> Finding | None` được đăng ký bằng decorator `@rule(...)` kèm siêu dữ liệu: mã, mô tả, mức nghiêm trọng, ánh xạ MITRE ATT&CK,
 tham số có giá trị mặc định (mỗi tham số có mô tả, đơn vị, khoảng hợp lệ), dữ liệu cần có và chế độ mặc định. Từ sổ này sinh ra:
   - danh mục luật trong docs/rule-catalog.md (`python -m app.detection.engine.catalog`, có test kiểm tra tài liệu không lỗi thời);
   - kiểm tra cấu hình (`RuleConfig`): ghi đè tham số, bật/tắt, đổi chế độ từng luật mà không sửa mã.
 
-Mọi luật khớp đều là MỘT bằng chứng có trọng số cho hybrid risk engine (`app/detection/hybrid/combine.py`): trọng số là
-độ chính xác đã hiệu chỉnh của luật (MR11) — luật ồn tự đóng góp ít. Riêng luật xác định (dấu hiệu rõ ràng, ít báo nhầm)
-còn mang `min_action` (MR21): khớp là hành động ÍT NHẤT ở mức đó (alert / step_up / lock), bất kể điểm — tổng quát hoá
-cơ chế ghi đè trước đây chỉ dành cho `blocklist_hit`.
+Mọi luật khớp đều là một bằng chứng có trọng số cho hybrid risk engine (`app/detection/hybrid/combine.py`): trọng số là
+độ chính xác đã hiệu chỉnh của luật, luật ồn tự đóng góp ít. Riêng luật xác định (dấu hiệu rõ ràng, ít báo nhầm)
+còn mang `min_action`: khớp là hành động ít nhất ở mức đó (alert / step_up / lock), bất kể điểm.
 
 Ba chế độ (`MODES`):
-  - `enforce`: bằng chứng có trọng số, và được ÉP hành động tối thiểu `min_action` (nếu luật có);
-  - `shadow` : vẫn chạy, vẫn là bằng chứng có trọng số, nhưng KHÔNG BAO GIỜ tự ép hành động — dùng cho luật chưa được
+  - `enforce`: bằng chứng có trọng số, và được ép hành động tối thiểu `min_action` (nếu luật có);
+  - `shadow`: vẫn chạy, vẫn là bằng chứng có trọng số, nhưng không bao giờ tự ép hành động, dùng cho luật chưa được
     kiểm chứng đủ trên log thật (đo tỉ lệ khớp/báo nhầm trước khi cho phép nó tự quyết định);
-  - `off`    : không chạy.
-Trước MR21 tài liệu ghi "shadow không tạo cảnh báo" — đúng với rule engine chạy riêng lúc replay, nhưng trên luồng thật
+  - `off`: không chạy.
+Trước đây tài liệu ghi "shadow không tạo cảnh báo", đúng với rule engine chạy riêng lúc replay, nhưng trên luồng thật
 cảnh báo chỉ do hybrid tạo nên enforce/shadow không khác gì nhau (đo ở docs/untested-behaviors-measured.md); định nghĩa
 trên là định nghĩa mới, có hiệu lực trên luồng thật.
 
-⚠️ Ánh xạ MITRE ATT&CK là gần đúng: ATT&CK mô tả kỹ thuật của kẻ tấn công, còn luật ở đây nhận diện DẤU HIỆU của chúng trong log đăng nhập.
+Ánh xạ MITRE ATT&CK là gần đúng: ATT&CK mô tả kỹ thuật của kẻ tấn công, còn luật ở đây nhận diện dấu hiệu của chúng trong log đăng nhập.
 """
 
 from __future__ import annotations
@@ -35,7 +34,7 @@ from app.detection.engine.intel import Blocklist, ThreatIntel
 from app.detection.engine.state import WindowStore
 from app.detection.engine.types import MIN_ACTIONS, MODES, SEVERITIES, AccountHistory, Finding, LoginAttempt
 
-# Kỹ thuật MITRE ATT&CK (Enterprise) được dùng trong danh mục — id -> tên
+# Kỹ thuật MITRE ATT&CK (Enterprise) được dùng trong danh mục, id -> tên
 TECHNIQUES: dict[str, str] = {
     "T1110": "Brute Force",
     "T1110.001": "Brute Force: Password Guessing",
@@ -48,7 +47,7 @@ TECHNIQUES: dict[str, str] = {
     "T1589": "Gather Victim Identity Information",
 }
 
-# Dữ liệu một luật có thể cần; thiếu thì engine BỎ QUA luật và ghi lý do (không báo động sai, không sập)
+# Dữ liệu một luật có thể cần; thiếu thì engine bỏ QUA luật và ghi lý do (không báo động sai, không sập)
 NEEDS: dict[str, str] = {
     "account": "tài khoản tồn tại (không phải tên đăng nhập bịa)",
     "asn": "ASN của IP (cần file GeoLite2-ASN.mmdb)",
@@ -116,7 +115,7 @@ class Param:
 
 @dataclass
 class RuleContext:
-    """Mọi thứ MỘT luật được nhìn thấy khi chấm MỘT lần thử."""
+    """Mọi thứ một luật được nhìn thấy khi chấm một lần thử."""
 
     attempt: LoginAttempt
     store: WindowStore
@@ -148,7 +147,7 @@ class RuleSpec:
     default_mode: str
     evaluate: Callable[[RuleContext], Finding | None]
     notes: str = ""
-    min_action: str | None = None  # MR21: hành động tối thiểu khi luật khớp ở chế độ enforce (MIN_ACTIONS), None = chỉ là bằng chứng
+    min_action: str | None = None  # Hành động tối thiểu khi luật khớp ở chế độ enforce (MIN_ACTIONS), None = chỉ là bằng chứng
 
     def defaults(self) -> dict[str, Any]:
         return {p.name: p.default for p in self.params}
@@ -202,7 +201,7 @@ def rule(
     return wrap
 
 
-# ------------------------------------------------------------------------------------------------ cấu hình
+# Cấu hình
 
 
 @dataclass

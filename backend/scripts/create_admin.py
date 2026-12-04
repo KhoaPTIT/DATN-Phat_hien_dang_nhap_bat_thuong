@@ -1,4 +1,4 @@
-"""Tạo tài khoản admin (nhiệm vụ 5.1) — chưa có UI đăng ký, dùng script này.
+"""Tạo tài khoản admin, chưa có UI đăng ký, dùng script này.
 
 Chạy:
     cd backend

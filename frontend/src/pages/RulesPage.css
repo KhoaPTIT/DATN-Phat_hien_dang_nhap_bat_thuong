@@ -80,7 +80,6 @@
   border-radius: 999px;
   background: var(--accent-bg);
   color: var(--accent);
-  text-transform: uppercase;
 }
 
 .rule-card__overridden-badge {
@@ -92,7 +91,7 @@
   color: var(--warning);
 }
 
-/* Luật xác định mang hành động tối thiểu — khớp ở chế độ "Bật" thì ít nhất là mức này, bất kể điểm. */
+/* Nhãn hành động tối thiểu của luật */
 .rule-card__min-action {
   font-size: 0.7rem;
   font-weight: 600;

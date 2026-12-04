@@ -1,13 +1,13 @@
-"""Phân tích lỗi của hybrid (MR7):  python -m ml.rba.errors
+"""Phân tích lỗi của hybrid: python -m ml.rba.errors
 
 Ba câu hỏi, mỗi câu một bảng, trả lời bằng chính dữ liệu chứ không đoán:
-1. ATO thật nào bị BỎ SÓT và vì sao? (từng ca: hybrid báo hay không, thành phần nào báo, hồ sơ ca đó; tóm tắt theo lịch sử tài khoản,
+1. ATO thật nào bị bỏ sót và vì sao? (từng ca: hybrid báo hay không, thành phần nào báo, hồ sơ ca đó; tóm tắt theo lịch sử tài khoản,
    theo việc IP có bị gắn nhãn tấn công không.)
-2. Đăng nhập hợp lệ nào bị BÁO NHẦM (ở ngưỡng FPR 1%)? Gom thành các "kiểu" dễ hiểu và đo tỉ lệ báo nhầm của từng kiểu so với mức chung
-   — kiểu nào bị báo nhầm gấp mấy lần? Lưu ý: RBA có thể chứa tấn công chưa gắn nhãn, nên một phần "báo nhầm" có thể là đúng.
-3. GIỚI HẠN VỚI KẺ TẤN CÔNG TARGETED: phần bắt được của hybrid theo khoảng cách từ lần đăng nhập thành công trước (kẻ tấn công biết trọn
+2. Đăng nhập hợp lệ nào bị báo nhầm (ở ngưỡng FPR 1%)? Gom thành các "kiểu" dễ hiểu và đo tỉ lệ báo nhầm của từng kiểu so với mức chung
+, kiểu nào bị báo nhầm gấp mấy lần? Lưu ý: RBA có thể chứa tấn công chưa gắn nhãn, nên một phần "báo nhầm" có thể là đúng.
+3. Giới hạn với kẻ tấn công TARGETED: phần bắt được của hybrid theo khoảng cách từ lần đăng nhập thành công trước (kẻ tấn công biết trọn
    hồ sơ phiên chỉ lộ ở IP mới, mà đăng nhập hợp lệ cũng hay đổi IP khi cách lâu) và theo độ dày lịch sử.
-Ngưỡng luôn chọn trên đăng nhập hợp lệ của `val` (như bảng chuyển ngưỡng ở MR6); không chọn trên test hay ATO.
+Ngưỡng luôn chọn trên đăng nhập hợp lệ của `val` (như bảng chuyển ngưỡng); không chọn trên test hay ATO.
 """
 
 from __future__ import annotations
@@ -110,7 +110,7 @@ def ato_profile(cases: pd.DataFrame, target: float = 0.01) -> pd.DataFrame:
 
 
 def single_feature_rules(df: pd.DataFrame) -> dict:
-    """CHẨN ĐOÁN (không phải mô hình): điểm = MỘT đặc trưng độ hiếm, không học gì, chấm trên hai bài ATO thật. Chọn SAU KHI đã thấy ATO nên
+    """Chẩn đoán (không phải mô hình): điểm = một đặc trưng độ hiếm, không học gì, chấm trên hai bài ATO thật. Chọn sau khi đã thấy ATO nên
     không phải phép so sánh công bằng với các mô hình; chỉ để biết tín hiệu của ATO nằm ở đâu và mô hình có khai thác hết không."""
     tasks = eval_tasks.build_tasks(df)
     scorers = {
@@ -234,7 +234,7 @@ def targeted_limits(df: pd.DataFrame, hybrid: En.HybridMinTail, attackers_test: 
 
 
 def legit_new_ip_by_gap(df: pd.DataFrame, partition: str = "test") -> list[dict]:
-    """Tỉ lệ đăng nhập HỢP LỆ dùng IP mới (chưa từng dùng thành công) theo khoảng cách từ lần thành công trước — nguyên nhân gốc của giới hạn
+    """Tỉ lệ đăng nhập hợp lệ dùng IP mới (chưa từng dùng thành công) theo khoảng cách từ lần thành công trước, nguyên nhân gốc của giới hạn
     Targeted: kẻ tấn công biết trọn hồ sơ phiên chỉ lộ ở IP mới, và ở khoảng cách dài đăng nhập hợp lệ cũng hay đổi IP."""
     frame = df[(df["partition"] == partition) & ~df["in_warmup"] & eval_tasks._legit_success(df) & (df["u_n_success"] >= 1)]
     labels = _bucket(frame["u_secs_since_last_success"].to_numpy(dtype=float), GAP_BUCKETS)

@@ -1,18 +1,18 @@
-"""Giải thích từng cảnh báo (MR8): "vì sao đăng nhập này bị báo?" bằng tối đa 3 yếu tố, mỗi yếu tố một câu ngắn.
+"""Giải thích từng cảnh báo: "vì sao đăng nhập này bị báo?" bằng tối đa 3 yếu tố, mỗi yếu tố một câu ngắn.
 
 Ba bước:
 
-1. ĐÓNG GÓP TỪNG ĐẶC TRƯNG — tuỳ thành phần của hybrid (ml/rba/ensemble.py) đã báo động:
+1. Đóng góp từng đặc trưng, tuỳ thành phần của hybrid (ml/rba/ensemble.py) đã báo động:
    - LightGBM (`ip_tan_cong`, `chiem_tai_khoan`): SHAP, tức phần điểm log-odds mà từng đặc trưng cộng vào. Dùng TreeSHAP có sẵn của
      LightGBM (`predict(pred_contrib=True)`): trùng thư viện `shap` từng chữ số (test kiểm tra) nhưng không cần nạp `shap` lúc chạy.
-   - Isolation Forest (`bat_thuong`), kNN, Autoencoder — không có nhãn nên không có SHAP: dùng z-score fallback, đặc trưng nào lệch xa
+   - Isolation Forest (`bat_thuong`), kNN, Autoencoder, không có nhãn nên không có SHAP: dùng z-score fallback, đặc trưng nào lệch xa
      nhất so với đăng nhập bình thường của tập huấn luyện, tính trong đúng không gian mà mô hình nhìn thấy.
-2. GỘP THÀNH 9 "YẾU TỐ" người đọc hiểu được (quốc gia, nhà mạng, IP, thiết bị, nhịp...): `new_country`, `llr_country`, `rare_country`
+2. Gộp thành 9 "YẾU TỐ" người đọc hiểu được (quốc gia, nhà mạng, IP, thiết bị, nhịp...): `new_country`, `llr_country`, `rare_country`
    cùng nói về quốc gia nên không được chiếm hết top-3 của một cảnh báo. SHAP cộng dồn trong yếu tố; z-score lấy giá trị lớn nhất.
-3. VIẾT CÂU: có `Context` của tài khoản (giá trị quen thuộc so với lần này) thì viết "quốc gia: thường VN → nay RU"; không có thì
+3. Viết câu: có `Context` của tài khoản (giá trị quen thuộc so với lần này) thì viết "quốc gia: thường VN → nay RU"; không có thì
    so với mức thường thấy của đăng nhập hợp lệ ("IP thử 35 tài khoản/24h (thường 0)").
 
-Câu chỉ MÔ TẢ điều mô hình dựa vào, không khẳng định nguyên nhân thật của cuộc tấn công. Mức trung thực của phần giải thích được đo
+Câu chỉ mô tả điều mô hình dựa vào, không khẳng định nguyên nhân thật của cuộc tấn công. Mức trung thực của phần giải thích được đo
 bằng phép thử "xoá yếu tố" ở ml/rba/explain_eval.py.
 """
 
@@ -70,7 +70,7 @@ CONCEPT_TITLES = {
 }
 _LLR_CONCEPT = {"ip": "ip", "country": "quoc_gia", "asn": "nha_mang", "ua": "thiet_bi", "browser": "thiet_bi", "os": "thiet_bi", "device": "thiet_bi"}
 
-# z-score: hướng "đáng ngờ" của từng đặc trưng. Mặc định GIÁ TRỊ CAO; ít lịch sử mới đáng ngờ; lưu lượng nhà mạng cực thấp (ATO đến từ mạng
+# z-score: hướng "đáng ngờ" của từng đặc trưng. Mặc định giá trị cao; ít lịch sử mới đáng ngờ; lưu lượng nhà mạng cực thấp (ATO đến từ mạng
 # lạ) hay cực cao (tấn công hàng loạt) đều lạ. Không tính z cho hằng số do cổng, mã hoá hạng mục và tổng của các đặc trưng khác.
 _RISK_LOW = {"u_n_attempts", "u_n_success", "u_age_days"}
 _RISK_EITHER = set(FEATURE_GROUPS["infra_asn"])
@@ -172,7 +172,7 @@ def _share(probability: float) -> str:
 
 @dataclass
 class ExplainReference:
-    """Mức THƯỜNG THẤY của từng đặc trưng: trung vị trên đăng nhập hợp lệ thành công của train (không IP tấn công, không ATO).
+    """Mức thường thấy của từng đặc trưng: trung vị trên đăng nhập hợp lệ thành công của train (không IP tấn công, không ATO).
     Dùng để viết "(thường 13%)" khi không có ngữ cảnh riêng của tài khoản, và làm giá trị "bình thường" cho phép thử xoá yếu tố."""
 
     typical: dict[str, float]  # đặc trưng -> trung vị (bỏ giá trị thiếu)
@@ -230,7 +230,7 @@ def _context_value(event: EventRecord, key: str) -> str | None:
 
 @dataclass
 class Context:
-    """So sánh "thường … → nay …" của MỘT đăng nhập: giá trị lần này và giá trị quen thuộc nhất của tài khoản."""
+    """So sánh "thường … → nay …" của một đăng nhập: giá trị lần này và giá trị quen thuộc nhất của tài khoản."""
 
     today: dict[str, str] = field(default_factory=dict)
     usual: dict[str, str] = field(default_factory=dict)
@@ -243,7 +243,7 @@ class Context:
 
 
 def build_context(event: EventRecord, user_events: Sequence[EventRecord] | None) -> Context:
-    """Ngữ cảnh từ lịch sử THÀNH CÔNG của tài khoản trước `event` (giá trị quen thuộc = giá trị hay gặp nhất)."""
+    """Ngữ cảnh từ lịch sử thành công của tài khoản trước `event` (giá trị quen thuộc = giá trị hay gặp nhất)."""
     today = {k: v for k in _CONTEXT_KEYS if (v := _context_value(event, k)) is not None}
     successes = sorted((e for e in (user_events or []) if e.success and e.ts_us < event.ts_us), key=lambda e: e.ts_us)
     usual = {}
@@ -286,7 +286,7 @@ def _describe_attribute(feature: str, attribute: str, role: str, row: dict[str, 
 
 
 def describe(feature: str, row: dict[str, float], reference: ExplainReference, context: Context | None = None) -> str:
-    """Một câu ngắn về MỘT đặc trưng của đăng nhập này; `row` = giá trị mọi đặc trưng của đăng nhập (để câu về thuộc tính nói được
+    """Một câu ngắn về một đặc trưng của đăng nhập này; `row` = giá trị mọi đặc trưng của đăng nhập (để câu về thuộc tính nói được
     "mới" và "hiếm" cùng lúc dù đặc trưng dẫn đầu chỉ là một trong hai)."""
     value = row[feature]
     if math.isnan(value):
@@ -300,7 +300,7 @@ def describe(feature: str, row: dict[str, float], reference: ExplainReference, c
     kind, template = FEATURE_PHRASES[feature]
     typical = reference.typical[feature]
     if kind == "gap" and context is not None and context.usual_gap_secs is not None:
-        typical = context.usual_gap_secs  # "thường" của RIÊNG tài khoản này thay cho của dân số
+        typical = context.usual_gap_secs  # "thường" của riêng tài khoản này thay cho của dân số
     return template.format(v_int=_int(value), v_pct=_pct(value), v_dur=_duration(value), typ_int=_int(typical), typ_pct=_pct(typical), typ_dur=_duration(typical))
 
 
@@ -309,7 +309,7 @@ def describe(feature: str, row: dict[str, float], reference: ExplainReference, c
 
 @dataclass
 class Attribution:
-    """Điểm đóng góp của từng đặc trưng vào điểm của MỘT thành phần, cho n dòng. Dương = đẩy về phía đáng ngờ."""
+    """Điểm đóng góp của từng đặc trưng vào điểm của một thành phần, cho n dòng. Dương = đẩy về phía đáng ngờ."""
 
     method: str  # "shap" hoặc "zscore"
     features: list[str]
@@ -366,7 +366,7 @@ def spread_llr_sum(attr: Attribution, frame: pd.DataFrame) -> np.ndarray:
 
 
 def concept_scores(attr: Attribution, frame: pd.DataFrame) -> tuple[list[str], np.ndarray, np.ndarray]:
-    """Gộp đóng góp theo yếu tố. Trả (tên yếu tố, điểm n×C, chỉ số đặc trưng dẫn đầu n×C — đặc trưng đóng góp nhiều nhất trong yếu tố).
+    """Gộp đóng góp theo yếu tố. Trả (tên yếu tố, điểm n×C, chỉ số đặc trưng dẫn đầu n×C, đặc trưng đóng góp nhiều nhất trong yếu tố).
 
     SHAP cộng dồn (đóng góp là phép cộng, tổng vẫn bằng điểm của mô hình); z-score lấy lớn nhất (các đặc trưng cùng yếu tố đo trùng nhau)."""
     concepts = EXPLAINABLE_CONCEPTS
@@ -430,7 +430,7 @@ class Explanation:
 def explain_component(
     scorer, frame: pd.DataFrame, reference: ExplainReference, contexts: Sequence[Context | None] | None = None, top_n: int = TOP_N
 ) -> tuple[str, list[list[Factor]]]:
-    """Top-`top_n` yếu tố của TỪNG dòng cho một thành phần (mọi dòng dùng chung một `scorer`)."""
+    """Top-`top_n` yếu tố của từng dòng cho một thành phần (mọi dòng dùng chung một `scorer`)."""
     attr = attribute(scorer, frame)
     concepts, scores, lead = concept_scores(attr, frame)
     if attr.method == "shap":

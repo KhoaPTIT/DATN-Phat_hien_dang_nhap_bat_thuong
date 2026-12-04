@@ -1,4 +1,4 @@
-"""MR9 — danh mục luật tự sinh: tài liệu trong docs/ phải khớp sổ đăng ký, ví dụ cấu hình phải hợp lệ."""
+"""Danh mục luật tự sinh: tài liệu trong docs/ phải khớp sổ đăng ký, ví dụ cấu hình phải hợp lệ."""
 
 import json
 import re

@@ -1,13 +1,13 @@
-"""Mở rộng dữ liệu lịch sử giả lập + gắn nhãn is_anomaly (nhiệm vụ 3.5).
+"""Mở rộng dữ liệu lịch sử giả lập + gắn nhãn is_anomaly.
 
-Sinh lại TOÀN BỘ tập dữ liệu synthetic (user001-user025, 20 kế thừa từ
+Sinh lại toàn bộ tập dữ liệu synthetic (user001-user025, 20 kế thừa từ
 Tuần 2 + 5 user mới) từ đầu: log trải dài hơn (60 ngày thay vì 30) và có
 chèn có chủ đích các ca bất thường (giờ lạ / vị trí lạ).
 
-Nhãn ground-truth (is_anomaly) được lưu ở file CSV RIÊNG
-(backend/ml/data/labels.csv) — KHÔNG thêm cột vào login_events, để nhãn
+Nhãn ground-truth (is_anomaly) được lưu ở file CSV riêng
+(backend/ml/data/labels.csv), không thêm cột vào login_events, để nhãn
 không "rò rỉ" vào dữ liệu mà detection engine sẽ đọc (tránh cheat khi đánh
-giá precision/recall ở Tuần 7).
+giá precision/recall).
 
 Chạy:
     cd backend
@@ -33,7 +33,7 @@ NORMAL_LOGINS_PER_USER_RANGE = (20, 45)
 ANOMALIES_PER_USER_RANGE = (3, 6)
 DEFAULT_PASSWORD = "Demo@12345"
 
-# Vị trí "lạ" dùng riêng cho ca bất thường — khác hẳn LOCATIONS (nơi ở quen thuộc).
+# Vị trí "lạ" dùng riêng cho ca bất thường, khác hẳn LOCATIONS (nơi ở quen thuộc).
 FAR_LOCATIONS = [
     ("RU", "Moscow", 55.75, 37.62),
     ("US", "New York", 40.71, -74.01),
@@ -83,8 +83,8 @@ def make_normal_events(user: User, profile: dict, count: int) -> list[LoginEvent
 
 
 def make_anomalous_events(user: User, profile: dict, count: int) -> list[tuple[LoginEvent, str]]:
-    """Trả về list (event, anomaly_type). anomaly_type CHỈ dùng để ghi nhãn
-    ra file riêng — cố tình KHÔNG lưu bất kỳ dấu hiệu nào vào chính bản ghi
+    """Trả về list (event, anomaly_type). anomaly_type chỉ dùng để ghi nhãn
+    ra file riêng, cố tình không lưu bất kỳ dấu hiệu nào vào chính bản ghi
     LoginEvent (user_agent giống hệt dữ liệu bình thường) để không lộ nhãn
     vào dữ liệu detection engine sẽ đọc.
     """

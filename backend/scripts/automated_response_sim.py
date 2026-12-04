@@ -1,25 +1,25 @@
-"""MR16 — "Phản ứng tự động (mô phỏng)": checklist yêu cầu tường minh "test toàn bộ luồng". Chạy qua HTTP THẬT
-(`fastapi.testclient.TestClient`, giống `tests/conftest.py::client`) — KHÁC với `feedback_loop_sim.py`/
-`alert_intelligence_sim.py` (gọi thẳng `run_detection_pipeline`, bỏ qua router) — vì logic MỚI đáng kiểm của MR16 nằm
-CHÍNH ở `app/routers/auth.py` (chặn trước khi xác thực mật khẩu, tạo OTP, endpoint xác thực OTP), không phải ở pipeline.
+"""Phản ứng tự động (mô phỏng): checklist yêu cầu tường minh "test toàn bộ luồng". Chạy qua HTTP thật
+(`fastapi.testclient.TestClient`, giống `tests/conftest.py::client`), khác với `feedback_loop_sim.py`/
+`alert_intelligence_sim.py` (gọi thẳng `run_detection_pipeline`, bỏ qua router), vì logic mới đáng kiểm nằm
+chính ở `app/routers/auth.py` (chặn trước khi xác thực mật khẩu, tạo OTP, endpoint xác thực OTP), không phải ở pipeline.
 
-Hai kịch bản, trên CHÍNH pipeline + hybrid risk engine thật (model `hybrid_cp2` thật), DB SQLite in-memory + fakeredis
+Hai kịch bản, trên chính pipeline + hybrid risk engine thật (model `hybrid_cp2` thật), DB SQLite in-memory + fakeredis
 riêng (không đụng Postgres/Redis dev):
 
-  1. **Khoá (lock)** — xác định qua `blocklist_hit` (luật GHI ĐÈ, không phụ thuộc hiệu chỉnh — như MR12-15). Kịch bản kể
-     câu chuyện ĐẦY ĐỦ: nạn nhân có tài khoản thật đăng nhập bình thường trước → kẻ tấn công (từ ASN đã bị chặn, có
-     MẬT KHẨU ĐÚNG — vd rò rỉ từ nơi khác) đăng nhập thành công AS nạn nhân → MR16 khoá TÀI KHOẢN (không phải IP, vì
-     tài khoản có thật — `lock_kind_and_value`) → ⚠️ HỆ QUẢ: chính nạn nhân cũng bị khoá theo cho tới khi admin mở
-     khoá (đây là đánh đổi CÓ CHỦ Ý — bảo vệ tài khoản khi có dấu hiệu bị lộ mật khẩu quan trọng hơn để chủ tài khoản
-     đăng nhập được ngay — nhưng vẫn là một CHI PHÍ thật, ghi nhận rõ ở "Giới hạn").
-  2. **Xác thực thêm (step_up/OTP)** — KHÔNG có "cửa" xác định nào như `blocklist_hit` (không luật nào ghi đè ra
+  1. **Khoá (lock)**, xác định qua `blocklist_hit` (luật GHI đè, không phụ thuộc hiệu chỉnh --15). Kịch bản kể
+     câu chuyện đầy đủ: nạn nhân có tài khoản thật đăng nhập bình thường trước → kẻ tấn công (từ ASN đã bị chặn, có
+     mật khẩu đúng, vd rò rỉ từ nơi khác) đăng nhập thành công AS nạn nhân → khoá tài khoản (không phải IP, vì
+     tài khoản có thật, `lock_kind_and_value`) → hệ quả: chính nạn nhân cũng bị khoá theo cho tới khi admin mở
+     khoá (đây là đánh đổi có chủ ý, bảo vệ tài khoản khi có dấu hiệu bị lộ mật khẩu quan trọng hơn để chủ tài khoản
+     đăng nhập được ngay, nhưng vẫn là một chi phí thật, ghi nhận rõ ở "Giới hạn").
+  2. **Xác thực thêm (step_up/OTP)**, không có "cửa" xác định nào như `blocklist_hit` (không luật nào ghi đè ra
      step_up) nên ép thẳng qua `hybrid_runtime.get_engine().evaluate` (đúng kỹ thuật `_spy_on_evaluate` đã dùng ở
-     `tests/test_pipeline_mr15.py` — dựng một kịch bản điểm số chính xác qua toàn bộ rule engine + mô hình thật để RƠI
-     ĐÚNG vào dải step_up [58, 70) là mong manh, phụ thuộc hiệu chỉnh có thể đổi sau, không đáng làm cho một script minh
-     hoạ CƠ CHẾ).
+     `tests/test_pipeline_mr15.py`, dựng một kịch bản điểm số chính xác qua toàn bộ rule engine + mô hình thật để rơi
+     đúng vào dải step_up [58, 70) là mong manh, phụ thuộc hiệu chỉnh có thể đổi sau, không đáng làm cho một script minh
+     hoạ cơ chế).
 
-Số đo ĐỘ TRỄ (HTTP thật, Postgres dev thật) nằm Ở TÀI LIỆU (docs/automated-response.md), đo riêng bằng
-`scripts/benchmark_login.py` — script NÀY chỉ đo chức năng (đúng/sai), không đo thời gian.
+Số đo độ trễ (HTTP thật, Postgres dev thật) nằm Ở tài liệu (docs/automated-response.md), đo riêng bằng
+`scripts/benchmark_login.py`, script này chỉ đo chức năng (đúng/sai), không đo thời gian.
 
 Chạy: cd backend && venv\\Scripts\\python.exe -m scripts.automated_response_sim
 """
@@ -42,7 +42,7 @@ from app.security import hash_password
 
 CHROME_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
 VICTIM_PASSWORD = "MatKhauNanNhan123!"
-GOOGLE_DNS = "8.8.8.8"  # ASN 15169 thật (GeoLite2-ASN.mmdb) — như test_pipeline_mr12.py
+GOOGLE_DNS = "8.8.8.8"  # ASN 15169 thật (GeoLite2-ASN.mmdb), như test_pipeline_mr12.py
 VICTIM_OWN_IP = "203.0.113.10"
 REPORT_PATH = Path(__file__).resolve().parents[2] / "docs" / "automated-response.md"
 PAYLOAD_PATH = Path(__file__).resolve().parent.parent / "ml" / "artifacts" / "automated_response_sim.json"
@@ -81,7 +81,7 @@ class SimReport:
 
 
 def _fresh_env():
-    """DB SQLite in-memory + fakeredis + model hybrid thật, gắn vào app THẬT qua TestClient — giống hệt
+    """DB SQLite in-memory + fakeredis + model hybrid thật, gắn vào app thật qua TestClient, giống hệt
     `tests/conftest.py` (`db_session` + `client` fixtures) nhưng dựng tay cho một script độc lập, không phải pytest."""
     import app.detection.pipeline as pipeline_module
     import app.detection.rate_counter as rate_counter_module
@@ -118,7 +118,7 @@ def _fresh_env():
 
     fastapi_app.dependency_overrides[get_db] = _override_get_db
 
-    # Kịch bản gửi IP nạn nhân/kẻ tấn công qua X-Forwarded-For — bật tin header ngay trong script, không phụ thuộc .env. MR32: header chỉ
+    # Kịch bản gửi IP nạn nhân/kẻ tấn công qua X-Forwarded-For, bật tin header ngay trong script, không phụ thuộc .env. header chỉ
     # được tin khi kết nối đến từ proxy tin cậy (mặc định 127.0.0.1), mà TestClient kết nối từ "testclient" -> đặt lại địa chỉ kết nối.
     from app.config import get_settings
 
@@ -177,16 +177,16 @@ def run_lock_scenario(client: TestClient, session_factory) -> LockScenarioResult
     baseline = client.post("/login", json={"username": "nan_nhan_that", "password": VICTIM_PASSWORD}, headers={"user-agent": CHROME_UA, "x-forwarded-for": VICTIM_OWN_IP})
     victim_baseline_login_ok = baseline.status_code == 200
 
-    # Kẻ tấn công có MẬT KHẨU ĐÚNG (vd rò rỉ nơi khác) nhưng đến từ hạ tầng (ASN) đã biết xấu — blocklist_hit ghi đè
-    # ra lock CHẮC CHẮN, không phụ thuộc hiệu chỉnh (như MR12-15).
+    # Kẻ tấn công có mật khẩu đúng (vd rò rỉ nơi khác) nhưng đến từ hạ tầng (ASN) đã biết xấu, blocklist_hit ghi đè
+    # ra lock chắc chắn, không phụ thuộc hiệu chỉnh (như-15).
     _add_blocklist(session_factory, kind="asn", value="15169")
     attacker = client.post("/login", json={"username": "nan_nhan_that", "password": VICTIM_PASSWORD}, headers={"user-agent": "curl/8.0", "x-forwarded-for": GOOGLE_DNS})
 
     lock_entry = _latest_blocklist_entry(session_factory)
     lock_targeted_username = lock_entry is not None and lock_entry.kind == "username" and lock_entry.value == "nan_nhan_that"
 
-    # Hệ quả: chính nạn nhân (IP RIÊNG của họ, không liên quan gì tới ASN của kẻ tấn công) giờ CŨNG bị khoá, vì MR16
-    # khoá TÀI KHOẢN chứ không phải IP khi tài khoản có thật.
+    # Hệ quả: chính nạn nhân (IP riêng của họ, không liên quan gì tới ASN của kẻ tấn công) giờ cũng bị khoá, vì
+    # khoá tài khoản chứ không phải IP khi tài khoản có thật.
     victim_retry = client.post("/login", json={"username": "nan_nhan_that", "password": VICTIM_PASSWORD}, headers={"user-agent": CHROME_UA, "x-forwarded-for": VICTIM_OWN_IP})
     victim_locked_out_after_attack = victim_retry.status_code == 423
 
@@ -227,8 +227,8 @@ def _admin_token(client: TestClient, session_factory) -> str:
 
 
 def _force_step_up_action(monkeypatch_target) -> None:
-    """Ép hybrid risk engine trả `action="step_up"` cố định — như `_spy_on_evaluate` ở test_pipeline_mr15.py (xem
-    docstring module: không có luật GHI ĐÈ nào ra step_up như blocklist_hit ra lock)."""
+    """Ép hybrid risk engine trả `action="step_up"` cố định, như `_spy_on_evaluate` ở test_pipeline_mr15.py (xem
+    docstring module: không có luật GHI đè nào ra step_up như blocklist_hit ra lock)."""
     from app.detection import hybrid_runtime
     from app.detection.hybrid import Contribution, RiskResult
 

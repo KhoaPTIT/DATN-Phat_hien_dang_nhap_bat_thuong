@@ -1,5 +1,5 @@
-"""Kiểm tra nhiệm vụ 6.1 — resolve_client_ip chỉ tin X-Forwarded-For khi
-TRUST_FORWARDED_FOR được bật tường minh (mặc định phải là False) — và (MR32) chỉ khi kết nối đến từ proxy tin cậy, đọc từ phải sang."""
+"""Kiểm tra nhiệm vụ 6.1, resolve_client_ip chỉ tin X-Forwarded-For khi
+TRUST_FORWARDED_FOR được bật tường minh (mặc định phải là False), và chỉ khi kết nối đến từ proxy tin cậy, đọc từ phải sang."""
 
 from types import SimpleNamespace
 

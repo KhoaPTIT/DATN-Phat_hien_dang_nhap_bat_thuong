@@ -1,15 +1,15 @@
-"""Phân tích sau huấn luyện (MR6):  python -m ml.rba.analysis <mô hình> [<mô hình> ...]
+"""Phân tích sau huấn luyện: python -m ml.rba.analysis <mô hình> [<mô hình> ...]
 
-1. CHUYỂN NGƯỠNG: chọn ngưỡng cho FPR mục tiêu chỉ trên đăng nhập hợp lệ của `val`, rồi đo tỉ lệ báo nhầm THỰC TẾ và
+1. Chuyển ngưỡng: chọn ngưỡng cho FPR mục tiêu chỉ trên đăng nhập hợp lệ của `val`, rồi đo tỉ lệ báo nhầm thực tế và
    recall khi áp cùng ngưỡng ấy lên `test` (tương lai gần) và `late` (12/2020–02/2021, sau khi phân phối trôi). Đây là câu
    hỏi vận hành thật: ngưỡng đặt hôm nay có còn cho đúng mức báo nhầm sau vài tháng không?
-2. HIỆU CHỈNH XÁC SUẤT: hồi quy isotonic học trên `val` biến điểm thành xác suất tấn công; đo độ tin cậy (bảng theo phân vị)
+2. Hiệu chỉnh xác suất: hồi quy isotonic học trên `val` biến điểm thành xác suất tấn công; đo độ tin cậy (bảng theo phân vị)
    và Brier score trên `test`/`late` so với xác suất thô của mô hình và so với đoán theo tỉ lệ tấn công trung bình.
 
-3. GÁN CÔNG (chỉ hybrid): ở ngưỡng hybrid cho FPR mục tiêu chọn trên `val`, mỗi ca tấn công bắt được do thành phần nào báo
-   (thành phần có xác suất đuôi nhỏ nhất) và thành phần nào gây báo nhầm — cho biết mỗi bộ phát hiện đóng góp gì.
+3. Gán công (chỉ hybrid): ở ngưỡng hybrid cho FPR mục tiêu chọn trên `val`, mỗi ca tấn công bắt được do thành phần nào báo
+   (thành phần có xác suất đuôi nhỏ nhất) và thành phần nào gây báo nhầm, cho biết mỗi bộ phát hiện đóng góp gì.
 
-Tất cả dùng trọng số dân số (`pop_weight`), giống khung đánh giá MR4.
+Tất cả dùng trọng số dân số (`pop_weight`), giống khung đánh giá.
 """
 
 from __future__ import annotations
@@ -29,8 +29,8 @@ FPR_TARGETS = (0.01, 0.001)
 
 def _val_legit_success_task(df: pd.DataFrame, with_history: bool = False) -> Task:
     """Nguồn chọn ngưỡng cho họ ATO (mọi đăng nhập hợp lệ thành công của val) và họ kẻ tấn công mô phỏng (chỉ tài khoản đã có lịch
-    sử, đúng như âm tính của bài `attacker/*`: lẫn tài khoản chưa có lịch sử vào thì mô hình học từ kẻ tấn công mô phỏng — chưa
-    bao giờ thấy chúng — cho điểm rất cao ở đó và ngưỡng chọn ra bị đẩy lên quá cao)."""
+    sử, đúng như âm tính của bài `attacker/*`: lẫn tài khoản chưa có lịch sử vào thì mô hình học từ kẻ tấn công mô phỏng, chưa
+    bao giờ thấy chúng, cho điểm rất cao ở đó và ngưỡng chọn ra bị đẩy lên quá cao)."""
     rows = df[(df["partition"] == "val") & ~df["in_warmup"] & eval_tasks._legit_success(df)]
     if with_history:
         rows = rows[rows["u_n_success"] >= 1]
@@ -97,7 +97,7 @@ def calibration_report(scorer_name: str, scorer, tasks: dict[str, Task], bins: i
 
 
 def hybrid_attribution(hybrid: En.HybridMinTail, tasks: dict[str, Task], df: pd.DataFrame, target_fpr: float = 0.01) -> list[dict]:
-    """Ngưỡng hybrid chọn trên đăng nhập hợp lệ thành công của val; mỗi bài dương tính: recall và phần ca (tính trên TỔNG ca
+    """Ngưỡng hybrid chọn trên đăng nhập hợp lệ thành công của val; mỗi bài dương tính: recall và phần ca (tính trên tổng ca
     dương) bắt được do từng thành phần báo. Dòng đầu là bài âm tính val: tỉ lệ báo nhầm và phần báo nhầm do từng thành phần."""
     names = np.array([c.name for c in hybrid.components])
 

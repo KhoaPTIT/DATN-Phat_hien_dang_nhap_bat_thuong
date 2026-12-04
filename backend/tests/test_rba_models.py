@@ -1,4 +1,4 @@
-"""MR6 — mô hình LightGBM / kNN / Autoencoder và dựng tập huấn luyện (dữ liệu tổng hợp nhỏ)."""
+"""Mô hình LightGBM / kNN / Autoencoder và dựng tập huấn luyện (dữ liệu tổng hợp nhỏ)."""
 
 import numpy as np
 import pandas as pd

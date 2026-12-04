@@ -1,6 +1,6 @@
-"""MR18 — kiểm tra phần THUẦN (tổng hợp số đo, viết báo cáo) của scripts/attack_scenario_runner.py bằng ScenarioOutcome
-tự dựng, KHÔNG gọi `run_scenario()`/`_wire()` thật — CÙNG lý do `tests/test_alert_intelligence_sim.py` (MR13) không gọi
-`run_simulation()` thật: `_wire()` trỏ thẳng state DÙNG CHUNG cho cả tiến trình, chạy trong pytest sẽ rò rỉ sang test
+"""Kiểm tra phần thuần (tổng hợp số đo, viết báo cáo) của scripts/attack_scenario_runner.py bằng ScenarioOutcome
+tự dựng, không gọi `run_scenario()`/`_wire()` thật, cùng lý do `tests/test_alert_intelligence_sim.py` không gọi
+`run_simulation()` thật: `_wire()` trỏ thẳng state dùng CHUNG cho cả tiến trình, chạy trong pytest sẽ rò rỉ sang test
 khác. Chạy scorecard thật: `python -m scripts.attack_scenario_runner` (độc lập, xem docs/attack-scenarios-v2.md)."""
 
 from scripts.attack_scenario_runner import ScenarioOutcome, build_payload, render
@@ -17,13 +17,13 @@ def test_summary_counts_only_expected_detectable_scenarios():
     outcomes = [
         _o("a", detected=True, first_step=1, alerts=2, mechanisms=["brute_force"]),
         _o("b", detected=False),
-        _o("c", expect_detectable=False, detected=False),  # cố ý khó — KHÔNG tính vào mẫu số
+        _o("c", expect_detectable=False, detected=False),  # cố ý khó, không tính vào mẫu số
     ]
     payload = build_payload(outcomes)
     report = render(payload)
 
     assert "1/2" in report  # 1 trong 2 kịch bản (a, b) kỳ vọng phát hiện được đã thực sự có alert; c không tính
-    assert "kịch bản b" in report  # bị liệt kê là bỏ sót NGOÀI dự kiến
+    assert "kịch bản b" in report  # bị liệt kê là bỏ sót ngoài dự kiến
 
 
 def test_no_unexpected_misses_renders_a_reassuring_line_not_a_warning():

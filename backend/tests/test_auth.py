@@ -1,4 +1,4 @@
-"""Kiểm tra nhiệm vụ 2.1 — 3 test case yêu cầu trong checklist:
+"""Kiểm tra nhiệm vụ 2.1, 3 test case yêu cầu trong checklist:
 đăng nhập đúng, đăng nhập sai, tài khoản không tồn tại.
 """
 
@@ -22,10 +22,10 @@ def test_login_success_returns_200_and_logs_event(client, db_session):
     response = client.post("/login", json={"username": "alice", "password": PASSWORD})
 
     assert response.status_code == 200
-    # MR16: LoginResponse có thêm field step_up_required/challenge_id/demo_otp_code/locked — mặc định "không có gì
+    # LoginResponse có thêm field step_up_required/challenge_id/demo_otp_code/locked, mặc định "không có gì
     # đặc biệt xảy ra" cho một lần đăng nhập bình thường (không bị khoá, không cần xác thực thêm).
     assert response.json() == {
-        "success": True, "message": "Login successful",
+        "success": True, "message": "Đăng nhập thành công.",
         "step_up_required": False, "challenge_id": None, "demo_otp_code": None, "locked": False,
     }
 
@@ -64,7 +64,7 @@ def test_login_nonexistent_account_returns_401_and_logs_null_user(client, db_ses
 
 
 def test_password_check_runs_off_the_event_loop(client, db_session, monkeypatch):
-    """MR20: bcrypt (~230 ms CPU) không được chạy trên vòng lặp sự kiện của hàm `async` /login — nếu chạy ở đó, mọi request
+    """Bcrypt (~230 ms CPU) không được chạy trên vòng lặp sự kiện của hàm `async` /login, nếu chạy ở đó, mọi request
     đăng nhập đồng thời phải xếp hàng chờ nhau. Trong luồng của threadpool không có vòng lặp nào đang chạy."""
     import asyncio
 
@@ -89,7 +89,7 @@ def test_password_check_runs_off_the_event_loop(client, db_session, monkeypatch)
 
 
 def test_unknown_username_costs_the_same_bcrypt_check_as_a_real_one(client, db_session, monkeypatch):
-    """MR32: trước đây tên không tồn tại trả lời ngay (không bcrypt) — thời gian phản hồi lộ tài khoản nào có thật."""
+    """Trước đây tên không tồn tại trả lời ngay (không bcrypt), thời gian phản hồi lộ tài khoản nào có thật."""
     import app.security as security
 
     calls = []

@@ -1,4 +1,4 @@
-﻿# MR36 — làm sạch dữ liệu demo rồi khởi động lại: dừng demo đang chạy → dựng lại DB lad_demo + xoá Redis db 3 → demo\start.ps1.
+﻿# Làm sạch dữ liệu demo rồi khởi động lại: dừng demo đang chạy → dựng lại DB lad_demo + xoá Redis db 3 → demo\start.ps1.
 # Chỉ đụng DB demo `lad_demo`; DB dev `lad_db` không bao giờ bị xoá (backend\scripts\demo.py tự kiểm tra tên DB).
 
 # Windows PowerShell 5.1 biến dòng stderr của lệnh ngoài (docker, alembic) thành lỗi khi đầu ra bị chuyển hướng — kiểm mã thoát thay vì "Stop".

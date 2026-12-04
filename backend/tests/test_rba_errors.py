@@ -1,4 +1,4 @@
-"""MR7 — phân tích lỗi: ATO bị bỏ sót/bắt được, kiểu báo nhầm, giới hạn với Targeted theo khoảng cách thời gian."""
+"""Phân tích lỗi: ATO bị bỏ sót/bắt được, kiểu báo nhầm, giới hạn với Targeted theo khoảng cách thời gian."""
 
 import numpy as np
 import pandas as pd
@@ -128,7 +128,7 @@ def test_false_alert_archetypes_share_sums_and_show_the_planted_pattern(world):
     assert planted["theo_thanh_phan"]["bat_thuong"] > 0.8  # do đúng thành phần độ hiếm nhà mạng
     examples = result["vi_du"]["quoc_gia_hoac_mang_moi"]
     assert 0 < len(examples) <= 3 and examples[0]["diem"] >= examples[-1]["diem"]
-    assert all(e["diem"] > tau_all[0.01] for e in examples)  # ví dụ luôn là ca THẬT SỰ bị báo (điểm trên ngưỡng)
+    assert all(e["diem"] > tau_all[0.01] for e in examples)  # ví dụ luôn là ca thật sự bị báo (điểm trên ngưỡng)
     assert all(e["thanh_phan_bao"] in ("bat_thuong", "chiem_tai_khoan") for e in examples)  # hoà ở mức sàn xác suất thì lấy thành phần đứng trước
     assert result["fpr_thuc_te"] > 0.01  # cài sẵn 2% ở test nên báo nhầm thực tế vượt mục tiêu
 

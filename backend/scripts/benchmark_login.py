@@ -1,34 +1,34 @@
-"""Đo thời gian phản hồi POST /login (nhiệm vụ 5.2) — chạy trước và sau khi
-tối ưu để so sánh. KHÔNG tự tối ưu gì — chỉ đo.
+"""Đo thời gian phản hồi POST /login, chạy trước và sau khi
+tối ưu để so sánh. Không tự tối ưu gì, chỉ đo.
 
 Chạy (backend phải đang chạy ở port 8000, Postgres dev đang chạy):
     cd backend
-    venv\\Scripts\\python.exe -m scripts.benchmark_login --n 50                       # tài khoản MỚI tạo cho lần chạy này
-    venv\\Scripts\\python.exe -m scripts.benchmark_login --n 100 --concurrency 10     # tải: 10 request đồng thời (MR12)
-    venv\\Scripts\\python.exe -m scripts.benchmark_login --n 50 --username alice --password CorrectHorse123   # tài khoản có sẵn
-    venv\\Scripts\\python.exe -m scripts.benchmark_login --pipeline                    # kèm độ trễ pipeline nền (xem ghi chú dưới)
+    venv\\Scripts\\python.exe -m scripts.benchmark_login --n 50 # tài khoản mới tạo cho lần chạy này
+    venv\\Scripts\\python.exe -m scripts.benchmark_login --n 100 --concurrency 10 # tải: 10 request đồng thời
+    venv\\Scripts\\python.exe -m scripts.benchmark_login --n 50 --username alice --password CorrectHorse123 # tài khoản có sẵn
+    venv\\Scripts\\python.exe -m scripts.benchmark_login --pipeline # kèm độ trễ pipeline nền (xem ghi chú dưới)
 
-MR20: mặc định TẠO TÀI KHOẢN MỚI (`bench_<thời điểm>`, ghi thẳng vào DB dev bằng `app.security.hash_password`) cho MỖI lần
-chạy. Trước đó script luôn đăng nhập `alice` — chính các lần benchmark (và test/demo) làm lịch sử của `alice` phình lên
-hơn 1.400 dòng, nên số đo sau chậm dần một phần vì CHÍNH việc đo trước đó (xem docs/performance.md). Muốn đo riêng tài
+mặc định tạo tài khoản mới (`bench_<thời điểm>`, ghi thẳng vào DB dev bằng `app.security.hash_password`) cho mỗi lần
+chạy. Trước đó script luôn đăng nhập `alice`, chính các lần benchmark (và test/demo) làm lịch sử của `alice` phình lên
+hơn 1.400 dòng, nên số đo sau chậm dần một phần vì chính việc đo trước đó (xem docs/performance.md). Muốn đo riêng tài
 khoản có lịch sử dài thì truyền `--username`/`--password`. Tài khoản bench không bị xoá sau khi chạy (dữ liệu dev; tên
 được in ra để tra lại log).
 
 Mỗi request gửi User-Agent của một trình duyệt thật (Chrome trên Windows, đổi bằng `--user-agent`): đây là phép đo một lần
-đăng nhập HỢP LỆ, không phải công cụ tự động (UA mặc định của httpx khớp luật `scripted_client`). Báo cáo đếm cả mã phản
-hồi: lần thử bị khoá (423) trả về rất nhanh vì không qua bcrypt/pipeline — lẫn vào mà không đếm riêng sẽ làm số đo đẹp
+đăng nhập hợp lệ, không phải công cụ tự động (UA mặc định của httpx khớp luật `scripted_client`). Báo cáo đếm cả mã phản
+hồi: lần thử bị khoá (423) trả về rất nhanh vì không qua bcrypt/pipeline, lẫn vào mà không đếm riêng sẽ làm số đo đẹp
 giả tạo. `--ip`: gửi kèm `X-Forwarded-For` để server coi request đến từ IP đó (chỉ có tác dụng khi `.env` bật
-`TRUST_FORWARDED_FOR=true`) — `127.0.0.1` không có GeoIP/ASN nên KHÔNG đi qua các nhánh tra vị trí/nhà mạng như một người
+`TRUST_FORWARDED_FOR=true`), `127.0.0.1` không có GeoIP/ASN nên không đi qua các nhánh tra vị trí/nhà mạng như một người
 dùng thật.
 
-MR12 thêm p99 (bên cạnh p95 sẵn có) và `--concurrency` để đo "tải" theo đúng yêu cầu checklist ("đo độ trễ p50/p95/p99
+ thêm p99 (bên cạnh p95 sẵn có) và `--concurrency` để đo "tải" theo đúng yêu cầu checklist ("đo độ trễ p50/p95/p99
 và tải"), không chỉ độ trễ tuần tự. `--concurrency N > 1` gửi N request cùng lúc bằng `httpx.Client` với một
 `ThreadPoolExecutor` (đơn giản hơn asyncio cho một script CLI ngắn, đủ để tạo tải thật lên server).
 
-`--pipeline` in kèm độ trễ pipeline NỀN đo được ở server (`app/detection/perf.py`, endpoint chẩn đoán `GET /health`
-không lộ số này — script gọi thẳng qua import, chỉ dùng được khi chạy CÙNG máy/tiến trình Python có thể import
-`app.detection.perf`; khi benchmark nhắm một server đang chạy Ở TIẾN TRÌNH KHÁC, cờ này không có gì để in vì độ trễ
-nền nằm trong bộ nhớ của tiến trình server, không phải của script — xem `docs/realtime-integration.md` mục đo đạc)."""
+`--pipeline` in kèm độ trễ pipeline nền đo được ở server (`app/detection/perf.py`, endpoint chẩn đoán `GET /health`
+không lộ số này, script gọi thẳng qua import, chỉ dùng được khi chạy cùng máy/tiến trình Python có thể import
+`app.detection.perf`; khi benchmark nhắm một server đang chạy Ở tiến trình khác, cờ này không có gì để in vì độ trễ
+nền nằm trong bộ nhớ của tiến trình server, không phải của script, xem `docs/realtime-integration.md` mục đo đạc)."""
 
 from __future__ import annotations
 
@@ -41,16 +41,16 @@ from datetime import datetime
 
 import httpx
 
-# 127.0.0.1, KHÔNG phải "localhost": trên Windows, "localhost" thử IPv6 (::1) trước trong khi uvicorn chỉ nghe IPv4, mỗi
-# KẾT NỐI MỚI mất thêm ~2 giây trước khi quay về IPv4 (đo ở MR20: 2.073 ms so với 30 ms). Chi phí đó thuộc về máy đo, không
-# phải server, nhưng đã lẫn vào "max" của mọi lần đo trước MR20 và vào p95 khi đo đồng thời (mỗi luồng mở kết nối riêng).
+# 127.0.0.1, không phải "localhost": trên Windows, "localhost" thử IPv6 (::1) trước trong khi uvicorn chỉ nghe IPv4, mỗi
+# Kết nối mới mất thêm ~2 giây trước khi quay về IPv4 (đo: 2.073 ms so với 30 ms). Chi phí đó thuộc về máy đo, không
+# phải server, nhưng đã lẫn vào "max" của mọi lần đo trước đây và vào p95 khi đo đồng thời (mỗi luồng mở kết nối riêng).
 URL = "http://127.0.0.1:8000/login"
 BENCH_PASSWORD = "BenchPassword-2026"
 CHROME_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
 
 
 def create_fresh_accounts(count: int = 1) -> list[str]:
-    """Tài khoản mới tinh (chưa có lịch sử đăng nhập) trong DB mà server đang dùng — cùng mật khẩu `BENCH_PASSWORD`."""
+    """Tài khoản mới tinh (chưa có lịch sử đăng nhập) trong DB mà server đang dùng, cùng mật khẩu `BENCH_PASSWORD`."""
     from app.database import SessionLocal
     from app.models import User
     from app.security import hash_password

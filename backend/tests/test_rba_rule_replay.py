@@ -1,4 +1,4 @@
-"""MR9 — bộ chuyển đổi RBA cho replay rule engine: đọc đúng cột, sắp thứ tự, xử lý tên không tồn tại, lọc khoảng thời gian, dòng lệnh."""
+"""Bộ chuyển đổi RBA cho replay rule engine: đọc đúng cột, sắp thứ tự, xử lý tên không tồn tại, lọc khoảng thời gian, dòng lệnh."""
 
 import json
 from datetime import datetime, timezone

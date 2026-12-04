@@ -1,4 +1,4 @@
-"""MR6 — phân tích chuyển ngưỡng và hiệu chỉnh xác suất (dữ liệu tổng hợp nhỏ)."""
+"""Phân tích chuyển ngưỡng và hiệu chỉnh xác suất (dữ liệu tổng hợp nhỏ)."""
 
 import numpy as np
 import pandas as pd

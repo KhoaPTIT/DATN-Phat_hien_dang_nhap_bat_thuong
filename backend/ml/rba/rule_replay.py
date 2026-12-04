@@ -1,15 +1,15 @@
-"""Bộ chuyển đổi RBA cho replay rule engine v2 (MR9): đọc `rba_full.parquet` theo thứ tự thời gian và sinh `LoginAttempt`.
+"""Bộ chuyển đổi RBA cho replay rule engine v2: đọc `rba_full.parquet` theo thứ tự thời gian và sinh `LoginAttempt`.
 
 Chạy replay (báo cáo sinh ra là docs/rule-replay.md):
 
     cd backend
     venv\\Scripts\\python.exe -m app.detection.engine.replay rba --start 2020-02-03 --end 2020-08-01 --out ../docs/rule-replay.md --json ml/artifacts/rule_replay/train.json
 
-Cách ánh xạ (mọi lựa chọn ở đây ảnh hưởng tới cách hiểu kết quả — xem `rba_notes` và `rba_caveats`, chúng được in vào báo cáo):
+Cách ánh xạ (mọi lựa chọn ở đây ảnh hưởng tới cách hiểu kết quả, xem `rba_notes` và `rba_caveats`, chúng được in vào báo cáo):
   - RBA chỉ có `user_id` (số băm), không có tên đăng nhập: `username = str(user_id)`, `user_key = str(user_id)`.
-  - `user_id` "thùng chứa" -4324475583306591935 là MỌI lần thử vào tên không tồn tại (45% số dòng của RBA): `user_key = None`. Không biết tên thật nên `username` là một
-    tên GIẢ, và cách đặt tên giả quyết định luật theo tên đăng nhập thấy gì (`unknown_names`): giữ chung MỘT tên cho tất cả thì luật theo tên coi hàng chục triệu lần thử từ
-    mọi nơi là dò một tài khoản. Hai lựa chọn còn lại là hai CẬN của sự thật (thực tế nằm giữa): mỗi lần thử một tên riêng (`"attempt"`, mặc định, số tên khác nhau lớn nhất)
+  - `user_id` "thùng chứa" -4324475583306591935 là mọi lần thử vào tên không tồn tại (45% số dòng của RBA): `user_key = None`. Không biết tên thật nên `username` là một
+    tên giả, và cách đặt tên giả quyết định luật theo tên đăng nhập thấy gì (`unknown_names`): giữ chung một tên cho tất cả thì luật theo tên coi hàng chục triệu lần thử từ
+    mọi nơi là dò một tài khoản. Hai lựa chọn còn lại là hai cận của sự thật (thực tế nằm giữa): mỗi lần thử một tên riêng (`"attempt"`, mặc định, số tên khác nhau lớn nhất)
     và mỗi IP một tên chung (`"ip"`, số tên khác nhau nhỏ nhất).
   - Nhãn `is_attack_ip`, `is_ato` đi vào `LoginAttempt.labels`, nơi luật không đọc được.
   - Thời gian trong RBA không có múi giờ: coi là UTC (chỉ cần nhất quán, luật chỉ dùng khoảng cách giữa các mốc).
@@ -53,7 +53,7 @@ def rba_notes(unknown_names: str = "attempt") -> tuple[str, ...]:
 
 
 def rba_caveats(unknown_names: str = "attempt") -> dict[str, str]:
-    """Lưu ý riêng cho từng luật: cái gì KHÔNG đánh giá được hoặc bị méo trên RBA."""
+    """Lưu ý riêng cho từng luật: cái gì không đánh giá được hoặc bị méo trên RBA."""
     caveats = {
         "impossible_travel": "Không đánh giá được: RBA không có toạ độ nên luật bị bỏ qua vì thiếu `geo`.",
         "tor_exit": "Không đánh giá được: IP trong RBA là tổng hợp nên danh sách Tor công khai không áp dụng (mặc định chưa nạp danh sách → luật bị bỏ qua).",
@@ -115,7 +115,7 @@ def rba_rows(
     (tốn hàng GB và tràn ra đĩa). `replay()` đếm số lần thử đi ngược thời gian (`out_of_order`) nên nếu giả định sai thì báo cáo nói rõ. `sort=True` sắp theo (thời gian, row_id)
     cho tệp không rõ thứ tự.
 
-    `unknown_names`: cách đặt tên giả cho lần thử vào tên không tồn tại — `"attempt"` (mỗi lần một tên) hoặc `"ip"` (mỗi IP một tên); xem docstring của module."""
+    `unknown_names`: cách đặt tên giả cho lần thử vào tên không tồn tại, `"attempt"` (mỗi lần một tên) hoặc `"ip"` (mỗi IP một tên); xem docstring của module."""
     import duckdb
     import pandas as pd
 

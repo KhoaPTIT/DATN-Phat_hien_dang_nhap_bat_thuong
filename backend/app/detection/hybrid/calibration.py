@@ -1,6 +1,6 @@
-"""Cấu hình đã hiệu chỉnh của hybrid risk engine (MR11): xác suất luật, đường cong hiệu chỉnh mô hình ML, ngưỡng hành động.
+"""Cấu hình đã hiệu chỉnh của hybrid risk engine: xác suất luật, đường cong hiệu chỉnh mô hình ML, ngưỡng hành động.
 
-Mọi kiểu ở đây chỉ là DỮ LIỆU (đọc/ghi JSON, kiểm tra hợp lệ) — việc TÍNH ra chúng từ RBA nằm ở `ml/rba/hybrid_calibrate.py`
+Mọi kiểu ở đây chỉ là dữ liệu (đọc/ghi JSON, kiểm tra hợp lệ), việc tính ra chúng từ RBA nằm ở `ml/rba/hybrid_calibrate.py`
 (mirror của `app/detection/engine/registry.RuleConfig` <- `ml/rba/rule_tuning.py`). `combine.py` dùng các kiểu này để chấm.
 """
 
@@ -16,7 +16,7 @@ import numpy as np
 
 ACTIONS = ("allow", "alert", "step_up", "lock")
 ACTION_RANK = {action: rank for rank, action in enumerate(ACTIONS)}  # so sánh "nặng hơn": lock > step_up > alert > allow
-DEFAULT_WEIGHT = 0.05  # chưa hiệu chỉnh được trên RBA (xem RuleWeights.weight_of): coi là bằng chứng YẾU, không phải "không có ý nghĩa"
+DEFAULT_WEIGHT = 0.05  # chưa hiệu chỉnh được trên RBA (xem RuleWeights.weight_of): coi là bằng chứng yếu, không phải "không có ý nghĩa"
 
 
 class HybridConfigError(ValueError):
@@ -25,10 +25,10 @@ class HybridConfigError(ValueError):
 
 @dataclass(frozen=True)
 class MonotonicCalibrator:
-    """Hàm bậc thang tuyến tính từng đoạn, ĐƠN ĐIỆU KHÔNG GIẢM: điểm thô của mô hình -> xác suất tấn công đã hiệu chỉnh.
+    """Hàm bậc thang tuyến tính từng đoạn, đơn điệu không giảm: điểm thô của mô hình -> xác suất tấn công đã hiệu chỉnh.
 
-    Học bằng hồi quy isotonic trên val (`ml.rba.ensemble.IsotonicCalibrator`, MR6) rồi xuất lại thành một dãy điểm gãy
-    (`xs`, `ys`) — nội suy tuyến tính giữa các điểm gãy xấp xỉ rất sát hàm bậc thang gốc nhưng không cần scikit-learn hay
+    Học bằng hồi quy isotonic trên val (`ml.rba.ensemble.IsotonicCalibrator`) rồi xuất lại thành một dãy điểm gãy
+    (`xs`, `ys`), nội suy tuyến tính giữa các điểm gãy xấp xỉ rất sát hàm bậc thang gốc nhưng không cần scikit-learn hay
     tệp .joblib lúc chấm điểm thật (chỉ JSON thuần + numpy, giống triết lý `RuleConfig` của rule engine)."""
 
     xs: tuple[float, ...]
@@ -63,16 +63,16 @@ class MonotonicCalibrator:
 
 @dataclass(frozen=True)
 class RuleWeightEntry:
-    """Trọng số của MỘT luật: xác suất coi lần khớp của luật này là tấn công NẾU CHỈ MỘT MÌNH nó xuất hiện (dùng làm p_i
-    trong noisy-OR — xem `combine.noisy_or`). `calibrated=False` nghĩa là đo được trên RBA (ví dụ luật cần IP/danh sách
+    """Trọng số của một luật: xác suất coi lần khớp của luật này là tấn công nếu chỉ một mình nó xuất hiện (dùng làm p_i
+    trong noisy-OR, xem `combine.noisy_or`). `calibrated=False` nghĩa là đo được trên RBA (ví dụ luật cần IP/danh sách
     thật mà RBA không có) nên `weight` chỉ là giá trị đặt trước (`DEFAULT_WEIGHT`), không phải số đo."""
 
     weight: float
     calibrated: bool
     n: int = 0  # số dòng luật khớp dùng để đo (0 nếu calibrated=False)
     ci95: tuple[float, float] | None = None
-    # MR25: nguồn của số đo — "rba" (MR11, độ chính xác trên RBA), "corpus_mr24" (tỉ số khả năng trên bộ dữ liệu hiệu
-    # chỉnh MR24 quy về tỉ lệ tấn công của RBA), None với hồ sơ cũ (coi như "rba" nếu calibrated)
+    # Nguồn của số đo, "rba" (độ chính xác trên RBA), "corpus_mr24" (tỉ số khả năng trên bộ dữ liệu hiệu
+    # chỉnh quy về tỉ lệ tấn công của RBA), None với hồ sơ cũ (coi như "rba" nếu calibrated)
     source: str | None = None
 
     def __post_init__(self) -> None:
@@ -105,9 +105,8 @@ class RuleWeightEntry:
 class RuleWeights:
     """Trọng số của mọi luật + trọng số mặc định cho luật không có trong `entries`.
 
-    MR21: bỏ danh sách "luật ghi đè" (`override_rule_ids`, trước đây chỉ có `blocklist_hit`) — quyết định chắc chắn
-    giờ là `min_action` khai báo ngay trên luật (`app/detection/engine/registry.py`), dùng chung cho mọi luật xác định.
-    Hồ sơ cũ còn khoá `override_rule_ids` vẫn đọc được (khoá đó bị bỏ qua)."""
+    Quyết định chắc chắn là `min_action` khai báo trên luật (`app/detection/engine/registry.py`). Hồ sơ cũ còn khoá
+    `override_rule_ids` vẫn đọc được (khoá đó bị bỏ qua)."""
 
     entries: Mapping[str, RuleWeightEntry] = field(default_factory=dict)
     default_weight: float = DEFAULT_WEIGHT
@@ -138,7 +137,7 @@ class ActionBands:
     """Ba điểm cắt trên thang 0–100 chia bốn hành động: dưới `alert_at` là `allow`; [alert_at, step_up_at) là `alert`
     (hiện trong bảng điều khiển, không cản người dùng); [step_up_at, lock_at) là `step_up` (yêu cầu xác thực thêm);
     từ `lock_at` trở lên là `lock` (khoá tạm). Một luật enforce có `min_action` có thể nâng hành động lên trên mức mà
-    điểm tự nó đạt được (MR21, `combine.combine_risk`)."""
+    điểm tự nó đạt được (`combine.combine_risk`)."""
 
     alert_at: int
     step_up_at: int
@@ -161,7 +160,7 @@ class ActionBands:
         return "allow"
 
     def floor(self, action: str) -> int:
-        """Điểm thấp nhất của `action` — điểm hiển thị được nâng lên mức này khi một luật ÉP hành động (MR21), để điểm và
+        """Điểm thấp nhất của `action`, điểm hiển thị được nâng lên mức này khi một luật ép hành động, để điểm và
         hành động không mâu thuẫn ("điểm 10 nhưng bị khoá")."""
         return {"allow": 0, "alert": self.alert_at, "step_up": self.step_up_at, "lock": self.lock_at}[action]
 
@@ -177,12 +176,12 @@ class ActionBands:
 
 
 def geo_probability(margin: float, slope: float, bands: ActionBands) -> float:
-    """MR22 — biên độ của mô hình địa lý-thời gian (tầng 3: điểm bất thường của Isolation Forest − ngưỡng quyết định của
+    """Biên độ của mô hình địa lý-thời gian (tầng 3: điểm bất thường của Isolation Forest − ngưỡng quyết định của
     chính mô hình, > 0 là bị gắn cờ) -> xác suất trên thang của hybrid (nguồn `ml_geo`, xem `combine_risk`).
 
-    Đường logistic: ĐỘ DỐC `slope` học bằng hồi quy logistic trên điểm ngoài mẫu có nhãn (ml/train.py); MỐC neo ở ngưỡng
-    `alert` của `bands` — biên độ 0 cho đúng `alert_at/100`, nên MỘT MÌNH nguồn này cảnh báo đúng khi mô hình gắn cờ (như
-    alert `ml_anomaly` riêng trước MR22, sai khác chỉ ở làm tròn điểm). Không dùng thẳng xác suất hiệu chỉnh trên dữ liệu
+    Đường logistic: độ dốc `slope` học bằng hồi quy logistic trên điểm ngoài mẫu có nhãn (ml/train.py); mốc neo ở ngưỡng
+    `alert` của `bands`, biên độ 0 cho đúng `alert_at/100`, nên một mình nguồn này cảnh báo đúng khi mô hình gắn cờ (như
+    ngưỡng của chính mô hình). Không dùng thẳng xác suất hiệu chỉnh trên dữ liệu
     tự sinh: tỉ lệ bất thường ở đó cao hơn thực tế nhiều nên xác suất bị thổi phồng (đo ở docs/geo-model-integration.md mục 3).
     Bị chặn trên bởi `geo_cap(bands)`."""
     anchor = min(max(bands.alert_at / 100, 1e-6), 1 - 1e-6)
@@ -193,13 +192,13 @@ def geo_probability(margin: float, slope: float, bands: ActionBands) -> float:
 
 def geo_cap(bands: ActionBands) -> float:
     """Trần của nguồn `ml_geo`: 1 − (1 − step_up)/(1 − alert), không thấp hơn ngưỡng alert. Đó là mức mà gộp noisy-OR với
-    MỘT bằng chứng khác tự nó đủ cảnh báo thì vừa chạm ngưỡng step_up — nghĩa là: một mình tầng 3 chỉ CẢNH BÁO; tầng 3
+    một bằng chứng khác tự nó đủ cảnh báo thì vừa chạm ngưỡng step_up, nghĩa là: một mình tầng 3 chỉ cảnh báo; tầng 3
     cộng một tín hiệu độc lập đáng cảnh báo mới thành yêu cầu xác thực thêm; muốn khoá phải có bằng chứng mạnh hơn nữa.
     Với ngưỡng 32/58 của hồ sơ RBA: 0,382.
 
-    Lý do không để trần sát `step_up_at` (bản đầu của MR22, đo qua pipeline thật): mô hình gắn cờ thì đa số ca nằm ngay ở
+    Lý do không để trần sát `step_up_at` (bản đầu, đo qua pipeline thật): mô hình gắn cờ thì đa số ca nằm ngay ở
     trần, nên chỉ thêm 2–3% bằng chứng bất kỳ là thành step_up, và cộng nền ~0,2–0,3 của `hybrid_cp2` với IP Việt Nam (lệch
-    phân phối đã biết, MR26) là thành KHOÁ — mô hình học trên dữ liệu tự sinh không được tự đẩy tới mức đó."""
+    phân phối đã biết) là thành khoá, mô hình học trên dữ liệu tự sinh không được tự đẩy tới mức đó."""
     alert, step_up = bands.alert_at / 100, bands.step_up_at / 100
     if alert >= 1:
         return 1.0
@@ -208,18 +207,18 @@ def geo_cap(bands: ActionBands) -> float:
 
 @dataclass(frozen=True)
 class MlDomainShift:
-    """MR26 — độ lệch miền của điểm thô `hybrid_cp2` giữa người dùng hợp lệ RBA và người dùng hợp lệ của hệ thống triển khai.
+    """Độ lệch miền của điểm thô `hybrid_cp2` giữa người dùng hợp lệ RBA và người dùng hợp lệ của hệ thống triển khai.
 
-    Điểm thô là −log10 "xác suất đuôi" so với đăng nhập hợp lệ CỦA RBA (`ml.rba.ensemble.HybridMinTail`). Đo trên bộ MR24:
-    đăng nhập THÀNH CÔNG hợp lệ kiểu Việt Nam cao hơn RBA một khoảng gần như không đổi ở mọi phân vị (median → 99,5%: 1,6–1,9)
-    — mạng/quốc gia Việt Nam cực hiếm trong RBA, và các đặc trưng độ hiếm toàn cục tính theo quy mô dữ liệu của CHÍNH hệ
+    Điểm thô là −log10 "xác suất đuôi" so với đăng nhập hợp lệ của RBA (`ml.rba.ensemble.HybridMinTail`). Đo trên bộ kịch bản có nhãn:
+    đăng nhập thành công hợp lệ kiểu Việt Nam cao hơn RBA một khoảng gần như không đổi ở mọi phân vị (median → 99,5%: 1,6–1,9)
+, mạng/quốc gia Việt Nam cực hiếm trong RBA, và các đặc trưng độ hiếm toàn cục tính theo quy mô dữ liệu của chính hệ
     thống. Trừ đi độ lệch đó rồi mới qua đường hiệu chỉnh RBA (`MonotonicCalibrator`): không train lại mô hình, không đổi
-    đường hiệu chỉnh — trên chính RBA độ lệch bằng 0 nên mọi số đo RBA giữ nguyên. Tách theo kết quả đăng nhập vì hai thành
+    đường hiệu chỉnh, trên chính RBA độ lệch bằng 0 nên mọi số đo RBA giữ nguyên. Tách theo kết quả đăng nhập vì hai thành
     phần của mô hình chỉ chấm lần thành công (phân phối điểm hai nhóm khác hẳn nhau).
 
-    `success`/`failure`: độ lệch trừ vào điểm thô (≥ 0 — không bao giờ làm mô hình NHẠY hơn bản đo trên RBA). `quantile`:
+    `success`/`failure`: độ lệch trừ vào điểm thô (≥ 0, không bao giờ làm mô hình nhạy hơn bản đo trên RBA). `quantile`:
     phân vị dùng để so (1 − FPR mục tiêu của `alert`), `source`/`ci95_success`/`n_reference`: nguồn và độ tin cậy của số đo.
-    `rba_median_success`: trung vị điểm thô của đăng nhập thành công hợp lệ ở RBA — trang sức khoẻ mô hình so với trung vị
+    `rba_median_success`: trung vị điểm thô của đăng nhập thành công hợp lệ ở RBA, trang sức khoẻ mô hình so với trung vị
     trên log thật để ước lượng lại độ lệch (trung vị: ổn định với vài trăm lượt, độ lệch đo được gần như không đổi theo phân vị)."""
 
     success: float = 0.0
@@ -257,13 +256,13 @@ class MlDomainShift:
 @dataclass(frozen=True)
 class HybridProfile:
     """Hồ sơ đầy đủ để chấm điểm: trọng số luật, ngưỡng hành động, đường hiệu chỉnh mô hình (None nếu chưa có/không dùng
-    thành phần ML — `combine_risk` khi đó chỉ gộp luật và danh tiếng, giống triết lý "model không khả dụng thì bỏ qua,
+    thành phần ML, `combine_risk` khi đó chỉ gộp luật và danh tiếng, giống triết lý "model không khả dụng thì bỏ qua,
     không chặn luồng" của `app/detection/ml_model.py`)."""
 
     weights: RuleWeights
     bands: ActionBands
     ml_calibration: MonotonicCalibrator | None = None
-    ml_domain_shift: MlDomainShift | None = None  # MR26; None = điểm thô dùng thẳng (miền RBA)
+    ml_domain_shift: MlDomainShift | None = None  # ; None = điểm thô dùng thẳng (miền RBA)
 
     def ml_probability(self, raw: float, success: bool) -> float | None:
         """Điểm thô `hybrid_cp2` -> xác suất: trừ độ lệch miền (nếu có) rồi qua đường hiệu chỉnh RBA."""

@@ -1,4 +1,4 @@
-"""MR2 — chia train/val/test/late: không rò rỉ IP tấn công giữa các tập, thứ tự thời gian đúng."""
+"""Chia train/val/test/late: không rò rỉ IP tấn công giữa các tập, thứ tự thời gian đúng."""
 
 import pandas as pd
 import pytest

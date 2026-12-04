@@ -1,21 +1,21 @@
-"""Kiểm chứng "kiểu tấn công mới" (MR7):  python -m ml.rba.holdout [attack-ip|sim|all]
+"""Kiểm chứng "kiểu tấn công mới": python -m ml.rba.holdout [attack-ip|sim|all]
 
-Câu hỏi: mô hình học từ các họ tấn công đã biết có bắt được một họ CHƯA TỪNG THẤY không? Cách đo: giấu hẳn một HỌ tấn công
-khỏi tập huấn luyện VÀ tập chọn mô hình (dừng sớm, hiệu chỉnh), huấn luyện lại, rồi đo phần bắt được của chính họ đó ở giai đoạn
-test (chưa từng dùng khi học) so với đúng mô hình ấy khi ĐÃ thấy họ. Đặt cạnh các bộ phát hiện không dùng nhãn tấn công.
+Câu hỏi: mô hình học từ các họ tấn công đã biết có bắt được một họ chưa từng thấy không? Cách đo: giấu hẳn một họ tấn công
+khỏi tập huấn luyện và tập chọn mô hình (dừng sớm, hiệu chỉnh), huấn luyện lại, rồi đo phần bắt được của chính họ đó ở giai đoạn
+test (chưa từng dùng khi học) so với đúng mô hình ấy khi đã thấy họ. Đặt cạnh các bộ phát hiện không dùng nhãn tấn công.
 
 Dòng lệnh: python -m ml.rba.holdout [attack-ip|variants|sim|all] [--n-boot N] [--families it_luot,rai_rong]
 
 Hai loạt thí nghiệm:
-1. HỌ IP TẤN CÔNG (nhãn `Is Attack IP`): họ định nghĩa theo hành vi của IP trên TOÀN BỘ dữ liệu (chậm và ít, rải rộng), theo
+1. Họ IP tấn công (nhãn `Is Attack IP`): họ định nghĩa theo hành vi của IP trên toàn bộ dữ liệu (chậm và ít, rải rộng), theo
    nhà mạng/quốc gia nguồn và theo loại thiết bị. RBA gần như không có thiết bị bot (2 trong 2,5 triệu dòng hợp lệ) nên "bot/
    thiết bị" của kế hoạch được thay bằng loại thiết bị (máy tính/máy tính bảng so với điện thoại, họ thiểu số của tấn công).
-   Lưu ý: họ theo hành vi được xác định bằng thống kê cả giai đoạn của IP — chỉ để PHÂN NHÓM khi đánh giá, không phải đặc trưng.
-2. KIỂU KẺ TẤN CÔNG MÔ PHỎNG: giấu lần lượt Naive, VPN, Targeted (và học chỉ từ Naive rồi chấm Targeted).
-ATO thật là họ "chưa từng thấy" theo thiết kế (141 ca không bao giờ vào huấn luyện) — kết quả đã có ở MR6.
+   Lưu ý: họ theo hành vi được xác định bằng thống kê cả giai đoạn của IP, chỉ để phân nhóm khi đánh giá, không phải đặc trưng.
+2. Kiểu kẻ tấn công mô phỏng: giấu lần lượt Naive, VPN, Targeted (và học chỉ từ Naive rồi chấm Targeted).
+ATO thật là họ "chưa từng thấy" theo thiết kế (141 ca không bao giờ vào huấn luyện), kết quả đã có.
 
-Quy tắc chống rò rỉ: dòng của họ bị loại khỏi train VÀ val (dương tính); mọi thứ khác giữ nguyên (siêu tham số, hạt giống, dừng
-sớm theo val đã bỏ họ). Ngưỡng đo ở FPR cố định trên chính âm tính test (như bảng MR4); âm tính = đăng nhập hợp lệ giai đoạn test.
+Quy tắc chống rò rỉ: dòng của họ bị loại khỏi train và val (dương tính); mọi thứ khác giữ nguyên (siêu tham số, hạt giống, dừng
+sớm theo val đã bỏ họ). Ngưỡng đo ở FPR cố định trên chính âm tính test (như bảng trước); âm tính = đăng nhập hợp lệ giai đoạn test.
 """
 
 from __future__ import annotations
@@ -73,7 +73,7 @@ FAMILY_BY_KEY = {f.key: f for f in FAMILIES}
 
 
 def build_attack_ip_stats(full_parquet: Path = FULL_PARQUET, out_path: Path | None = IP_STATS_PARQUET) -> pd.DataFrame:
-    """Hành vi mỗi IP tấn công trên TOÀN BỘ dữ liệu: số lượt thử, số lần thành công, số tài khoản thật bị nhắm (không tính "thùng
+    """Hành vi mỗi IP tấn công trên toàn bộ dữ liệu: số lượt thử, số lần thành công, số tài khoản thật bị nhắm (không tính "thùng
     chứa" tài khoản không tồn tại). ATO không tính vào (nhãn riêng)."""
     import duckdb
 
@@ -157,7 +157,7 @@ def _score_from_tails(tails: np.ndarray) -> np.ndarray:
 
 
 def _recalibrated_tail(scorer, gate, reference: pd.DataFrame, frame: pd.DataFrame) -> np.ndarray:
-    """Xác suất đuôi của một thành phần MỚI: hiệu chỉnh trên đăng nhập hợp lệ của val (qua cổng của chính nó), áp lên `frame`."""
+    """Xác suất đuôi của một thành phần mới: hiệu chỉnh trên đăng nhập hợp lệ của val (qua cổng của chính nó), áp lên `frame`."""
     ref = reference if gate is None else reference[gate(reference)]
     calibrator = En.EcdfCalibrator.fit(scorer(ref), ref["pop_weight"].to_numpy())
     tail = calibrator.tail(scorer(frame))
@@ -243,7 +243,7 @@ VARIANTS = {
 
 
 def run_attack_ip_variant_holdout(df: pd.DataFrame, variants=None, families=FAMILIES, n_boot: int = 200, rounds: int = 1500, log=print) -> dict:
-    """Như `run_attack_ip_holdout` nhưng cho các biến thể ĐẶC TRƯNG của `gbm_attack_ip`: mỗi biến thể được huấn luyện một lần trên
+    """Như `run_attack_ip_holdout` nhưng cho các biến thể đặc trưng của `gbm_attack_ip`: mỗi biến thể được huấn luyện một lần trên
     mọi họ ("đã thấy") và một lần cho mỗi họ bị giấu ("chưa thấy"). Chỉ đo GBM (không chấm lại các bộ phát hiện không đổi)."""
     variants = variants or VARIANTS
     started = time.time()

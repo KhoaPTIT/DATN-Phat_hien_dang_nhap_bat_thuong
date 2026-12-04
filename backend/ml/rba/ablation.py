@@ -1,15 +1,15 @@
-"""Ablation theo nhóm đặc trưng (MR7):  python -m ml.rba.ablation [attack-ip|sim|if|sim-extra|all] [--n-boot N]
+"""Ablation theo nhóm đặc trưng: python -m ml.rba.ablation [attack-ip|sim|if|sim-extra|all] [--n-boot N]
 
-Mục đích: chứng minh mô hình KHÔNG dựa vào một lối tắt. Với mỗi mô hình, huấn luyện lại (cùng siêu tham số, hạt giống, quy tắc dừng
+Mục đích: chứng minh mô hình không dựa vào một lối tắt. Với mỗi mô hình, huấn luyện lại (cùng siêu tham số, hạt giống, quy tắc dừng
 sớm trên val) trong các cấu hình:
-  - `tat_ca`            : cả 50 đặc trưng (đối chứng, phải khớp mô hình đã lưu);
-  - `bo:<nhóm>`         : bỏ MỘT nhóm đặc trưng (8 nhóm) — nhóm nào bỏ đi làm hiệu năng sụp = mô hình dựa vào nhóm đó;
-  - `chi:<nhóm>`        : CHỈ dùng một nhóm — nhóm nào một mình đã đủ = tín hiệu nằm ở đó;
-  - `bo_top1`, `bo_top3`: bỏ 1 và 3 đặc trưng quan trọng nhất của mô hình đối chứng — kiểm tra phụ thuộc vào một đặc trưng đơn lẻ.
+  - `tat_ca`: cả 50 đặc trưng (đối chứng, phải khớp mô hình đã lưu);
+  - `bo:<nhóm>`: bỏ một nhóm đặc trưng (8 nhóm), nhóm nào bỏ đi làm hiệu năng sụp = mô hình dựa vào nhóm đó;
+  - `chi:<nhóm>`: chỉ dùng một nhóm, nhóm nào một mình đã đủ = tín hiệu nằm ở đó;
+  - `bo_top1`, `bo_top3`: bỏ 1 và 3 đặc trưng quan trọng nhất của mô hình đối chứng, kiểm tra phụ thuộc vào một đặc trưng đơn lẻ.
 
 Ba mô hình: `gbm_attack_ip` (chấm trên `attack_ip/test`), `gbm_attacker_sim` (chấm trên kẻ tấn công mô phỏng và ATO thật) và
-Isolation Forest (chấm trên ATO thật — nhóm đặc trưng nào làm nên khả năng bắt ATO). Đọc kết quả cùng bảng kiểm định dấu vân tay
-(`python -m ml.rba.audit`): nhóm nhịp/lịch sử/hạ tầng KHÔNG được là nguồn sức mạnh của mô hình học từ kẻ tấn công mô phỏng.
+Isolation Forest (chấm trên ATO thật, nhóm đặc trưng nào làm nên khả năng bắt ATO). Đọc kết quả cùng bảng kiểm định dấu vân tay
+(`python -m ml.rba.audit`): nhóm nhịp/lịch sử/hạ tầng không được là nguồn sức mạnh của mô hình học từ kẻ tấn công mô phỏng.
 """
 
 from __future__ import annotations
@@ -53,7 +53,7 @@ def _minus(*groups: str) -> list[str]:
     return [f for f in FEATURE_NAMES if not any(f in FEATURE_GROUPS[g] for g in groups)]
 
 
-# Cấu hình bổ sung cho mô hình học từ kẻ tấn công MÔ PHỎNG. Kẻ tấn công mô phỏng hoà lẫn về hạ tầng theo thiết kế (audit: các nhóm
+# Cấu hình bổ sung cho mô hình học từ kẻ tấn công mô phỏng. Kẻ tấn công mô phỏng hoà lẫn về hạ tầng theo thiết kế (audit: các nhóm
 # độ hiếm/hạ tầng ≈ 0,5), nên các nhóm đó chỉ có thể dạy mô hình rằng "hạ tầng lạ = an toàn". Hai cấu hình dưới đây kiểm tra giả thuyết ấy.
 EXTRA_SIM_CONFIGS = {
     "chi_quan_he_voi_lich_su": _union("novelty", "freeman", "rhythm", "history"),

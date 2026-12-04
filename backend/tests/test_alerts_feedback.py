@@ -1,5 +1,5 @@
-"""MR15 — POST /alerts/{id}/feedback: "Đúng"/"Báo nhầm" ghi vào Alert + nhật ký kiểm toán. CHỈ ghi nhận phản hồi —
-KHÔNG chỉnh UserRiskProfile ngay (việc đó là của scripts/retrain_from_feedback.py, xem tests/test_retrain_from_feedback.py)."""
+"""POST /alerts/{id}/feedback: "Đúng"/"Báo nhầm" ghi vào Alert + nhật ký kiểm toán. Chỉ ghi nhận phản hồi -
+không chỉnh UserRiskProfile ngay (việc đó là của scripts/retrain_from_feedback.py, xem tests/test_retrain_from_feedback.py)."""
 
 from app.models import Admin, Alert, AuditLog, LoginEvent, User, UserRiskProfile
 from app.security import hash_password

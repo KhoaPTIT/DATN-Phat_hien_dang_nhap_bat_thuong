@@ -1,5 +1,5 @@
-"""MR12 — app/detection/rba_live_features.py: dựng HistorySummary từ DB (SQLite test), đúng quy ước "chỉ tính TRƯỚC sự
-kiện" của ml/rba/features.py, cache đếm toàn cục có TTL (MR20: dùng chung, có khoá, mốc cắt lùi cho request lệch thứ
+"""App/detection/rba_live_features.py: dựng HistorySummary từ DB (SQLite test), đúng quy ước "chỉ tính trước sự
+kiện" của ml/rba/features.py, cache đếm toàn cục có TTL (dùng chung, có khoá, mốc cắt lùi cho request lệch thứ
 tự), không bao giờ raise ra ngoài `compute_rba_features`. So khớp từng đặc trưng với đặc tả: tests/test_login_context.py."""
 
 from datetime import datetime, timedelta, timezone
@@ -58,7 +58,7 @@ def test_unknown_username_has_no_user_history_but_still_has_ip_and_global_histor
 
 def test_ip_events_respect_the_24h_window_and_ip_prior_attempts_all_does_not(db_session):
     old = _mk(db_session, minutes=0, ip="5.5.5.5")  # sẽ ở ngoài cửa sổ 24h của dòng cuối
-    _mk(db_session, minutes=120, ip="5.5.5.5")  # cách mốc cuối 23h — rõ ràng còn trong cửa sổ (tránh đúng biên 24h)
+    _mk(db_session, minutes=120, ip="5.5.5.5")  # cách mốc cuối 23h, rõ ràng còn trong cửa sổ (tránh đúng biên 24h)
     current_ts = BASE + timedelta(hours=25)
     current = LoginEvent(user_id=None, attempted_username="x", success=True, ip_address="5.5.5.5", user_agent="ua", is_synthetic=True, created_at=current_ts)
     db_session.add(current)
@@ -100,8 +100,8 @@ def test_global_counts_cache_is_reused_within_the_ttl_and_refreshed_after(db_ses
     cache = GlobalCountsCache(ttl_seconds=1000.0, out_of_order_seconds=5.0)
     before = BASE + timedelta(minutes=5)
     first = cache.get(db_session, before)
-    _mk(db_session, minutes=1, user_id=user.id, success=True)  # thêm một dòng thành công mới, VẪN TRƯỚC `before`
-    assert cache.get(db_session, before) is first  # cùng mốc, còn trong TTL: KHÔNG quét lại, vẫn thấy 1
+    _mk(db_session, minutes=1, user_id=user.id, success=True)  # thêm một dòng thành công mới, vẫn trước `before`
+    assert cache.get(db_session, before) is first  # cùng mốc, còn trong TTL: không quét lại, vẫn thấy 1
     assert first.total == 1 and cache.refreshes == 1
 
     cache.invalidate()
@@ -109,14 +109,14 @@ def test_global_counts_cache_is_reused_within_the_ttl_and_refreshed_after(db_ses
     assert refreshed is not first and refreshed.total == 2  # sau invalidate: quét lại, thấy cả hai
 
     assert cache.get(db_session, before + timedelta(seconds=1)) is refreshed  # mốc cắt vẫn trước mốc mới hỏi, trong TTL: dùng lại
-    # Lần thử ĐẾN MUỘN một chút (request đồng thời): mốc cắt đã lùi 5 giây khi làm mới nên vẫn dùng chung được.
+    # Lần thử đến muộn một chút (request đồng thời): mốc cắt đã lùi 5 giây khi làm mới nên vẫn dùng chung được.
     assert cache.get(db_session, before - timedelta(seconds=4)) is refreshed
-    # Sớm hơn mốc cắt: bản đếm có thể chứa dòng SAU lần thử đó (thừa) — không được dùng, phải tính lại.
+    # Sớm hơn mốc cắt: bản đếm có thể chứa dòng sau lần thử đó (thừa), không được dùng, phải tính lại.
     assert cache.get(db_session, before - timedelta(seconds=6)) is not refreshed and cache.refreshes == 3
 
 
 def test_global_counts_never_include_rows_at_or_after_the_cutoff_even_inside_the_margin(db_session):
-    """Mốc cắt lùi 5 giây: dòng thành công 3 giây trước lần thử CHƯA được đếm (thiếu, chấp nhận được), còn chính lần thử
+    """Mốc cắt lùi 5 giây: dòng thành công 3 giây trước lần thử chưa được đếm (thiếu, chấp nhận được), còn chính lần thử
     và dòng sau nó thì không bao giờ được đếm."""
     user = _user(db_session)
     current_ts = BASE + timedelta(minutes=10)
@@ -129,7 +129,7 @@ def test_global_counts_never_include_rows_at_or_after_the_cutoff_even_inside_the
 
 
 def test_global_counts_cache_lets_only_one_thread_refresh_at_a_time(monkeypatch):
-    """10 luồng cùng hỏi khi bộ đếm hết hạn: chỉ MỘT luồng quét bảng, các luồng còn lại chờ rồi dùng CHÍNH kết quả đó."""
+    """10 luồng cùng hỏi khi bộ đếm hết hạn: chỉ một luồng quét bảng, các luồng còn lại chờ rồi dùng chính kết quả đó."""
     import threading
     import time
 
@@ -162,7 +162,7 @@ def test_compute_rba_features_returns_all_50_names_and_is_consistent_with_the_pu
     features = compute_rba_features(db_session, event_record_for(current))
     assert features is not None and set(features) == set(FEATURE_NAMES)
     assert features["new_country"] == 0.0  # đã thấy VN ở lần thành công trước
-    assert features["u_n_success"] == 1.0  # 1 lần thành công TRƯỚC đó (không tính chính nó)
+    assert features["u_n_success"] == 1.0  # 1 lần thành công trước đó (không tính chính nó)
 
 
 def test_compute_rba_features_returns_none_instead_of_raising_on_error(db_session, monkeypatch):
@@ -177,8 +177,8 @@ def test_compute_rba_features_returns_none_instead_of_raising_on_error(db_sessio
 
 
 def test_build_features_and_summary_returns_both_and_matches_the_separate_calls(db_session):
-    """MR13: `app/detection/alert_intelligence.py` cần TÁI DÙNG `HistorySummary` đã dựng (không truy vấn DB lần hai) để
-    tính novelty — kết quả hai phần phải khớp CHÍNH XÁC với gọi `build_history_summary`/`compute_rba_features` riêng."""
+    """`App/detection/alert_intelligence.py` cần tái dùng `HistorySummary` đã dựng (không truy vấn DB lần hai) để
+    tính novelty, kết quả hai phần phải khớp chính xác với gọi `build_history_summary`/`compute_rba_features` riêng."""
     user = _user(db_session)
     _mk(db_session, minutes=0, user_id=user.id, success=True, country="VN", ua="Mozilla/5.0 A")
     current_a = _mk(db_session, minutes=10, user_id=user.id, success=True, country="VN", ua="Mozilla/5.0 A")

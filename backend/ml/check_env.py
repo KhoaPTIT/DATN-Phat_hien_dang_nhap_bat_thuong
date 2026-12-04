@@ -1,11 +1,11 @@
-"""Kiểm tra môi trường cho giai đoạn mở rộng AI (MR1).
+"""Kiểm tra môi trường cho giai đoạn mở rộng AI.
 
 Chạy:
     cd backend
     venv\\Scripts\\python.exe -m ml.check_env
 
-Mã thoát 1 nếu có mục LỖI (thiếu thứ bắt buộc cho MR2-MR8). Mục CẢNH BÁO chỉ
-nhắc thứ cần đến ở giai đoạn sau (file ASN, danh sách threat-intel) — không
+Mã thoát 1 nếu có mục lỗi (thiếu thứ bắt buộc-). Mục cảnh báo chỉ
+nhắc thứ cần đến ở giai đoạn sau (file ASN, danh sách threat-intel), không
 chặn việc làm việc với dữ liệu RBA.
 """
 
@@ -41,7 +41,7 @@ REQUIRED_PACKAGES = [
 
 @dataclass
 class Check:
-    status: str  # OK | CẢNH BÁO | LỖI
+    status: str  # OK | cảnh báo | lỗi
     message: str
 
 

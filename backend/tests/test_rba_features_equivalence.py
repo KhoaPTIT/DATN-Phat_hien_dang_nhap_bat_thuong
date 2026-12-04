@@ -1,4 +1,4 @@
-"""MR3 — chứng minh đường SQL (DuckDB, chạy trên toàn bộ dữ liệu) cho ĐÚNG kết quả như đặc tả Python,
+"""Chứng minh đường SQL (DuckDB, chạy trên toàn bộ dữ liệu) cho đúng kết quả như đặc tả Python,
 và đặc trưng không rò rỉ thông tin từ tương lai.
 
 Dữ liệu ngẫu nhiên có cố ý: sự kiện trùng micro-giây, sự kiện cách đúng 1h/24h/7d (sát biên cửa sổ),

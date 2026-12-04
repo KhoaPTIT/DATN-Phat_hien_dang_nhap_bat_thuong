@@ -1,6 +1,6 @@
-"""MR17 — GET /model-health: danh sách phiên bản (`model_registry`, MR12) + trôi đặc trưng (PSI, `ml/rba/drift.py`,
-MR12) giữa train RBA và `login_events` thật hiện tại. Chậm (đọc file parquet train + tính lại đặc trưng RBA) nên chỉ
-vài test — cơ chế PSI/model_registry đã kiểm kỹ ở nơi khác (ml/rba/test_drift.py nếu có, test_model_registry.py)."""
+"""GET /model-health: danh sách phiên bản (`model_registry`) + trôi đặc trưng (PSI, `ml/rba/drift.py`,
+) giữa train RBA và `login_events` thật hiện tại. Chậm (đọc file parquet train + tính lại đặc trưng RBA) nên chỉ
+vài test, cơ chế PSI/model_registry đã kiểm kỹ ở nơi khác (ml/rba/test_drift.py nếu có, test_model_registry.py)."""
 
 from datetime import datetime, timezone
 
@@ -22,8 +22,8 @@ def test_requires_admin_auth(client):
 
 
 def test_returns_registered_versions_and_a_drift_summary(client, db_session):
-    """`client` fixture tự đăng ký `hybrid_cp2`/`cp2` lúc "startup" (xem docstring tests/test_pipeline_mr12.py) — dùng
-    tên/phiên bản KHÁC cho hàng của test này để không đụng UNIQUE(name, version), rồi kiểm hàng đó CÓ MẶT (không giả
+    """`client` fixture tự đăng ký `hybrid_cp2`/`cp2` lúc "startup" (xem docstring tests/test_pipeline_mr12.py), dùng
+    tên/phiên bản khác cho hàng của test này để không đụng UNIQUE(name, version), rồi kiểm hàng đó có mặt (không giả
     định danh sách chỉ có đúng 1 hàng)."""
     token = _admin_token(db_session, client)
     db_session.add(ModelRegistryEntry(
@@ -41,7 +41,14 @@ def test_returns_registered_versions_and_a_drift_summary(client, db_session):
     assert body["drift_low_confidence"] is True
     assert body["drift_n_current"] == 0
     assert isinstance(body["drift_top_features"], list) and len(body["drift_top_features"]) > 0
-    # MR26: trôi = cửa sổ đầu so với gần nhất của CHÍNH hệ thống; khoảng cách RBA tách riêng, có số tham chiếu RBA.
+    # Trôi = cửa sổ đầu so với gần nhất của chính hệ thống; khoảng cách RBA tách riêng, có số tham chiếu RBA.
     assert body["drift_n_reference"] == 0 and body["drift_reference_from"] is None
-    assert body["rba_gap_n_reference"] > 0 and len(body["rba_gap_top_features"]) > 0
+    # Có bộ RBA: phải có số tham chiếu. Không có (bản clone, máy không tải ~9 GB): endpoint vẫn trả 200, chỉ phần này trống
+    # (trước đây cả endpoint lỗi 500 vì FileNotFoundError).
+    from ml.rba.build_features import MODEL_TABLE_PARQUET
+
+    if MODEL_TABLE_PARQUET.is_file():
+        assert body["rba_gap_n_reference"] > 0 and len(body["rba_gap_top_features"]) > 0
+    else:
+        assert body["rba_gap_n_reference"] == 0 and body["rba_gap_top_features"] == []
     assert "score_drift" in body and "domain_shift" in body

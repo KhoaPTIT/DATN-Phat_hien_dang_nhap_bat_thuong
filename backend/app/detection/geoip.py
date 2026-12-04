@@ -1,14 +1,14 @@
-"""GeoIP lookup wrapper (nhiệm vụ 3.1) — dùng chung cho toàn bộ detection engine.
+"""GeoIP lookup wrapper, dùng chung cho toàn bộ detection engine.
 
 Xử lý an toàn khi lookup thất bại (IP nội bộ, IP không có trong DB, chưa có
-file .mmdb) — LUÔN trả None thay vì raise lỗi làm sập luồng đăng nhập.
+file .mmdb), luôn trả None thay vì raise lỗi làm sập luồng đăng nhập.
 
 Khi chưa có file GeoLite2-City.mmdb thật (cần tài khoản MaxMind miễn phí,
 xem docs/geoip-setup.md), module tự chuyển sang "chế độ mock": vẫn đúng
 interface, chỉ nhận diện đúng IP private/reserved + vài IP mẫu công khai,
 còn lại trả None (được log như lookup thất bại, không phải lỗi crash).
 Khi có file .mmdb thật đặt vào backend/geoip/, code gọi (rules.py, routers)
-không cần sửa gì — tự động chuyển qua dùng dữ liệu thật.
+không cần sửa gì, tự động chuyển qua dùng dữ liệu thật.
 """
 
 from __future__ import annotations
@@ -86,17 +86,29 @@ def _record_failure(ip: str, reason: str) -> None:
     logger.warning(f"lookup thất bại ip={ip} reason={reason}")
 
 
-# Cache kết quả lookup trong thời gian ngắn — cùng 1 IP gọi
+# Cache kết quả lookup trong thời gian ngắn, cùng 1 IP gọi
 # liên tiếp (VD brute force/credential stuffing từ 1 địa chỉ) không phải
 # tra file .mmdb lại mỗi lần. reader.city() của geoip2 vốn đã rất nhanh
 # (memory-mapped), cache này chủ yếu có giá trị khi sau này đổi sang một
 # provider GeoIP qua mạng (HTTP) chậm hơn nhiều.
 _CACHE_TTL_SECONDS = 300
+# Trần số mục mỗi cache: kẻ xoay vòng hàng chục nghìn IP không làm bộ nhớ tiến trình tăng mãi.
+_CACHE_MAX_ENTRIES = 50_000
+
+
+def _remember(cache: dict, key: str, value) -> None:
+    if len(cache) >= _CACHE_MAX_ENTRIES:
+        now = time.time()
+        for stale in [k for k, (at, _) in cache.items() if now - at >= _CACHE_TTL_SECONDS]:
+            del cache[stale]
+        if len(cache) >= _CACHE_MAX_ENTRIES:
+            cache.clear()
+    cache[key] = (time.time(), value)
 _lookup_cache: dict[str, tuple[float, Optional[GeoResult]]] = {}
 
 
 def lookup_ip(ip: str) -> Optional[GeoResult]:
-    """Tra vị trí theo IP (có cache TTL). Trả None nếu thất bại — không bao giờ raise."""
+    """Tra vị trí theo IP (có cache TTL). Trả None nếu thất bại, không bao giờ raise."""
     cached = _lookup_cache.get(ip)
     if cached is not None:
         cached_at, cached_result = cached
@@ -104,7 +116,7 @@ def lookup_ip(ip: str) -> Optional[GeoResult]:
             return cached_result
 
     result = _lookup_ip_uncached(ip)
-    _lookup_cache[ip] = (time.time(), result)
+    _remember(_lookup_cache, ip, result)
     return result
 
 
@@ -144,7 +156,7 @@ def _lookup_ip_uncached(ip: str) -> Optional[GeoResult]:
     return None
 
 
-# --- ASN (giai đoạn mở rộng MR1) -------------------------------------------
+# --- ASN (giai đoạn mở rộng) -------------------------------------------
 # File GeoLite2-ASN.mmdb là DB riêng, không nằm trong GeoLite2-City. Thiếu file
 # thì lookup_asn() trả None (đặc trưng ASN coi như "không rõ"), không raise.
 
@@ -186,7 +198,7 @@ def _get_asn_reader():
 
 
 def lookup_asn(ip: str) -> Optional[AsnResult]:
-    """Tra ASN theo IP (có cache TTL). Trả None nếu không có dữ liệu — không bao giờ raise."""
+    """Tra ASN theo IP (có cache TTL). Trả None nếu không có dữ liệu, không bao giờ raise."""
     cached = _asn_cache.get(ip)
     if cached is not None:
         cached_at, cached_result = cached
@@ -194,7 +206,7 @@ def lookup_asn(ip: str) -> Optional[AsnResult]:
             return cached_result
 
     result = _lookup_asn_uncached(ip)
-    _asn_cache[ip] = (time.time(), result)
+    _remember(_asn_cache, ip, result)
     return result
 
 

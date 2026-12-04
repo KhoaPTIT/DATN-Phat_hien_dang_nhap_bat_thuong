@@ -1,7 +1,7 @@
-"""Kiểm tra nhiệm vụ 1.3 — backend chạy được và báo đúng trạng thái kết nối DB.
+"""Kiểm tra nhiệm vụ 1.3, backend chạy được và báo đúng trạng thái kết nối DB.
 
-MR23: dùng DB SQLite của fixture `client`/`db_session` (vá `app.main.SessionLocal`). Trước đây test này dựng TestClient
-riêng ở cấp module và gọi THẲNG Postgres dev — cần Docker đang chạy, trái với cam kết của conftest; lưới an toàn MR23
+dùng DB SQLite của fixture `client`/`db_session` (vá `app.main.SessionLocal`). Trước đây test này dựng TestClient
+riêng ở cấp module và gọi thẳng Postgres dev, cần Docker đang chạy, trái với cam kết của conftest; lưới an toàn
 (`never_touch_dev_services`) chặn mọi kết nối tới Postgres dev nên lộ ra."""
 
 

@@ -1,4 +1,4 @@
-"""MR4 — mô phỏng kẻ tấn công: mỗi loại đúng "biết gì về nạn nhân", không để lại dấu vân tay, đặc trưng đúng pipeline MR3."""
+"""Mô phỏng kẻ tấn công: mỗi loại đúng "biết gì về nạn nhân", không để lại dấu vân tay, đặc trưng đúng pipeline."""
 
 import duckdb
 import numpy as np
@@ -82,7 +82,7 @@ DONOR_COLUMNS = ("ip", "asn", "country", "ua", "browser", "os", "device_type")
 
 
 def first_donor_after(events, row, extra=None):
-    """Đăng nhập thật thành công ĐẦU TIÊN của người khác sau mốc chèn (tuỳ chọn: thoả thêm điều kiện) — tính lại bằng pandas."""
+    """Đăng nhập thật thành công đầu tiên của người khác sau mốc chèn (tuỳ chọn: thoả thêm điều kiện), tính lại bằng pandas."""
     pool = events[(events["t"] > row.t) & events["success"] & (events["uid"] != row.uid)]
     if extra is not None:
         pool = pool[extra(pool)]
@@ -241,7 +241,7 @@ def test_attacker_features_use_the_mr3_pipeline_and_match_the_spec(world):
 
 
 def test_replaced_logins_leave_the_event_stream_so_counts_are_conserved(world):
-    """Đăng nhập gốc bị BỎ khỏi luồng sự kiện khi tính đặc trưng: đăng nhập giả thay thế, không cộng thêm vào số đếm toàn cục
+    """Đăng nhập gốc bị bỏ khỏi luồng sự kiện khi tính đặc trưng: đăng nhập giả thay thế, không cộng thêm vào số đếm toàn cục
     (nếu chỉ chèn, độ hiếm/LLR của đăng nhập giả lệch đều vài phần vạn so với đăng nhập thật và LightGBM học được độ lệch)."""
     events, victims, injected, con = world
     replaced = victims.loc[victims["victim_id"].isin(injected["victim_id"]), "anchor_row_id"]
@@ -260,11 +260,11 @@ def test_replaced_logins_leave_the_event_stream_so_counts_are_conserved(world):
             assert got[name] == pytest.approx(spec[name], rel=1e-4, abs=1e-4, nan_ok=True), name
 
     diff = (swapped.set_index("row_id")[list(names)] - inserted.set_index("row_id")[list(names)]).abs().to_numpy()
-    assert np.nanmax(diff) > 1e-4  # bỏ đăng nhập gốc THẬT SỰ đổi đặc trưng (test có tác dụng, không so hai thứ giống nhau)
+    assert np.nanmax(diff) > 1e-4  # bỏ đăng nhập gốc thật sự đổi đặc trưng (test có tác dụng, không so hai thứ giống nhau)
 
 
 def test_ip_context_of_a_fake_login_is_the_real_history_of_the_borrowed_ip(world):
-    """IP mượn là IP thật nên đặc trưng IP của đăng nhập giả là hoạt động thật của IP đó TRƯỚC mốc chèn — không phải "IP chưa
+    """IP mượn là IP thật nên đặc trưng IP của đăng nhập giả là hoạt động thật của IP đó trước mốc chèn, không phải "IP chưa
     từng ai dùng" (toàn số 0, độ hiếm cực đại) mà mô hình dùng làm lối tắt."""
     events, _, injected, con = world
     feats = A.compute_attacker_features(con, injected, "SELECT * FROM events_src", end_us=10**15, infra_chunk_rows=10**7)
@@ -304,7 +304,7 @@ def test_rhythm_features_equal_those_of_the_real_login_the_attacker_replaces():
         row = feats[(feats["user_id"] == r.uid) & (feats["ts"] == pd.to_datetime(r.t, unit="us"))]
         if row.empty:
             continue
-        spec = F.compute_features_spec(record(r), prior_all)  # đặc trưng của CHÍNH đăng nhập thật đó
+        spec = F.compute_features_spec(record(r), prior_all)  # đặc trưng của chính đăng nhập thật đó
         for name in ("u_n_attempts", "u_n_success", "u_age_days", "u_secs_since_last", "u_attempts_1h", "u_attempts_24h", "u_fail_streak", "u_distinct_ips_24h"):
             assert row.iloc[0][name] == pytest.approx(spec[name], rel=1e-4, abs=1e-4, nan_ok=True), name
         checked += 1

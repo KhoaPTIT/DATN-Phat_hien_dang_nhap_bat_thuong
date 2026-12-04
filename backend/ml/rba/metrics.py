@@ -1,8 +1,8 @@
-"""Chỉ số đánh giá có trọng số + khoảng tin cậy bootstrap (MR4).
+"""Chỉ số đánh giá có trọng số + khoảng tin cậy bootstrap.
 
-Quy ước: điểm CÀNG CAO CÀNG ĐÁNG NGỜ; nhãn dương = tấn công. Mọi chỉ số nhận trọng số dòng (`weight`
+Quy ước: điểm càng cao càng đáng ngờ; nhãn dương = tấn công. Mọi chỉ số nhận trọng số dòng (`weight`
 của bảng mô hình: dòng tấn công chỉ giữ theo nhóm IP nên cần trọng số 1/tỉ lệ nhóm để phục hồi tỉ lệ
-tấn công tự nhiên — xem docs/rba-data-card.md mục 8).
+tấn công tự nhiên, xem docs/rba-data-card.md mục 8).
 
 Cách tính dựa trên một "tham chiếu âm tính" (`NegativeReference`): tập âm tính sắp xếp một lần, sau đó
 mọi chỉ số chỉ cần điểm của các ca dương tính. Nhờ vậy bootstrap chỉ phải lấy mẫu lại phía dương tính
@@ -85,7 +85,7 @@ def recall_at_fpr(ref: NegativeReference, pos_scores, pos_weights, fpr_target: f
 
 
 def fpr_at_recall(ref: NegativeReference, pos_scores, pos_weights, tpr_target: float) -> float:
-    """FPR nhỏ nhất đạt được TPR >= tpr_target — chính là "tỉ lệ yêu cầu xác thực lại" của user hợp lệ."""
+    """FPR nhỏ nhất đạt được TPR >= tpr_target, chính là "tỉ lệ yêu cầu xác thực lại" của user hợp lệ."""
     s, w = _weighted_positive_stats(pos_scores, pos_weights)
     cum = np.cumsum(w) / w.sum()
     idx = int(np.searchsorted(cum, tpr_target - 1e-12, side="left"))
@@ -94,7 +94,7 @@ def fpr_at_recall(ref: NegativeReference, pos_scores, pos_weights, tpr_target: f
 
 
 def threshold_for_recall(pos_scores, pos_weights, tpr_target: float) -> float:
-    """Ngưỡng CAO NHẤT (cảnh báo khi điểm >= ngưỡng) để bắt được ít nhất tpr_target ca dương tính."""
+    """Ngưỡng cao nhất (cảnh báo khi điểm >= ngưỡng) để bắt được ít nhất tpr_target ca dương tính."""
     s, w = _weighted_positive_stats(pos_scores, pos_weights)
     cum = np.cumsum(w) / w.sum()
     idx = min(int(np.searchsorted(cum, tpr_target - 1e-12, side="left")), len(s) - 1)
@@ -159,10 +159,10 @@ def evaluate(
     fpr_targets=DEFAULT_FPR_TARGETS,
     tpr_targets=DEFAULT_TPR_TARGETS,
 ) -> TaskMetrics:
-    """Điểm ước lượng + khoảng tin cậy bootstrap theo CỤM dương tính (mặc định mỗi dòng là một cụm).
+    """Điểm ước lượng + khoảng tin cậy bootstrap theo cụm dương tính (mặc định mỗi dòng là một cụm).
 
     Chỉ lấy mẫu lại phía dương tính (xem docstring module). `cluster`: nhãn cụm của từng dòng (ví dụ IP
-    tấn công hoặc user) — các dòng cùng cụm luôn được lấy cùng nhau vì chúng không độc lập.
+    tấn công hoặc user), các dòng cùng cụm luôn được lấy cùng nhau vì chúng không độc lập.
     """
     y = np.asarray(y, dtype=bool)
     score = np.asarray(score, dtype=float)

@@ -1,4 +1,4 @@
-"""MR10 — bảng chồng lấn luật/mô hình: phân rã dương tính, so công bằng ở cùng tổng báo nhầm, luật nào bắt phần mô hình bỏ sót, định dạng."""
+"""Bảng chồng lấn luật/mô hình: phân rã dương tính, so công bằng ở cùng tổng báo nhầm, luật nào bắt phần mô hình bỏ sót, định dạng."""
 
 import json
 
@@ -46,7 +46,7 @@ def test_matching_the_budget_lets_the_model_catch_more_when_the_scores_allow_it(
     assert b["recall"]["ml"] == 0.5 and b["recall"]["union"] == 0.75
     assert b["fpr"]["ml"] == 0.0 and b["fpr"]["union"] == pytest.approx(1 / 6)
     # tổng báo nhầm của bộ gộp = 1/6: nới ngưỡng mô hình được phép báo nhầm đúng 1 dòng (điểm 7) nên hạ ngưỡng xuống 4 và bắt cả 4 ca (điểm 9, 8, 6, 5)
-    # -> ở ví dụ này chỉ nới ngưỡng mô hình TỐT HƠN bộ gộp: "hơn" âm, và bảng phải nói thẳng điều đó
+    # -> ở ví dụ này chỉ nới ngưỡng mô hình tốt hơn bộ gộp: "hơn" âm, và bảng phải nói thẳng điều đó
     assert b["recall"]["ml_matched_to_union"] == 1.0 and b["recall"]["gain_over_matched_ml"] == pytest.approx(-0.25)
 
 

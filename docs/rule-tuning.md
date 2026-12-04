@@ -1,17 +1,17 @@
-# Tinh chỉnh ngưỡng luật trên train RBA (MR10)
+# Tinh chỉnh ngưỡng luật trên train RBA
 
-> **Ghi chép theo thời điểm (MR10)** — mô tả và số đo lúc đó, giữ để truy vết; hệ thống đã thay đổi ở các MR sau (đến MR36). Bản hiện hành: [`architecture.md`](architecture.md) · mục lục tài liệu: [`README.md`](README.md).
+> **Ghi chép theo thời điểm**: mô tả và số đo lúc đó, giữ để truy vết; hệ thống đã thay đổi ở các MR sau (đến). Bản hiện hành: [`architecture.md`](architecture.md) · mục lục tài liệu: [`README.md`](README.md).
 
-> Báo cáo TỰ SINH bởi `python -m ml.rba.rule_tuning tune` (sau `collect`) — đừng sửa tay. Mã: [`rule_tuning.py`](../backend/ml/rba/rule_tuning.py), [`rule_tuning_report.py`](../backend/ml/rba/rule_tuning_report.py). Hồ sơ cấu hình luật: [`profiles/rba_train_tuned.json`](../backend/app/detection/engine/profiles/rba_train_tuned.json).
+> Báo cáo tự SINH bởi `python -m ml.rba.rule_tuning tune` (sau `collect`), đừng sửa tay. Mã: [`rule_tuning.py`](../backend/ml/rba/rule_tuning.py), [`rule_tuning_report.py`](../backend/ml/rba/rule_tuning_report.py). Hồ sơ cấu hình luật: [`profiles/rba_train_tuned.json`](../backend/app/detection/engine/profiles/rba_train_tuned.json).
 
 ## 1. Cách làm, quy trình sửa và những gì cần đọc kèm
 
-- **Đối tượng:** ngưỡng của các luật ở [`rule-catalog.md`](rule-catalog.md) (giá trị mặc định là giá trị đặt trước, chưa từng đo trên dữ liệu — xem [`rule-replay.md`](rule-replay.md)). Mỗi luật có một *bậc thang* tham số từ lỏng đến chặt sao cho lần khớp lồng nhau; luật hai điều kiện (số lần sai và số tên) quét dọc một tia tỉ lệ, luật hai phạm vi (IP, ASN) có hai bậc thang riêng; các tham số còn lại giữ mặc định.
-- **Dữ liệu:** một lượt replay toàn bộ RBA, chấm các dòng thuộc mẫu ML (tài khoản có thật; lần thử vào tên không tồn tại nằm ngoài mẫu) với ĐÚNG trọng số dân số và định nghĩa dương/âm của khung đánh giá ML, để số của luật và của mô hình so được ([`rule-ml-overlap.md`](rule-ml-overlap.md)).
-- **Quy trình đặt trước (chỉ train):** bậc LỎNG NHẤT có tỉ lệ khớp trên dòng bình thường ≤ **5 lần trên 10.000 đăng nhập hợp lệ thành công** ở train (ngân sách đặt trước khi xem kết quả; 2 và 10 chỉ để xem độ nhạy). Nhãn tấn công và ATO KHÔNG tham gia chọn: chúng chỉ định nghĩa "dòng bình thường" và để báo cáo val/test/late.
-- **Quy trình sửa (train ∧ val):** cùng ngân sách nhưng ở CẢ train và val. ⚠️ Được thêm SAU khi thấy quy trình đặt trước không giữ được ở test/late với 2 bậc thang (`credential_stuffing/asn`, `dormant_account_login`), nên số của quy trình sửa không còn là ước lượng "sạch" về mặt thiết kế quy trình (chưa tham số nào được khớp vào test); số của quy trình đặt trước mới là ước lượng chưa bị ảnh hưởng. Hai bậc thang còn bị loại khỏi hồ sơ cấu hình vì cơ chế, không phải vì điểm (mục 4).
-- **Chỉ số:** *khớp/10.000* = trọng số các lần luật khớp trên dòng bình thường (không thuộc IP tấn công, mọi kết quả đăng nhập) chia cho trọng số đăng nhập hợp lệ thành công, nhân 10.000 — cùng mẫu số với "cảnh báo nhầm trên 10.000 đăng nhập" của mô hình; *recall* = tỉ lệ trọng số dòng thuộc IP tấn công (phân vùng tương ứng) mà luật khớp. Khoảng tin cậy 95% lấy mẫu lại theo cụm IP.
-- ⚠️ Dòng không nhãn coi là bình thường nên *khớp/10.000* là **cận trên** của báo nhầm (nhà mạng có nhiều IP tấn công thì các dòng còn lại chưa chắc hợp lệ). RBA là dữ liệu tổng hợp; ngưỡng ở đây tinh chỉnh cho RBA, không tự nhiên áp cho hệ thống thật. Khung mẫu ML chỉ có tài khoản có thật, nên lưu lượng đoán mật khẩu vào tên không tồn tại (45% số dòng của RBA, nơi các luật đoán mật khẩu có nhiều đất dụng võ nhất) nằm NGOÀI phép đo này.
+- **Đối tượng:** ngưỡng của các luật ở [`rule-catalog.md`](rule-catalog.md) (giá trị mặc định là giá trị đặt trước, chưa từng đo trên dữ liệu, xem [`rule-replay.md`](rule-replay.md)). Mỗi luật có một *bậc thang* tham số từ lỏng đến chặt sao cho lần khớp lồng nhau; luật hai điều kiện (số lần sai và số tên) quét dọc một tia tỉ lệ, luật hai phạm vi (IP, ASN) có hai bậc thang riêng; các tham số còn lại giữ mặc định.
+- **Dữ liệu:** một lượt replay toàn bộ RBA, chấm các dòng thuộc mẫu ML (tài khoản có thật; lần thử vào tên không tồn tại nằm ngoài mẫu) với đúng trọng số dân số và định nghĩa dương/âm của khung đánh giá ML, để số của luật và của mô hình so được ([`rule-ml-overlap.md`](rule-ml-overlap.md)).
+- **Quy trình đặt trước (chỉ train):** bậc lỏng nhất có tỉ lệ khớp trên dòng bình thường ≤ **5 lần trên 10.000 đăng nhập hợp lệ thành công** ở train (ngân sách đặt trước khi xem kết quả; 2 và 10 chỉ để xem độ nhạy). Nhãn tấn công và ATO không tham gia chọn: chúng chỉ định nghĩa "dòng bình thường" và để báo cáo val/test/late.
+- **Quy trình sửa (train ∧ val):** cùng ngân sách nhưng ở cả train và val. Được thêm sau khi thấy quy trình đặt trước không giữ được ở test/late với 2 bậc thang (`credential_stuffing/asn`, `dormant_account_login`), nên số của quy trình sửa không còn là ước lượng "sạch" về mặt thiết kế quy trình (chưa tham số nào được khớp vào test); số của quy trình đặt trước mới là ước lượng chưa bị ảnh hưởng. Hai bậc thang còn bị loại khỏi hồ sơ cấu hình vì cơ chế, không phải vì điểm (mục 4).
+- **Chỉ số:** *khớp/10.000* = trọng số các lần luật khớp trên dòng bình thường (không thuộc IP tấn công, mọi kết quả đăng nhập) chia cho trọng số đăng nhập hợp lệ thành công, nhân 10.000, cùng mẫu số với "cảnh báo nhầm trên 10.000 đăng nhập" của mô hình; *recall* = tỉ lệ trọng số dòng thuộc IP tấn công (phân vùng tương ứng) mà luật khớp. Khoảng tin cậy 95% lấy mẫu lại theo cụm IP.
+- Dòng không nhãn coi là bình thường nên *khớp/10.000* là **cận trên** của báo nhầm (nhà mạng có nhiều IP tấn công thì các dòng còn lại chưa chắc hợp lệ). RBA là dữ liệu tổng hợp; ngưỡng ở đây tinh chỉnh cho RBA, không tự nhiên áp cho hệ thống thật. Khung mẫu ML chỉ có tài khoản có thật, nên lưu lượng đoán mật khẩu vào tên không tồn tại (45% số dòng của RBA, nơi các luật đoán mật khẩu có nhiều đất dụng võ nhất) nằm ngoài phép đo này.
 
 Cỡ mẫu: train: 47,978 dòng tấn công, 5,103,380 đăng nhập hợp lệ thành công (đã trọng số); val: 1,996 dòng tấn công, 917,099 đăng nhập hợp lệ thành công (đã trọng số); test: 5,709 dòng tấn công, 2,783,223 đăng nhập hợp lệ thành công (đã trọng số); late: 7,137 dòng tấn công, 2,494,327 đăng nhập hợp lệ thành công (đã trọng số); ATO: 92 quá khứ + 38 tương lai.
 
@@ -23,12 +23,12 @@ Cỡ mẫu: train: 47,978 dòng tấn công, 5,103,380 đăng nhập hợp lệ 
 | `credential_stuffing/ip` | `min_fails=10, min_users=5` | 0.6 → 0.8 | **`min_fails=8, min_users=4`** | 2.5 → 2.9 [2.3–3.6] | 0.0% [0.0%–0.1%] | **`min_fails=8, min_users=4`** | 2.5 / 2.7 → 2.9 [2.3–3.6] | 0.0% [0.0%–0.1%] | 0/38 | ✔ |
 | `credential_stuffing/asn` | `asn_min_fails=40, asn_min_users=20` | 556.7 → 898.9 | **`asn_min_fails=120, asn_min_users=60`** | 0.4 → 29.4 [26.9–32.3] | 1.0% [0.7%–1.4%] | **`asn_min_fails=120, asn_min_users=60`** | 0.4 / 0.3 → 29.4 [26.9–32.3] | 1.0% [0.7%–1.4%] | 0/38 | loại (mục 4) |
 | `password_spray_slow/ip` | `min_users=15` | 23.6 → 47.5 | **`min_users=50`** | 2.6 → 2.2 [0.5–5.0] | 0.0% [0.0%–0.0%] | **`min_users=50`** | 2.6 / 2.9 → 2.2 [0.5–5.0] | 0.0% [0.0%–0.0%] | 0/38 | ✔ |
-| `password_spray_slow/asn` | `asn_min_users=40` | 540.5 → 487.5 | **không chọn được** (bậc chặt nhất `asn_min_users=200` vẫn 283.4) | — | — | **không chọn được** (bậc chặt nhất `asn_min_users=200` vẫn 283.4) | — | — | — | shadow |
+| `password_spray_slow/asn` | `asn_min_users=40` | 540.5 → 487.5 | **không chọn được** (bậc chặt nhất `asn_min_users=200` vẫn 283.4) | - | - | **không chọn được** (bậc chặt nhất `asn_min_users=200` vẫn 283.4) | - | - | - | shadow |
 | `distributed_bruteforce` | `min_fails=8, min_ips=5` | 0.1 → 0.0 | **`min_fails=4, min_ips=3`** | 4.1 → 2.9 [2.3–3.6] | 0.2% [0.0%–0.3%] | **`min_fails=4, min_ips=3`** | 4.1 / 3.8 → 2.9 [2.3–3.6] | 0.2% [0.0%–0.3%] | 0/38 | ✔ |
 | `success_after_failures` | `min_fails=5` | 1.5 → 1.7 | **`min_fails=5`** (= mặc định) | 1.5 → 1.7 [1.2–2.3] | 0.0% [0.0%–0.0%] | **`min_fails=5`** (= mặc định) | 1.5 / 2.3 → 1.7 [1.2–2.3] | 0.0% [0.0%–0.0%] | 0/38 | ✔ |
 | `ua_rotation` | `min_fails=8, min_distinct_ua=5` | 0.1 → 0.2 | **`min_fails=4, min_distinct_ua=3`** | 2.2 → 2.7 [1.6–4.2] | 0.0% [0.0%–0.1%] | **`min_fails=4, min_distinct_ua=3`** | 2.2 / 2.1 → 2.7 [1.6–4.2] | 0.0% [0.0%–0.1%] | 0/38 | ✔ |
 | `dormant_account_login` | `dormant_days=90` | 228.9 → 973.3 | **`dormant_days=180`** | 0.0 → 288.4 [282.1–294.4] | 1.0% [0.8%–1.3%] | **`dormant_days=270`** | 0.0 / 0.0 → 14.1 [12.7–15.3] | 0.0% [0.0%–0.1%] | 0/38 | loại (mục 4) |
-| `rare_network_login` | `max_share=2e-05` | 120.1 → 109.4 | **không chọn được** (bậc chặt nhất `max_share=0` vẫn 6.6) | — | — | **không chọn được** (bậc chặt nhất `max_share=0` vẫn 6.6) | — | — | — | shadow |
+| `rare_network_login` | `max_share=2e-05` | 120.1 → 109.4 | **không chọn được** (bậc chặt nhất `max_share=0` vẫn 6.6) | - | - | **không chọn được** (bậc chặt nhất `max_share=0` vẫn 6.6) | - | - | - | shadow |
 | `multi_context_simultaneous` | `window_s=600` | 4.8 → 5.3 | **`window_s=600`** (= mặc định) | 4.8 → 5.3 [4.5–6.2] | 0.0% [0.0%–0.1%] | **`window_s=600`** (= mặc định) | 4.8 / 4.8 → 5.3 [4.5–6.2] | 0.0% [0.0%–0.1%] | 1/38 | ✔ |
 | `country_hop` | `min_countries=3` | 1.5 → 5.3 | **`min_countries=3`** (= mặc định) | 1.5 → 5.3 [2.7–10.0] | 0.0% [0.0%–0.1%] | **`min_countries=3`** (= mặc định) | 1.5 / 2.6 → 5.3 [2.7–10.0] | 0.0% [0.0%–0.1%] | 0/38 | ✔ |
 | `bot_user_agent` | `(không tham số)` | 0.0 → 0.0 | **`(không tham số)`** (= mặc định) | 0.0 → 0.0 [0.0–0.1] | 0.0% [0.0%–0.0%] | **`(không tham số)`** (= mặc định) | 0.0 / 0.0 → 0.0 [0.0–0.1] | 0.0% [0.0%–0.0%] | 0/38 | ✔ |
@@ -36,11 +36,11 @@ Cỡ mẫu: train: 47,978 dòng tấn công, 5,103,380 đăng nhập hợp lệ 
 
 Chuyển giao của quy trình đặt trước (khớp/10.000 trên test ≤ 3 lần ngân sách = 15): **giữ được 10**, **không giữ được 2** (`credential_stuffing/asn`, `dormant_account_login`).
 
-Bậc chọn được ở ngân sách 2 / 5 / 10 — chỉ train | train ∧ val (số thứ tự bậc từ lỏng đến chặt; — = không chọn được): `brute_force` 6 / 5 / 4 | 6 / 5 / 4; `credential_stuffing/ip` 4 / 3 / 3 | 4 / 3 / 3; `credential_stuffing/asn` 6 / 6 / 6 | 6 / 6 / 6; `password_spray_slow/ip` 8 / 7 / 6 | 8 / 7 / 6; `password_spray_slow/asn` — / — / — | — / — / —; `distributed_bruteforce` 2 / 1 / 1 | 2 / 1 / 1; `success_after_failures` 4 / 4 / 3 | 5 / 4 / 3; `ua_rotation` 2 / 1 / 1 | 2 / 1 / 1; `dormant_account_login` 6 / 6 / 6 | 7 / 7 / 7; `rare_network_login` — / — / 11 | — / — / 11; `multi_context_simultaneous` 5 / 3 / 1 | 5 / 3 / 1; `country_hop` 2 / 2 / 2 | 3 / 2 / 2; `bot_user_agent` 1 / 1 / 1 | 1 / 1 / 1; `scripted_client` 1 / 1 / 1 | 1 / 1 / 1.
+Bậc chọn được ở ngân sách 2 / 5 / 10: chỉ train | train ∧ val (số thứ tự bậc từ lỏng đến chặt;, = không chọn được): `brute_force` 6 / 5 / 4 | 6 / 5 / 4; `credential_stuffing/ip` 4 / 3 / 3 | 4 / 3 / 3; `credential_stuffing/asn` 6 / 6 / 6 | 6 / 6 / 6; `password_spray_slow/ip` 8 / 7 / 6 | 8 / 7 / 6; `password_spray_slow/asn`, /, /, | - /, / -; `distributed_bruteforce` 2 / 1 / 1 | 2 / 1 / 1; `success_after_failures` 4 / 4 / 3 | 5 / 4 / 3; `ua_rotation` 2 / 1 / 1 | 2 / 1 / 1; `dormant_account_login` 6 / 6 / 6 | 7 / 7 / 7; `rare_network_login`, /, / 11 | - /, / 11; `multi_context_simultaneous` 5 / 3 / 1 | 5 / 3 / 1; `country_hop` 2 / 2 / 2 | 3 / 2 / 2; `bot_user_agent` 1 / 1 / 1 | 1 / 1 / 1; `scripted_client` 1 / 1 / 1 | 1 / 1 / 1.
 
 ## 3. Bộ luật gộp (có ít nhất một luật khớp)
 
-`mặc định (enforce)` = các luật mặc định enforce ở giá trị mặc định (chính là bộ luật của MR9 nhưng đo trên khung mẫu ML); `chỉ train (enforce)` = các luật enforce ở bậc của quy trình đặt trước; `hồ sơ (enforce)` = quy trình sửa, trừ các bậc thang bị loại; `hồ sơ (cả shadow)` thêm các luật mặc định shadow (`country_hop`, `rare_network_login`) nếu chọn được.
+`mặc định (enforce)` = các luật mặc định enforce ở giá trị mặc định (chính là bộ luật nhưng đo trên khung mẫu ML); `chỉ train (enforce)` = các luật enforce ở bậc của quy trình đặt trước; `hồ sơ (enforce)` = quy trình sửa, trừ các bậc thang bị loại; `hồ sơ (cả shadow)` thêm các luật mặc định shadow (`country_hop`, `rare_network_login`) nếu chọn được.
 
 | Bộ luật | Phân vùng | khớp/10.000 | recall dòng tấn công |
 |---|---|---|---|
@@ -72,7 +72,7 @@ ATO (92 quá khứ trước 09/2020 và 38 tương lai; **`rare_network_login` v
 
 ## 4. Bậc thang bị loại khỏi hồ sơ cấu hình
 
-Chọn được bậc ở train (và val) nhưng không đưa vào hồ sơ vì lý do CƠ CHẾ dưới đây; số đo dẫn ra để tự kiểm tra (khớp/10.000 ở bậc mặc định và ở bậc quy trình sửa chọn, theo train → val → test → late).
+Chọn được bậc ở train (và val) nhưng không đưa vào hồ sơ vì lý do cơ chế dưới đây; số đo dẫn ra để tự kiểm tra (khớp/10.000 ở bậc mặc định và ở bậc quy trình sửa chọn, theo train → val → test → late).
 
 | Bậc thang | Lý do | Bậc mặc định | Bậc quy trình sửa chọn |
 |---|---|---|---|
@@ -83,7 +83,7 @@ Không chọn được bậc nào ở ngân sách chính (riêng ngưỡng khôn
 
 ## 5. Chi tiết từng bậc thang
 
-◀ = bậc mặc định; ✔ = bậc chọn của quy trình đặt trước (chỉ train); ✅ = bậc chọn của quy trình sửa (train ∧ val). Các cột phân vùng: khớp/10.000 | recall dòng tấn công.
+◀ = bậc mặc định; ✔ = bậc chọn của quy trình đặt trước (chỉ train); = bậc chọn của quy trình sửa (train ∧ val). Các cột phân vùng: khớp/10.000 | recall dòng tấn công.
 
 #### `brute_force`
 
@@ -93,20 +93,20 @@ Không chọn được bậc nào ở ngân sách chính (riêng ngưỡng khôn
 | 2 | `threshold=4` | 32.8 \| 0.7% | 27.1 \| 0.3% | 30.0 \| 0.3% | 41.7 \| 0.7% | 0/92 | 0/38 |
 | 3 ◀ | `threshold=5` | 16.4 \| 0.4% | 12.9 \| 0.1% | 14.5 \| 0.1% | 22.6 \| 0.3% | 0/92 | 0/38 |
 | 4 | `threshold=6` | 9.3 \| 0.2% | 6.8 \| 0.1% | 8.1 \| 0.0% | 13.8 \| 0.2% | 0/92 | 0/38 |
-| 5 ✔ ✅ | `threshold=8` | 3.3 \| 0.1% | 2.9 \| 0.0% | 3.0 \| 0.0% | 6.3 \| 0.1% | 0/92 | 0/38 |
+| 5 ✔ | `threshold=8` | 3.3 \| 0.1% | 2.9 \| 0.0% | 3.0 \| 0.0% | 6.3 \| 0.1% | 0/92 | 0/38 |
 | 6 | `threshold=10` | 1.4 \| 0.1% | 1.3 \| 0.0% | 1.2 \| 0.0% | 3.4 \| 0.0% | 0/92 | 0/38 |
 | 7 | `threshold=15` | 0.4 \| 0.0% | 0.0 \| 0.0% | 0.1 \| 0.0% | 0.7 \| 0.0% | 0/92 | 0/38 |
 | 8 | `threshold=20` | 0.2 \| 0.0% | 0.0 \| 0.0% | 0.0 \| 0.0% | 0.3 \| 0.0% | 0/92 | 0/38 |
 | 9 | `threshold=30` | 0.1 \| 0.0% | 0.0 \| 0.0% | 0.0 \| 0.0% | 0.1 \| 0.0% | 0/92 | 0/38 |
 | 10 | `threshold=50` | 0.0 \| 0.0% | 0.0 \| 0.0% | 0.0 \| 0.0% | 0.0 \| 0.0% | 0/92 | 0/38 |
 
-#### `credential_stuffing/ip` — phạm vi IP; tỉ lệ 2 lần sai : 1 tên như mặc định; phạm vi ASN tắt
+#### `credential_stuffing/ip`: phạm vi IP; tỉ lệ 2 lần sai: 1 tên như mặc định; phạm vi ASN tắt
 
 | Bậc | Tham số | train | val | test | late | ATO quá khứ | ATO tương lai |
 |---|---|---|---|---|---|---|---|
 | 1 | `min_fails=4, min_users=2` | 69.9 \| 1.1% | 60.7 \| 0.9% | 74.3 \| 1.3% | 99.1 \| 2.6% | 0/92 | 0/38 |
 | 2 | `min_fails=6, min_users=3` | 11.1 \| 0.2% | 9.1 \| 0.1% | 10.9 \| 0.2% | 16.9 \| 1.3% | 0/92 | 0/38 |
-| 3 ✔ ✅ | `min_fails=8, min_users=4` | 2.5 \| 0.0% | 2.7 \| 0.0% | 2.9 \| 0.0% | 3.6 \| 1.3% | 0/92 | 0/38 |
+| 3 ✔ | `min_fails=8, min_users=4` | 2.5 \| 0.0% | 2.7 \| 0.0% | 2.9 \| 0.0% | 3.6 \| 1.3% | 0/92 | 0/38 |
 | 4 ◀ | `min_fails=10, min_users=5` | 0.6 \| 0.0% | 0.7 \| 0.0% | 0.8 \| 0.0% | 1.1 \| 1.3% | 0/92 | 0/38 |
 | 5 | `min_fails=15, min_users=8` | 0.1 \| 0.0% | 0.1 \| 0.0% | 0.1 \| 0.0% | 0.1 \| 1.3% | 0/92 | 0/38 |
 | 6 | `min_fails=20, min_users=10` | 0.1 \| 0.0% | 0.1 \| 0.0% | 0.0 \| 0.0% | 0.1 \| 1.3% | 0/92 | 0/38 |
@@ -114,7 +114,7 @@ Không chọn được bậc nào ở ngân sách chính (riêng ngưỡng khôn
 | 8 | `min_fails=50, min_users=25` | 0.0 \| 0.0% | 0.0 \| 0.0% | 0.0 \| 0.0% | 0.0 \| 1.3% | 0/92 | 0/38 |
 | 9 | `min_fails=100, min_users=50` | 0.0 \| 0.0% | 0.0 \| 0.0% | 0.0 \| 0.0% | 0.0 \| 1.3% | 0/92 | 0/38 |
 
-#### `credential_stuffing/asn` — phạm vi ASN; số tên khác nhau tối đa 200 (CAP); phạm vi IP tắt
+#### `credential_stuffing/asn`: phạm vi ASN; số tên khác nhau tối đa 200 (CAP); phạm vi IP tắt
 
 | Bậc | Tham số | train | val | test | late | ATO quá khứ | ATO tương lai |
 |---|---|---|---|---|---|---|---|
@@ -123,12 +123,12 @@ Không chọn được bậc nào ở ngân sách chính (riêng ngưỡng khôn
 | 3 ◀ | `asn_min_fails=40, asn_min_users=20` | 556.7 \| 21.4% | 684.1 \| 29.8% | 898.9 \| 31.4% | 1,557.6 \| 39.3% | 0/92 | 0/38 |
 | 4 | `asn_min_fails=60, asn_min_users=30` | 159.8 \| 6.1% | 263.0 \| 12.7% | 603.0 \| 20.8% | 1,473.9 \| 37.3% | 0/92 | 0/38 |
 | 5 | `asn_min_fails=80, asn_min_users=40` | 18.2 \| 0.7% | 22.5 \| 1.1% | 251.0 \| 9.1% | 1,229.3 \| 31.4% | 0/92 | 0/38 |
-| 6 ✔ ✅ | `asn_min_fails=120, asn_min_users=60` | 0.4 \| 0.0% | 0.3 \| 0.0% | 29.4 \| 1.0% | 345.9 \| 9.3% | 0/92 | 0/38 |
+| 6 ✔ | `asn_min_fails=120, asn_min_users=60` | 0.4 \| 0.0% | 0.3 \| 0.0% | 29.4 \| 1.0% | 345.9 \| 9.3% | 0/92 | 0/38 |
 | 7 | `asn_min_fails=160, asn_min_users=80` | 0.2 \| 0.0% | 0.3 \| 0.0% | 3.3 \| 0.1% | 47.2 \| 2.6% | 0/92 | 0/38 |
 | 8 | `asn_min_fails=240, asn_min_users=120` | 0.1 \| 0.0% | 0.3 \| 0.0% | 1.9 \| 0.1% | 3.5 \| 1.3% | 0/92 | 0/38 |
 | 9 | `asn_min_fails=400, asn_min_users=200` | 0.0 \| 0.0% | 0.0 \| 0.0% | 0.1 \| 0.0% | 0.1 \| 0.0% | 0/92 | 0/38 |
 
-#### `password_spray_slow/ip` — phạm vi IP (24 giờ, ≤ 3 lần sai/tài khoản, ≤ 120 lần/giờ); phạm vi ASN tắt
+#### `password_spray_slow/ip`: phạm vi IP (24 giờ, ≤ 3 lần sai/tài khoản, ≤ 120 lần/giờ); phạm vi ASN tắt
 
 | Bậc | Tham số | train | val | test | late | ATO quá khứ | ATO tương lai |
 |---|---|---|---|---|---|---|---|
@@ -138,11 +138,11 @@ Không chọn được bậc nào ở ngân sách chính (riêng ngưỡng khôn
 | 4 ◀ | `min_users=15` | 23.6 \| 0.6% | 24.1 \| 0.3% | 47.5 \| 1.2% | 207.0 \| 3.9% | 0/92 | 0/38 |
 | 5 | `min_users=20` | 11.6 \| 0.3% | 9.6 \| 0.0% | 17.0 \| 0.1% | 48.9 \| 0.9% | 0/92 | 0/38 |
 | 6 | `min_users=30` | 6.8 \| 0.1% | 6.0 \| 0.0% | 6.0 \| 0.0% | 8.3 \| 0.1% | 0/92 | 0/38 |
-| 7 ✔ ✅ | `min_users=50` | 2.6 \| 0.0% | 2.9 \| 0.0% | 2.2 \| 0.0% | 5.3 \| 0.0% | 0/92 | 0/38 |
+| 7 ✔ | `min_users=50` | 2.6 \| 0.0% | 2.9 \| 0.0% | 2.2 \| 0.0% | 5.3 \| 0.0% | 0/92 | 0/38 |
 | 8 | `min_users=80` | 0.6 \| 0.0% | 1.6 \| 0.0% | 1.0 \| 0.0% | 3.6 \| 0.0% | 0/92 | 0/38 |
 | 9 | `min_users=150` | 0.1 \| 0.0% | 0.0 \| 0.0% | 0.1 \| 0.0% | 0.3 \| 0.0% | 0/92 | 0/38 |
 
-#### `password_spray_slow/asn` — phạm vi ASN; số tên khác nhau tối đa 200 (CAP); phạm vi IP tắt
+#### `password_spray_slow/asn`: phạm vi ASN; số tên khác nhau tối đa 200 (CAP); phạm vi IP tắt
 
 | Bậc | Tham số | train | val | test | late | ATO quá khứ | ATO tương lai |
 |---|---|---|---|---|---|---|---|
@@ -158,7 +158,7 @@ Không chọn được bậc nào ở ngân sách chính (riêng ngưỡng khôn
 
 | Bậc | Tham số | train | val | test | late | ATO quá khứ | ATO tương lai |
 |---|---|---|---|---|---|---|---|
-| 1 ✔ ✅ | `min_fails=4, min_ips=3` | 4.1 \| 0.2% | 3.8 \| 0.0% | 2.9 \| 0.2% | 5.1 \| 0.1% | 0/92 | 0/38 |
+| 1 ✔ | `min_fails=4, min_ips=3` | 4.1 \| 0.2% | 3.8 \| 0.0% | 2.9 \| 0.2% | 5.1 \| 0.1% | 0/92 | 0/38 |
 | 2 | `min_fails=6, min_ips=4` | 0.6 \| 0.0% | 0.8 \| 0.0% | 0.4 \| 0.0% | 0.6 \| 0.1% | 0/92 | 0/38 |
 | 3 ◀ | `min_fails=8, min_ips=5` | 0.1 \| 0.0% | 0.1 \| 0.0% | 0.0 \| 0.0% | 0.3 \| 0.0% | 0/92 | 0/38 |
 | 4 | `min_fails=12, min_ips=8` | 0.0 \| 0.0% | 0.0 \| 0.0% | 0.0 \| 0.0% | 0.1 \| 0.0% | 0/92 | 0/38 |
@@ -174,7 +174,7 @@ Không chọn được bậc nào ở ngân sách chính (riêng ngưỡng khôn
 | 1 | `min_fails=2` | 125.0 \| 1.2% | 124.9 \| 1.8% | 117.0 \| 1.1% | 126.4 \| 1.3% | 2/92 | 1/38 |
 | 2 | `min_fails=3` | 24.4 \| 0.2% | 26.8 \| 0.5% | 22.4 \| 0.1% | 23.5 \| 0.2% | 0/92 | 0/38 |
 | 3 | `min_fails=4` | 5.6 \| 0.1% | 6.4 \| 0.1% | 5.4 \| 0.0% | 6.1 \| 0.1% | 0/92 | 0/38 |
-| 4 ◀ ✔ ✅ | `min_fails=5` | 1.5 \| 0.0% | 2.3 \| 0.0% | 1.7 \| 0.0% | 1.6 \| 0.0% | 0/92 | 0/38 |
+| 4 ◀ ✔ | `min_fails=5` | 1.5 \| 0.0% | 2.3 \| 0.0% | 1.7 \| 0.0% | 1.6 \| 0.0% | 0/92 | 0/38 |
 | 5 | `min_fails=6` | 0.6 \| 0.0% | 0.6 \| 0.0% | 0.5 \| 0.0% | 0.7 \| 0.0% | 0/92 | 0/38 |
 | 6 | `min_fails=8` | 0.1 \| 0.0% | 0.1 \| 0.0% | 0.1 \| 0.0% | 0.2 \| 0.0% | 0/92 | 0/38 |
 | 7 | `min_fails=10` | 0.0 \| 0.0% | 0.0 \| 0.0% | 0.0 \| 0.0% | 0.0 \| 0.0% | 0/92 | 0/38 |
@@ -185,7 +185,7 @@ Không chọn được bậc nào ở ngân sách chính (riêng ngưỡng khôn
 
 | Bậc | Tham số | train | val | test | late | ATO quá khứ | ATO tương lai |
 |---|---|---|---|---|---|---|---|
-| 1 ✔ ✅ | `min_fails=4, min_distinct_ua=3` | 2.2 \| 0.0% | 2.1 \| 0.0% | 2.7 \| 0.0% | 3.8 \| 0.0% | 0/92 | 0/38 |
+| 1 ✔ | `min_fails=4, min_distinct_ua=3` | 2.2 \| 0.0% | 2.1 \| 0.0% | 2.7 \| 0.0% | 3.8 \| 0.0% | 0/92 | 0/38 |
 | 2 | `min_fails=6, min_distinct_ua=4` | 0.1 \| 0.0% | 0.4 \| 0.0% | 0.6 \| 0.0% | 0.3 \| 0.0% | 0/92 | 0/38 |
 | 3 ◀ | `min_fails=8, min_distinct_ua=5` | 0.1 \| 0.0% | 0.0 \| 0.0% | 0.2 \| 0.0% | 0.0 \| 0.0% | 0/92 | 0/38 |
 | 4 | `min_fails=12, min_distinct_ua=7` | 0.0 \| 0.0% | 0.0 \| 0.0% | 0.1 \| 0.0% | 0.0 \| 0.0% | 0/92 | 0/38 |
@@ -193,7 +193,7 @@ Không chọn được bậc nào ở ngân sách chính (riêng ngưỡng khôn
 | 6 | `min_fails=24, min_distinct_ua=15` | 0.0 \| 0.0% | 0.0 \| 0.0% | 0.0 \| 0.0% | 0.0 \| 0.0% | 0/92 | 0/38 |
 | 7 | `min_fails=40, min_distinct_ua=25` | 0.0 \| 0.0% | 0.0 \| 0.0% | 0.0 \| 0.0% | 0.0 \| 0.0% | 0/92 | 0/38 |
 
-#### `dormant_account_login` — luôn kèm điều kiện quốc gia/thiết bị mới
+#### `dormant_account_login`: luôn kèm điều kiện quốc gia/thiết bị mới
 
 | Bậc | Tham số | train | val | test | late | ATO quá khứ | ATO tương lai |
 |---|---|---|---|---|---|---|---|
@@ -203,10 +203,10 @@ Không chọn được bậc nào ở ngân sách chính (riêng ngưỡng khôn
 | 4 ◀ | `dormant_days=90` | 228.9 \| 0.6% | 827.2 \| 1.8% | 973.3 \| 2.6% | 1,243.9 \| 2.5% | 8/92 | 4/38 |
 | 5 | `dormant_days=120` | 83.3 \| 0.2% | 506.8 \| 1.2% | 670.9 \| 2.0% | 910.3 \| 1.9% | 4/92 | 4/38 |
 | 6 ✔ | `dormant_days=180` | 0.0 \| 0.0% | 89.1 \| 0.2% | 288.4 \| 1.0% | 493.7 \| 1.1% | 1/92 | 2/38 |
-| 7 ✅ | `dormant_days=270` | 0.0 \| 0.0% | 0.0 \| 0.0% | 14.1 \| 0.0% | 168.9 \| 0.5% | 0/92 | 0/38 |
+| 7 | `dormant_days=270` | 0.0 \| 0.0% | 0.0 \| 0.0% | 14.1 \| 0.0% | 168.9 \| 0.5% | 0/92 | 0/38 |
 | 8 | `dormant_days=365` | 0.0 \| 0.0% | 0.0 \| 0.0% | 0.0 \| 0.0% | 6.3 \| 0.0% | 0/92 | 0/38 |
 
-#### `rare_network_login` — chặt = tỉ lệ toàn hệ thống của ASN càng nhỏ; 0 = chưa từng thấy
+#### `rare_network_login`: chặt = tỉ lệ toàn hệ thống của ASN càng nhỏ; 0 = chưa từng thấy
 
 | Bậc | Tham số | train | val | test | late | ATO quá khứ | ATO tương lai |
 |---|---|---|---|---|---|---|---|
@@ -222,13 +222,13 @@ Không chọn được bậc nào ở ngân sách chính (riêng ngưỡng khôn
 | 10 | `max_share=1e-06` | 15.3 \| 0.0% | 14.5 \| 0.0% | 13.5 \| 0.1% | 13.3 \| 0.0% | 16/92 | 5/38 |
 | 11 | `max_share=0` | 6.6 \| 0.0% | 3.0 \| 0.0% | 2.3 \| 0.0% | 1.8 \| 0.0% | 9/92 | 2/38 |
 
-#### `multi_context_simultaneous` — chặt = cửa sổ ngắn hơn
+#### `multi_context_simultaneous`: chặt = cửa sổ ngắn hơn
 
 | Bậc | Tham số | train | val | test | late | ATO quá khứ | ATO tương lai |
 |---|---|---|---|---|---|---|---|
 | 1 | `window_s=1800` | 8.0 \| 0.1% | 7.9 \| 0.0% | 8.7 \| 0.0% | 5.9 \| 0.1% | 6/92 | 2/38 |
 | 2 | `window_s=900` | 6.0 \| 0.1% | 6.1 \| 0.0% | 6.5 \| 0.0% | 4.6 \| 0.0% | 5/92 | 2/38 |
-| 3 ◀ ✔ ✅ | `window_s=600` | 4.8 \| 0.1% | 4.8 \| 0.0% | 5.3 \| 0.0% | 3.9 \| 0.0% | 4/92 | 1/38 |
+| 3 ◀ ✔ | `window_s=600` | 4.8 \| 0.1% | 4.8 \| 0.0% | 5.3 \| 0.0% | 3.9 \| 0.0% | 4/92 | 1/38 |
 | 4 | `window_s=300` | 3.0 \| 0.0% | 2.7 \| 0.0% | 3.2 \| 0.0% | 2.4 \| 0.0% | 1/92 | 0/38 |
 | 5 | `window_s=120` | 1.2 \| 0.0% | 1.0 \| 0.0% | 1.1 \| 0.0% | 0.8 \| 0.0% | 0/92 | 0/38 |
 | 6 | `window_s=60` | 0.4 \| 0.0% | 0.2 \| 0.0% | 0.5 \| 0.0% | 0.4 \| 0.0% | 0/92 | 0/38 |
@@ -239,22 +239,22 @@ Không chọn được bậc nào ở ngân sách chính (riêng ngưỡng khôn
 | Bậc | Tham số | train | val | test | late | ATO quá khứ | ATO tương lai |
 |---|---|---|---|---|---|---|---|
 | 1 | `min_countries=2` | 38.7 \| 0.8% | 33.8 \| 0.4% | 40.7 \| 0.3% | 36.0 \| 0.6% | 13/92 | 6/38 |
-| 2 ◀ ✔ ✅ | `min_countries=3` | 1.5 \| 0.1% | 2.6 \| 0.0% | 5.3 \| 0.0% | 5.1 \| 0.0% | 3/92 | 0/38 |
+| 2 ◀ ✔ | `min_countries=3` | 1.5 \| 0.1% | 2.6 \| 0.0% | 5.3 \| 0.0% | 5.1 \| 0.0% | 3/92 | 0/38 |
 | 3 | `min_countries=4` | 0.4 \| 0.0% | 1.1 \| 0.0% | 1.3 \| 0.0% | 1.3 \| 0.0% | 0/92 | 0/38 |
 | 4 | `min_countries=5` | 0.2 \| 0.0% | 0.5 \| 0.0% | 0.1 \| 0.0% | 0.2 \| 0.0% | 0/92 | 0/38 |
 | 5 | `min_countries=6` | 0.1 \| 0.0% | 0.1 \| 0.0% | 0.0 \| 0.0% | 0.0 \| 0.0% | 0/92 | 0/38 |
 
-#### `bot_user_agent` — không có tham số
+#### `bot_user_agent`: không có tham số
 
 | Bậc | Tham số | train | val | test | late | ATO quá khứ | ATO tương lai |
 |---|---|---|---|---|---|---|---|
-| 1 ◀ ✔ ✅ | `(không tham số)` | 0.0 \| 0.0% | 0.0 \| 0.0% | 0.0 \| 0.0% | 0.0 \| 0.0% | 0/92 | 0/38 |
+| 1 ◀ ✔ | `(không tham số)` | 0.0 \| 0.0% | 0.0 \| 0.0% | 0.0 \| 0.0% | 0.0 \| 0.0% | 0/92 | 0/38 |
 
-#### `scripted_client` — không có tham số quét được (danh sách chuỗi công cụ cố định)
+#### `scripted_client`: không có tham số quét được (danh sách chuỗi công cụ cố định)
 
 | Bậc | Tham số | train | val | test | late | ATO quá khứ | ATO tương lai |
 |---|---|---|---|---|---|---|---|
-| 1 ◀ ✔ ✅ | `(không tham số)` | 0.0 \| 0.0% | 0.0 \| 0.0% | 0.0 \| 0.0% | 0.2 \| 0.0% | 0/92 | 0/38 |
+| 1 ◀ ✔ | `(không tham số)` | 0.0 \| 0.0% | 0.0 \| 0.0% | 0.0 \| 0.0% | 0.2 \| 0.0% | 0/92 | 0/38 |
 
 ## 6. Luật không đánh giá được trên RBA
 
@@ -272,5 +272,5 @@ Không chọn được bậc nào ở ngân sách chính (riêng ngưỡng khôn
 
 - Quét một chiều cho mỗi luật; tổ hợp nhiều tham số chưa được tối ưu chung. Số tên khác nhau đếm tối đa 200 (`indexes.CAP`) nên bậc chặt nhất của hai luật phạm vi ASN dừng ở 200.
 - Bậc chọn được ngay cả ở bậc lỏng nhất (bậc 1) nghĩa là bậc thang chưa đủ lỏng để thấy điểm cân bằng; bậc không chọn được nghĩa là riêng ngưỡng không đủ, luật cần thêm điều kiện (ví dụ chuẩn hoá theo lưu lượng của nhà mạng).
-- Thời gian trong RBA có thành phần ngẫu nhiên, quốc gia gán ngẫu nhiên, User-Agent tổng hợp đổi liên tục (khiến `dormant_account_login` và `rare_network_login` báo nhiều) — xem [`rule-replay.md`](rule-replay.md) mục 1 và 5.
+- Thời gian trong RBA có thành phần ngẫu nhiên, quốc gia gán ngẫu nhiên, User-Agent tổng hợp đổi liên tục (khiến `dormant_account_login` và `rare_network_login` báo nhiều), xem [`rule-replay.md`](rule-replay.md) mục 1 và 5.
 - Giai đoạn `late` (12/2020–02/2021) có phân phối đổi so với train (lưu lượng tấn công tăng, tỉ lệ đăng nhập thành công giảm): chênh lệch train → late cho biết ngưỡng chịu trôi phân phối đến đâu.

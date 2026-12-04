@@ -1,29 +1,42 @@
-# Môi trường / secrets
+# ---------------------------------------------------------------- Môi trường / bí mật
 .env
+.env.*
+!.env.example
 *.env.local
+deployment/public.env
+public-web/.env
+public-web/.env.*
+!public-web/.env.example
 
-# Python
+# ---------------------------------------------------------------- Python
 __pycache__/
-*.pyc
+*.py[cod]
 .venv/
 venv/
 *.egg-info/
 .pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
 
-# Node / frontend
+# ---------------------------------------------------------------- Node / frontend
 node_modules/
 dist/
+dist-ssr/
 .vite/
+.wrangler/
+npm-debug.log*
 
-# GeoIP database (tải riêng, không commit — file lớn + license MaxMind)
+# ---------------------------------------------------------------- Dữ liệu bên thứ ba tải riêng (không phân phối lại)
+# MaxMind GeoLite2: giấy phép GeoLite2 EULA không cho đăng lại công khai — tải theo docs/geoip-setup.md
 backend/geoip/*.mmdb
+backend/geoip/*.tar.gz
+# Danh sách Tor/VPN/datacenter: tải bằng `python -m scripts.update_threat_feeds`
+backend/threat_intel/
 
-# Log runtime (không phải artifact cần commit)
-backend/logs/
-
-# Dữ liệu / model đã train (sinh lại được bằng script, không commit)
-# Kết quả huấn luyện/đo (lớn, sinh lại được) — trừ 4 tệp mô hình hệ thống nạp khi chạy: thiếu chúng thì bản clone từ GitHub chạy ở
-# chế độ dự phòng chỉ luật (huấn luyện lại hybrid_cp2 cần bộ RBA ~9 GB)
+# ---------------------------------------------------------------- Mô hình / dữ liệu ML
+# Chỉ giữ 4 tệp mô hình hệ thống nạp khi chạy; kết quả huấn luyện/đo khác sinh lại được bằng script.
 backend/ml/artifacts/*
 !backend/ml/artifacts/rba/
 backend/ml/artifacts/rba/*
@@ -31,24 +44,37 @@ backend/ml/artifacts/rba/*
 !backend/ml/artifacts/isolation_forest.joblib
 !backend/ml/artifacts/scaler.joblib
 !backend/ml/artifacts/meta.json
-# Bộ dữ liệu RBA (mẫu Parquet sinh từ file zip ~9GB) và danh sách threat-intel tải về
+# Bộ dữ liệu RBA (~9 GB) và LANL: tải riêng (docs/rba-data-card.md, docs/lanl-validation.md)
 backend/ml/data/rba/
 backend/ml/data/lanl/
-backend/threat_intel/
+*.parquet
 *.db
 *.sqlite3
 
-# IDE / OS
+# ---------------------------------------------------------------- Log / tệp chạy
+*.log
+logs/
+backend/logs/
+demo/.pids
+demo/.jwt_secret
+demo/.starting
+deployment/.pids_public
+deployment/.tunnel_url
+deployment/logs/
+
+# ---------------------------------------------------------------- Sao lưu / nén / dump / video
+*.zip
+*.7z
+*.rar
+*.bak
+*.dump
+*.sql.gz
+*.mp4
+*.mkv
+
+# ---------------------------------------------------------------- IDE / hệ điều hành
 .vscode/
 .idea/
 .DS_Store
 Thumbs.db
-
-
-# Độ phủ test (MR34: pytest --cov)
-.coverage
-htmlcov/
-
-# Demo (MR36): tiến trình đang chạy và khoá JWT riêng của máy demo
-demo/.pids
-demo/.jwt_secret
+desktop.ini

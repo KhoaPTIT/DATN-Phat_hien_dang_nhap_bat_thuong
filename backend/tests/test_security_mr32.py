@@ -1,4 +1,4 @@
-"""MR32 — hệ thống tự bảo vệ: giới hạn/khoá/ghi vết đăng nhập quản trị (`app/admin_guard.py`), JWT, CORS, OTP demo, độ dài mật khẩu.
+"""Hệ thống tự bảo vệ: giới hạn/khoá/ghi vết đăng nhập quản trị (`app/admin_guard.py`), JWT, CORS, OTP demo, độ dài mật khẩu.
 
 IP nguồn trong test lấy từ header `x-test-ip` (TestClient luôn kết nối từ "testclient")."""
 
@@ -37,7 +37,7 @@ def _login(client, password, ip, username="admin"):
 
 
 def _age_rows(db_session, minutes, actions=(admin_guard.FAILURE,)):
-    """Đẩy các dòng audit về quá khứ — mô phỏng thời gian trôi mà không phải chờ."""
+    """Đẩy các dòng audit về quá khứ, mô phỏng thời gian trôi mà không phải chờ."""
     old = datetime.now(timezone.utc) - timedelta(minutes=minutes)
     db_session.query(AuditLog).filter(AuditLog.action.in_(actions)).update({AuditLog.created_at: old}, synchronize_session=False)
     db_session.commit()
@@ -106,13 +106,13 @@ def test_the_lock_expires_after_the_window_and_rejected_attempts_do_not_extend_i
     for _ in range(3):
         assert _login(client, "sai", ATTACKER).status_code == 429  # cứ thử tiếp trong lúc khoá
 
-    _age_rows(db_session, minutes=16)  # chỉ các lần SAI già đi; các lần bị từ chối vẫn là "vừa xong"
+    _age_rows(db_session, minutes=16)  # chỉ các lần sai già đi; các lần bị từ chối vẫn là "vừa xong"
 
     assert _login(client, ADMIN_PASSWORD, ATTACKER).status_code == 200
 
 
 def test_attempts_still_in_flight_count_before_the_password_check(db_session):
-    """Chống vượt giới hạn bằng request song song: lần thử được ghi (tạm là sai) TRƯỚC khi đếm và trước bcrypt — 6 lần `begin` chưa
+    """Chống vượt giới hạn bằng request song song: lần thử được ghi (tạm là sai) trước khi đếm và trước bcrypt, 6 lần `begin` chưa
     lần nào kiểm xong mật khẩu thì lần thứ 6 đã bị từ chối."""
     now = datetime.now(timezone.utc)
     attempts = [admin_guard.begin(db_session, username="admin", ip=ATTACKER, user_agent=None, now=now) for _ in range(admin_guard.MAX_FAILURES_PER_ACCOUNT + 1)]
@@ -128,7 +128,7 @@ def test_one_ip_spraying_many_usernames_is_throttled(client, db_session, admin):
     for i in range(admin_guard.MAX_FAILURES_PER_IP):
         assert _login(client, "sai", ATTACKER, username=f"khong-ton-tai-{i}").status_code == 401
 
-    response = _login(client, ADMIN_PASSWORD, ATTACKER)  # tên khác, chưa sai lần nào — nhưng IP đã hết lượt
+    response = _login(client, ADMIN_PASSWORD, ATTACKER)  # tên khác, chưa sai lần nào, nhưng IP đã hết lượt
 
     assert response.status_code == 429
     db_session.expire_all()

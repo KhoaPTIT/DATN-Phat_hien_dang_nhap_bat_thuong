@@ -1,4 +1,4 @@
-"""MR9 — bộ máy chấm luật: chế độ shadow/off, cấu hình, luật lỗi, nhãn không bị lộ, hai kho cho cùng kết quả, độ phức tạp."""
+"""Bộ máy chấm luật: chế độ shadow/off, cấu hình, luật lỗi, nhãn không bị lộ, hai kho cho cùng kết quả, độ phức tạp."""
 
 import random
 import time
@@ -62,7 +62,7 @@ def test_record_false_answers_the_question_without_changing_any_state():
     assert not any(h.rule_id == "brute_force" for h in peek.hits)  # lần thử "nếu như" không được tính vào số đếm
     assert engine.history.get("u-alice").last_event_ts == T0 + 3 and engine.stats.total_successes == 0  # lịch sử/thống kê cũng không đổi
     real = engine.evaluate(make(4))
-    assert any(h.rule_id == "brute_force" for h in real.hits)  # lần thứ 5 THẬT mới chạm ngưỡng: lần xem thử không để lại dấu vết
+    assert any(h.rule_id == "brute_force" for h in real.hits)  # lần thứ 5 thật mới chạm ngưỡng: lần xem thử không để lại dấu vết
     assert engine.history.get("u-alice").last_event_ts == T0 + 4
 
 
@@ -162,7 +162,7 @@ def test_sweeping_expired_keys_does_not_change_the_results_of_the_rules():
     assert swept.store.keys() < plain.store.keys() - 1_000  # các khoá dùng một lần đã hết hạn và bị dọn
 
 
-# ------------------------------------------------------------------------------------------------ observe / probe (MR10)
+# ------------------------------------------------------------------------------------------------ observe / probe
 
 
 def _state_signature(engine):

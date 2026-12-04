@@ -1,4 +1,4 @@
-"""MR12 — app/detection/model_registry.py: tự đăng ký (idempotent), an toàn khi thiếu artifact, không sập khi DB lỗi."""
+"""App/detection/model_registry.py: tự đăng ký (idempotent), an toàn khi thiếu artifact, không sập khi DB lỗi."""
 
 from app.detection import model_registry
 from app.models import ModelRegistryEntry

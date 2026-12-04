@@ -1,4 +1,4 @@
-"""MR31 — kiểm chứng trên LANL: gán nhãn red team, đặc trưng chỉ dùng quá khứ của tài khoản, nhận ngày nghỉ, chỉ số theo ngày.
+"""Kiểm chứng trên LANL: gán nhãn red team, đặc trưng chỉ dùng quá khứ của tài khoản, nhận ngày nghỉ, chỉ số theo ngày.
 
 Dữ liệu ở đây là vài dòng tự dựng (không cần tải LANL)."""
 
@@ -15,7 +15,7 @@ DAY = 86400
 
 
 def _auth_rows():
-    #       t,          user,  src,  dst,  auth,       logon,     orientation, success
+    #       t, user, src, dst, auth, logon, orientation, success
     return [
         (100,           "U1", "C1", "C1", "Kerberos", "Network", "LogOn", True),
         (200,           "U1", "C1", "C2", "Kerberos", "Network", "LogOn", True),

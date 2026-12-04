@@ -1,15 +1,15 @@
-"""Baseline để so sánh (MR5): Freeman, luật Tier 2 hiện tại, luật đã tinh chỉnh, Isolation Forest.
+"""Baseline để so sánh: Freeman, luật Tier 2 hiện tại, luật đã tinh chỉnh, Isolation Forest.
 
 Mọi mô hình có tham số chỉ học từ phân vùng `train` (không warm-up); lựa chọn biến thể dùng `val`;
 `test` chỉ để báo cáo. Điểm càng cao càng đáng ngờ.
 
 | Tên | Là gì | Học từ |
 |---|---|---|
-| `freeman_all`       | Freeman et al. 2016: tổng log-tỉ-số khả năng 7 thuộc tính (IP, quốc gia, ASN, UA, trình duyệt, OS, thiết bị) | không học |
-| `freeman_no_ip`     | như trên nhưng bỏ IP (IP gần như duy nhất mỗi lần nên nhiễu) | không học |
-| `tier2_current`     | luật chấm điểm Tier 2 hiện tại của hệ thống (trọng số +30/+40/+50), xấp xỉ bằng đặc trưng RBA | không học |
-| `rules_tuned`       | ~18 luật ngưỡng do người viết, ngưỡng chọn trên train, trọng số học bằng hồi quy logistic | train |
-| `isolation_forest`  | Isolation Forest học trên đăng nhập bình thường (không dùng nhãn) | train |
+| `freeman_all` | Freeman et al. 2016: tổng log-tỉ-số khả năng 7 thuộc tính (IP, quốc gia, ASN, UA, trình duyệt, OS, thiết bị) | không học |
+| `freeman_no_ip` | như trên nhưng bỏ IP (IP gần như duy nhất mỗi lần nên nhiễu) | không học |
+| `tier2_current` | luật chấm điểm Tier 2 hiện tại của hệ thống (trọng số +30/+40/+50), xấp xỉ bằng đặc trưng RBA | không học |
+| `rules_tuned` | ~18 luật ngưỡng do người viết, ngưỡng chọn trên train, trọng số học bằng hồi quy logistic | train |
+| `isolation_forest` | Isolation Forest học trên đăng nhập bình thường (không dùng nhãn) | train |
 
 Xấp xỉ `tier2_current`: RBA không có giờ đăng nhập đáng tin (timestamp có nhiễu) nên luật "lệch giờ +20" bị bỏ;
 "vị trí lạ" dùng `new_country` (RBA không có thành phố); "5 lần sai trong 5 phút" xấp xỉ bằng chuỗi thất bại liên
@@ -145,14 +145,14 @@ _COUNT_LIKE = [
 
 
 class IsolationForestScorer:
-    """Isolation Forest học trên đăng nhập BÌNH THƯỜNG của train (không IP tấn công, không ATO). Không dùng nhãn."""
+    """Isolation Forest học trên đăng nhập bình thường của train (không IP tấn công, không ATO). Không dùng nhãn."""
 
     def __init__(self, n_estimators: int = 300, max_samples: int = 2048, sample_rows: int = 400_000, features=None):
         self.n_estimators, self.max_samples, self.sample_rows = n_estimators, max_samples, sample_rows
-        self.features = list(features) if features else None  # None = cả 50 đặc trưng (dùng cho ablation theo nhóm ở MR7)
+        self.features = list(features) if features else None  # None = cả 50 đặc trưng (dùng cho ablation theo nhóm)
 
     def _names(self) -> list[str]:
-        return getattr(self, "features", None) or FEATURE_NAMES  # đối tượng lưu trước MR7 không có thuộc tính `features`
+        return getattr(self, "features", None) or FEATURE_NAMES  # đối tượng lưu trước đây không có thuộc tính `features`
 
     def _prepare(self, frame: pd.DataFrame) -> np.ndarray:
         names = self._names()
@@ -168,7 +168,7 @@ class IsolationForestScorer:
 
     def standardize(self, frame: pd.DataFrame) -> np.ndarray:
         """Đặc trưng ở đúng không gian rừng nhìn thấy (log1p cho đặc trưng đếm, điền thiếu, chuẩn hoá theo tập huấn luyện):
-        mỗi giá trị là z-score so với đăng nhập bình thường — dùng để giải thích (ml/rba/explain.py)."""
+        mỗi giá trị là z-score so với đăng nhập bình thường, dùng để giải thích (ml/rba/explain.py)."""
         return self._prepare(frame)
 
     def fit(self, df: pd.DataFrame) -> "IsolationForestScorer":

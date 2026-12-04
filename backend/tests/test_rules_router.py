@@ -1,4 +1,4 @@
-"""MR17 — GET /rules (danh sách luật + trạng thái hiệu lực), PUT /rules/{id} (bật/tắt + chỉnh tham số),
+"""GET /rules (danh sách luật + trạng thái hiệu lực), PUT /rules/{id} (bật/tắt + chỉnh tham số),
 DELETE /rules/{id} (khôi phục mặc định). Test xác thực JWT admin có sẵn ở tests/test_admin.py."""
 
 from app.detection.engine.registry import REGISTRY
@@ -6,7 +6,7 @@ from app.models import Admin, AuditLog, RuleOverride
 from app.security import hash_password
 
 ADMIN_PASSWORD = "MatKhauQuanTri123!"
-RULE_ID = "brute_force"  # có ít nhất 1 tham số int (threshold) — đủ để kiểm coerce/validate
+RULE_ID = "brute_force"  # có ít nhất 1 tham số int (threshold), đủ để kiểm coerce/validate
 
 
 def _admin_token(db_session, client):
@@ -36,7 +36,7 @@ def test_list_returns_every_registered_rule_at_its_default_mode_when_no_override
     assert rule["mode"] == rule["default_mode"] and rule["is_overridden"] is False
     assert rule["updated_by"] is None and rule["updated_at"] is None
     assert any(p["value"] == p["default"] for p in rule["params"])
-    # MR21: trang "Cấu hình luật" hiện hành động tối thiểu của luật xác định; luật chỉ là bằng chứng thì không có.
+    # Trang "Cấu hình luật" hiện hành động tối thiểu của luật xác định; luật chỉ là bằng chứng thì không có.
     assert all(by_id[rid]["min_action"] == spec.min_action for rid, spec in REGISTRY.items())
     assert rule["min_action"] == "alert" and by_id["country_hop"]["min_action"] is None
 
@@ -72,7 +72,7 @@ def test_put_params_only_leaves_an_existing_mode_override_untouched(client, db_s
 
     assert response.status_code == 200
     body = response.json()
-    assert body["mode"] == "shadow"  # KHÔNG bị đổi lại default — request này không gửi "mode"
+    assert body["mode"] == "shadow"  # Không bị đổi lại default, request này không gửi "mode"
     changed = next(p for p in body["params"] if p["name"] == param.name)
     assert changed["value"] == new_value
 
@@ -117,8 +117,8 @@ def test_delete_removes_the_override_and_reverts_to_the_registry_default(client,
 
 
 def test_live_pipeline_now_respects_a_rule_override_that_used_to_be_ignored(db_session):
-    """Trước MR17: build_rule_engine(db) (không truyền config) LUÔN chấm bằng mặc định sổ đăng ký — ghi đè trong DB
-    (nếu có cơ chế nào ghi) không hề được đọc. Kiểm TRỰC TIẾP dây nối build_rule_engine -> refresh_rule_config."""
+    """Trước đây: build_rule_engine(db) (không truyền config) luôn chấm bằng mặc định sổ đăng ký, ghi đè trong DB
+    (nếu có cơ chế nào ghi) không hề được đọc. Kiểm trực tiếp dây nối build_rule_engine -> refresh_rule_config."""
     from app.detection.rule_engine_runtime import build_rule_engine, invalidate_rule_config_cache
 
     db_session.add(RuleOverride(rule_id=RULE_ID, mode="off", updated_by="test"))

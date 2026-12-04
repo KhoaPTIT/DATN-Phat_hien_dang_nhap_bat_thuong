@@ -1,4 +1,4 @@
-"""MR1 — phân tích User-Agent: cùng bộ loại thiết bị với bộ dữ liệu RBA."""
+"""Phân tích User-Agent: cùng bộ loại thiết bị với bộ dữ liệu RBA."""
 
 import pytest
 

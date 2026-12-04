@@ -1,4 +1,4 @@
-"""MR3 — đối chiếu đặc trưng trên một lát DỮ LIỆU RBA THẬT (60.000 dòng đầu của Parquet đầy đủ).
+"""Đối chiếu đặc trưng trên một lát dữ liệu RBA thật (60.000 dòng đầu của Parquet đầy đủ).
 
 Tự bỏ qua nếu chưa chạy `python -m ml.rba.etl`. Bổ sung cho test ngẫu nhiên: xác nhận không có gì
 lạ trong dữ liệu thật (giá trị thiếu, chuỗi UA dài, tài khoản "thùng chứa"...) làm lệch SQL khỏi đặc tả.

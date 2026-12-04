@@ -1,7 +1,7 @@
-"""MR22 — mô hình địa lý-thời gian (tầng 3) là nguồn bằng chứng `ml_geo` của hybrid, có cổng cold-start — kiểm qua CHÍNH
+"""Mô hình địa lý-thời gian (tầng 3) là nguồn bằng chứng `ml_geo` của hybrid, có cổng cold-start, kiểm qua chính
 pipeline thật (`run_detection_pipeline`).
 
-Chạy với hồ sơ dự phòng (không có mô hình `hybrid_cp2`, ngưỡng 40/65/85) và một mô hình tầng 3 GIẢ luôn gắn cờ bất
+Chạy với hồ sơ dự phòng (không có mô hình `hybrid_cp2`, ngưỡng 40/65/85) và một mô hình tầng 3 giả luôn gắn cờ bất
 thường: mọi cảnh báo ở đây chỉ có thể đến từ tầng 3, và không phụ thuộc artifacts đã train (bị .gitignore)."""
 
 import asyncio
@@ -38,7 +38,7 @@ def _user(db, name="newbie"):
 
 
 def _daily_logins(user, days):
-    """Mỗi ngày một lần đăng nhập thành công, cùng giờ, cùng mạng, cùng trình duyệt — tài khoản mới dùng bình thường."""
+    """Mỗi ngày một lần đăng nhập thành công, cùng giờ, cùng mạng, cùng trình duyệt, tài khoản mới dùng bình thường."""
     return [
         asyncio.run(run_detection_pipeline(username=user.username, user_id=user.id, success=True, ip=HANOI_FPT_IP, user_agent=CHROME_UA, timestamp=BASE + timedelta(days=d)))
         for d in range(days)
@@ -46,8 +46,8 @@ def _daily_logins(user, days):
 
 
 def test_the_first_logins_of_a_new_account_are_not_scored_even_when_the_model_flags_them(db_session, monkeypatch):
-    """Lỗi MR18 đã sửa: trước MR22 lần đăng nhập ĐẦU TIÊN của mọi tài khoản đều thành alert `ml_anomaly`. Từ MR23 mô hình
-    còn không được gọi dưới cổng (MR22 vẫn chấm để ghi `ml_anomaly_score` — cột đó đã xoá)."""
+    """Lỗi đã sửa: trước đây lần đăng nhập đầu tiên của mọi tài khoản đều thành alert `ml_anomaly`. mô hình
+    còn không được gọi dưới cổng ( vẫn chấm để ghi `ml_anomaly_score`, cột đó đã xoá)."""
     calls = []
     monkeypatch.setattr("app.detection.pipeline.ml_model.predict", lambda features: calls.append(features) or {"is_anomaly": True, "anomaly_score": 0.7, "margin": MARGIN})
     user = _user(db_session)
@@ -67,9 +67,9 @@ def test_past_the_gate_a_flagged_login_becomes_one_hybrid_alert_with_the_ml_geo_
     expected = geo_probability(MARGIN, SLOPE, bands)
     assert results[-1].hybrid_action == "alert" and results[-1].hybrid_risk_score == round(expected * 100)
 
-    (alert,) = db_session.query(Alert).all()  # một cảnh báo duy nhất — không còn alert tầng 3 riêng
+    (alert,) = db_session.query(Alert).all()  # một cảnh báo duy nhất, không còn alert tầng 3 riêng
     assert alert.attack_family == GEO_FAMILY
-    assert alert.rule_id is None  # mô hình không phải luật — `rule_id` chỉ lấy từ bằng chứng luật/danh tiếng
+    assert alert.rule_id is None  # mô hình không phải luật, `rule_id` chỉ lấy từ bằng chứng luật/danh tiếng
     (geo,) = [c for c in alert.explanation["contributions"] if c["source"] == "ml_geo"]
     assert geo["group"] == "ml" and geo["label"] == f"{GEO_LABEL}: vị trí mới ↑"  # giữ phần diễn giải của alert tầng 3 cũ
     assert "vị trí mới ↑" in alert.message
@@ -101,7 +101,7 @@ def test_an_unflagged_login_past_the_gate_adds_only_weak_evidence(db_session, mo
 
 
 def test_a_relogin_from_the_same_device_and_ip_right_after_a_success_is_not_rescored(db_session, monkeypatch):
-    """MR27: đăng nhập lại ngay (cùng IP, cùng thiết bị, ≤ 30 phút sau lần thành công) không mang ngữ cảnh mới — mô hình không chấm lại.
+    """Đăng nhập lại ngay (cùng IP, cùng thiết bị, ≤ 30 phút sau lần thành công) không mang ngữ cảnh mới, mô hình không chấm lại.
     Đổi thiết bị, đổi IP hay quá 30 phút thì vẫn chấm."""
     calls = []
     monkeypatch.setattr("app.detection.pipeline.ml_model.predict", lambda features: calls.append(features) or {"is_anomaly": True, "anomaly_score": 0.7, "margin": MARGIN})

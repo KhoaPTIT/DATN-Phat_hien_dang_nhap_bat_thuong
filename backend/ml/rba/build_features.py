@@ -1,4 +1,4 @@
-"""Dựng bảng đặc trưng v2 cho mẫu RBA (MR3).
+"""Dựng bảng đặc trưng v2 cho mẫu RBA.
 
 Chạy (sau `python -m ml.rba.etl` và `python -m ml.rba.sample`):
     cd backend

@@ -1,5 +1,5 @@
 .blocklist-panel {
-  margin: 0 1.25rem 1.25rem;
+  margin: 0 1.25rem 1.5rem;
 }
 
 .blocklist-panel h2 {
@@ -10,10 +10,17 @@
 
 .blocklist-panel__refresh {
   background: transparent;
-  border: none;
+  border: 1px solid var(--border);
+  border-radius: 6px;
   cursor: pointer;
-  font-size: 0.95rem;
-  padding: 0.1rem 0.4rem;
+  color: var(--accent);
+  font-size: 0.78rem;
+  font-weight: 500;
+  padding: 0.2rem 0.6rem;
+}
+
+.blocklist-panel__refresh:hover:not(:disabled) {
+  background: var(--accent-bg);
 }
 
 .blocklist-panel__table {

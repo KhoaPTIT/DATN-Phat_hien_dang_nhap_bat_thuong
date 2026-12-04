@@ -1,4 +1,4 @@
-"""MR3 — bảng đặc trưng THẬT (backend/ml/data/rba/rba_model_table.parquet): các bất biến cơ bản.
+"""Bảng đặc trưng thật (backend/ml/data/rba/rba_model_table.parquet): các bất biến cơ bản.
 
 Tự bỏ qua nếu chưa chạy `python -m ml.rba.build_features` (mất ~30 phút, file không nằm trong git).
 """

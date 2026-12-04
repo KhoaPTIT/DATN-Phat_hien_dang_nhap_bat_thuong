@@ -1,6 +1,6 @@
 # Danh mục luật (rule engine v2)
 
-> **Tệp này được TỰ SINH** từ sổ đăng ký luật (`python -m app.detection.engine.catalog --write`) — đừng sửa tay. `tests/test_rule_engine_catalog.py` báo lỗi nếu tệp lỗi thời so với mã.
+> **Tệp này được tự SINH** từ sổ đăng ký luật (`python -m app.detection.engine.catalog --write`), đừng sửa tay. `tests/test_rule_engine_catalog.py` báo lỗi nếu tệp lỗi thời so với mã.
 
 Mã: [`backend/app/detection/engine/`](../backend/app/detection/engine/) · kiểm thử: `tests/test_rule_engine_*.py` · đo từng luật trên log lịch sử: `python -m app.detection.engine.replay` (kết quả trên RBA: [`rule-replay.md`](rule-replay.md)) · ngưỡng đã tinh chỉnh trên train RBA: [`rule-tuning.md`](rule-tuning.md).
 
@@ -37,15 +37,15 @@ Mã: [`backend/app/detection/engine/`](../backend/app/detection/engine/) · ki�
 
 ## 2. Cách hoạt động
 
-- **Đầu vào duy nhất** của mọi luật là `LoginAttempt` (một lần thử đăng nhập đã chuẩn hoá: thời điểm SỰ KIỆN, tên đăng nhập, kết quả, IP, ASN, quốc gia, toạ độ, User-Agent...) và lịch sử tài khoản. Luồng thật (MR12), replay log lịch sử và test đều gọi cùng `RuleEngine.evaluate`; luật không biết dữ liệu đến từ đâu và **không bao giờ đọc nhãn** (`labels`) của log replay.
-- **Thời gian là thời gian của sự kiện**, không phải giờ hệ thống: replay log năm 2020 cho đúng kết quả của năm 2020. Cửa sổ là (đầu, hiện tại] — sự kiện đúng bằng đầu cửa sổ không được tính.
+- **Đầu vào duy nhất** của mọi luật là `LoginAttempt` (một lần thử đăng nhập đã chuẩn hoá: thời điểm sự kiện, tên đăng nhập, kết quả, IP, ASN, quốc gia, toạ độ, User-Agent...) và lịch sử tài khoản. Luồng thật, replay log lịch sử và test đều gọi cùng `RuleEngine.evaluate`; luật không biết dữ liệu đến từ đâu và **không bao giờ đọc nhãn** (`labels`) của log replay.
+- **Thời gian là thời gian của sự kiện**, không phải giờ hệ thống: replay log năm 2020 cho đúng kết quả của năm 2020. Cửa sổ là (đầu, hiện tại], sự kiện đúng bằng đầu cửa sổ không được tính.
 - **Trạng thái cửa sổ thời gian** (đếm lần sai, đếm tên/IP/User-Agent khác nhau...) nằm ở `WindowStore`: `MemoryStore` cho replay và test, `RedisStore` cho luồng thật; một bộ test chung chứng minh hai cài đặt cùng hợp đồng và cho cùng kết quả trên lưu lượng ngẫu nhiên. Chi phí mỗi sự kiện bị chặn bởi ngưỡng, không tăng theo độ dài cửa sổ.
-- **Luật khớp là bằng chứng có trọng số** cho hybrid risk engine ([`hybrid-risk-engine.md`](hybrid-risk-engine.md)): trọng số là độ chính xác đã hiệu chỉnh của luật, nên luật ồn tự đóng góp ít. **Luật xác định mang hành động tối thiểu** (MR21): khớp ở chế độ `enforce` thì hành động ít nhất là mức đó (`alert` < `step_up` < `lock`) bất kể điểm — tổng quát hoá cơ chế ghi đè trước đây chỉ dành cho `blocklist_hit`. Mức hiện tại là TẠM THỜI, chốt ở MR25 bằng số đo báo nhầm.
-- **Ba chế độ** cho mỗi luật: `enforce` (bằng chứng + được ép hành động tối thiểu), `shadow` (vẫn chạy, vẫn là bằng chứng có trọng số, nhưng KHÔNG BAO GIỜ tự ép hành động — luật chưa kiểm chứng đủ trên log thật), `off` (không chạy).
-- **Một bộ luật duy nhất** (MR21): tầng 1 (ba luật đếm Redis riêng, Tuần 3) và bảng cộng điểm tay của tầng 2 (Tuần 4) đã xoá; ánh xạ từng thành phần cũ sang luật ở đây: [`rule-unification.md`](rule-unification.md).
+- **Luật khớp là bằng chứng có trọng số** cho hybrid risk engine ([`hybrid-risk-engine.md`](hybrid-risk-engine.md)): trọng số là độ chính xác đã hiệu chỉnh của luật, nên luật ồn tự đóng góp ít. **Luật xác định mang hành động tối thiểu**: khớp ở chế độ `enforce` thì hành động ít nhất là mức đó (`alert` < `step_up` < `lock`) bất kể điểm, tổng quát hoá cơ chế ghi đè trước đây chỉ dành cho `blocklist_hit`. Mức hiện tại là tạm thời bằng số đo báo nhầm.
+- **Ba chế độ** cho mỗi luật: `enforce` (bằng chứng + được ép hành động tối thiểu), `shadow` (vẫn chạy, vẫn là bằng chứng có trọng số, nhưng không BAO giờ tự ép hành động, luật chưa kiểm chứng đủ trên log thật), `off` (không chạy).
+- **Một bộ luật duy nhất**: tầng 1 (ba luật đếm Redis riêng) và bảng cộng điểm tay của tầng 2 đã xoá; ánh xạ từng thành phần cũ sang luật ở đây: [`rule-unification.md`](rule-unification.md).
 - **Thiếu dữ liệu ≠ báo động:** luật cần dữ liệu mà lần thử không có (ví dụ chưa có file GeoLite2-ASN) bị **bỏ qua** và `Evaluation.skipped` ghi lý do; luật gặp lỗi được ghi ở `Evaluation.errors` và không ảnh hưởng luật khác hay luồng đăng nhập.
-- **Thông điệp** ngắn tiếng Việt cùng phong cách chuỗi cảnh báo hiện có; ba luật gốc (`brute_force`, `credential_stuffing`, `impossible_travel`) giữ đúng chuỗi và ngưỡng mặc định của luật tầng 1 cũ (đã xoá ở MR21).
-- ⚠️ Ánh xạ MITRE ATT&CK là **gần đúng**: ATT&CK mô tả kỹ thuật của kẻ tấn công, còn luật nhận diện dấu hiệu của chúng trong log đăng nhập.
+- **Thông điệp** ngắn tiếng Việt cùng phong cách chuỗi cảnh báo hiện có; ba luật gốc (`brute_force`, `credential_stuffing`, `impossible_travel`) giữ đúng chuỗi và ngưỡng mặc định của luật tầng 1 cũ (đã xoá).
+- Ánh xạ MITRE ATT&CK là **gần đúng**: ATT&CK mô tả kỹ thuật của kẻ tấn công, còn luật nhận diện dấu hiệu của chúng trong log đăng nhập.
 
 ### Cấu hình
 
@@ -93,12 +93,12 @@ Thiếu dữ liệu thì luật tương ứng bị bỏ qua (xem mục 2).
 
 #### <a id="brute_force"></a>`brute_force` — Dò mật khẩu một tài khoản
 
-Nhiều lần đăng nhập sai vào CÙNG một tên đăng nhập trong thời gian ngắn (đoán mật khẩu), từ bất kỳ IP nào.
+Nhiều lần đăng nhập sai vào cùng một tên đăng nhập trong thời gian ngắn (đoán mật khẩu), từ bất kỳ IP nào.
 
 - **Mức nghiêm trọng:** cao · **chế độ mặc định:** enforce (bằng chứng + được ép hành động tối thiểu) · **hành động tối thiểu:** `alert` (cảnh báo)
 - **MITRE ATT&CK:** T1110.001 (Brute Force: Password Guessing)
 - **Dữ liệu cần:** không (chỉ cần `LoginAttempt`)
-- **Ghi chú:** Ngưỡng và cửa sổ là luật tầng 1 gốc (docs/api-contract.md mục 6, giả định chưa đối chiếu). Khớp ở MỖI lần sai từ lần thứ `threshold` trở đi; gộp cảnh báo trùng là việc của MR13. Hành động tối thiểu `alert` (MR21, chốt ở MR25): chỉ hiện cho quản trị, không cản người dùng. Cái giá đo trên bộ đánh giá MR24: 1,85% lần thử hợp lệ — toàn bộ là chính chủ quên mật khẩu (sai 5–6 lần), ca mà số lần sai một mình KHÔNG phân biệt được với dò mật khẩu ngắn (5–12 lần). Bỏ mức ép thì 30% biến thể dò mật khẩu từ IP dân cư Việt Nam bằng trình duyệt thường không còn được luật tự cảnh báo — và "nhập sai 5 lần" không còn ra cảnh báo nào (docs/rule-recalibration.md).
+- **Ghi chú:** Ngưỡng và cửa sổ theo docs/api-contract.md mục 6 (giả định chưa đối chiếu với dữ liệu thật). Khớp ở mỗi lần sai từ lần thứ `threshold` trở đi; cảnh báo trùng được gộp thành một sự cố. Hành động tối thiểu `alert`: chỉ hiện cho quản trị, không cản người dùng. Cái giá đo trên bộ kịch bản có nhãn: 1,85% lần thử hợp lệ, toàn bộ là chính chủ quên mật khẩu (sai 5–6 lần), ca mà số lần sai một mình không phân biệt được với dò mật khẩu ngắn (5–12 lần). Bỏ mức ép thì 30% biến thể dò mật khẩu từ IP dân cư Việt Nam bằng trình duyệt thường không còn được luật tự cảnh báo, và "nhập sai 5 lần" không còn ra cảnh báo nào (docs/rule-recalibration.md).
 
 | Tham số | Mặc định | Đơn vị | Khoảng | Ý nghĩa |
 |---|---|---|---|---|
@@ -107,12 +107,12 @@ Nhiều lần đăng nhập sai vào CÙNG một tên đăng nhập trong thời
 
 #### <a id="credential_stuffing"></a>`credential_stuffing` — Nhồi thông tin đăng nhập
 
-Một IP (hoặc một nhà mạng/ASN) thử nhiều tên đăng nhập KHÁC NHAU với nhiều lần sai trong thời gian ngắn — dùng danh sách tài khoản/mật khẩu bị lộ. So với luật gốc: thêm phạm vi ASN (botnet xoay IP trong cùng nhà mạng), nới ngưỡng một nửa khi thấy xoay User-Agent, và bỏ qua khi tỉ lệ thành công cao (nhiều người dùng thật sau cùng một cổng NAT).
+Một IP (hoặc một nhà mạng/ASN) thử nhiều tên đăng nhập khác nhau với nhiều lần sai trong thời gian ngắn, thường dùng danh sách tài khoản/mật khẩu bị lộ. Luật xét cả phạm vi nhà mạng (botnet xoay IP trong cùng nhà mạng), nới ngưỡng một nửa khi thấy xoay User-Agent, và bỏ qua khi tỉ lệ thành công cao (nhiều người dùng thật sau cùng một cổng NAT).
 
 - **Mức nghiêm trọng:** cao · **chế độ mặc định:** enforce (bằng chứng + được ép hành động tối thiểu) · **hành động tối thiểu:** `alert` (cảnh báo)
 - **MITRE ATT&CK:** T1110.004 (Brute Force: Credential Stuffing)
 - **Dữ liệu cần:** không (chỉ cần `LoginAttempt`)
-- **Ghi chú:** Phạm vi ASN chỉ chạy khi biết ASN (GeoLite2-ASN). Ngưỡng IP (10 lần, 5 tên, 5 phút) là luật gốc. Hành động tối thiểu `alert` (MR21, chốt ở MR25: 0 lần thử hợp lệ bị ép trên bộ MR24, kể cả 5–15 đồng nghiệp sau một NAT văn phòng — điều kiện tỉ lệ thành công loại họ ra) — CHỈ ở phạm vi IP (MR27): trên RBA, phạm vi ASN khớp 684 lần trên 10.000 đăng nhập hợp lệ (phạm vi IP: 0,7) vì một nhà mạng gom rất nhiều người dùng thật; phạm vi ASN vẫn là bằng chứng có trọng số.
+- **Ghi chú:** Phạm vi ASN chỉ chạy khi biết ASN (GeoLite2-ASN). Ngưỡng IP (10 lần, 5 tên, 5 phút) là luật gốc. Hành động tối thiểu `alert` (chốt: 0 lần thử hợp lệ bị ép trên bộ kịch bản có nhãn, kể cả 5–15 đồng nghiệp sau một NAT văn phòng, điều kiện tỉ lệ thành công loại họ ra), chỉ ở phạm vi IP: trên RBA, phạm vi ASN khớp 684 lần trên 10.000 đăng nhập hợp lệ (phạm vi IP: 0,7) vì một nhà mạng gom rất nhiều người dùng thật; phạm vi ASN vẫn là bằng chứng có trọng số.
 
 | Tham số | Mặc định | Đơn vị | Khoảng | Ý nghĩa |
 |---|---|---|---|---|
@@ -127,12 +127,12 @@ Một IP (hoặc một nhà mạng/ASN) thử nhiều tên đăng nhập KHÁC N
 
 #### <a id="password_spray_slow"></a>`password_spray_slow` — Rải mật khẩu chậm
 
-Một IP (hoặc ASN) thử NHIỀU tài khoản nhưng mỗi tài khoản chỉ vài lần, trải dài hàng giờ — một hai mật khẩu phổ biến rải khắp danh sách để né ngưỡng theo tài khoản và theo thời gian ngắn. Không báo khi tốc độ đã đủ nhanh để `credential_stuffing` xử lý.
+Một IP (hoặc ASN) thử nhiều tài khoản nhưng mỗi tài khoản chỉ vài lần, trải dài hàng giờ: một hai mật khẩu phổ biến được rải khắp danh sách để né ngưỡng theo tài khoản và theo thời gian ngắn. Không báo khi tốc độ đã đủ nhanh để luật nhồi thông tin đăng nhập xử lý.
 
 - **Mức nghiêm trọng:** cao · **chế độ mặc định:** enforce (bằng chứng + được ép hành động tối thiểu) · **hành động tối thiểu:** `alert` (cảnh báo)
 - **MITRE ATT&CK:** T1110.003 (Brute Force: Password Spraying)
 - **Dữ liệu cần:** không (chỉ cần `LoginAttempt`)
-- **Ghi chú:** Đếm tài khoản khác nhau bị chặn ở 200 (K.CAP) nên tỉ lệ lần sai/tài khoản là cận trên; IP tấn công khổng lồ do `credential_stuffing` bắt. MR27: thêm điều kiện tỉ lệ thành công (0,2, đặt trước khi đo) — NAT văn phòng lớn có vài chục người gõ sai mỗi ngày nhưng phần lớn lần thử thành công, IP rải mật khẩu thì gần như không bao giờ; hành động tối thiểu `alert` chỉ ở phạm vi IP (phạm vi ASN không ép — như `credential_stuffing`). Số đo RBA và bộ MR24: docs/behavior-expansion-1.md.
+- **Ghi chú:** Đếm tài khoản khác nhau bị chặn ở 200 (K.CAP) nên tỉ lệ lần sai/tài khoản là cận trên; IP tấn công khổng lồ do `credential_stuffing` bắt. thêm điều kiện tỉ lệ thành công (0,2, đặt trước khi đo), NAT văn phòng lớn có vài chục người gõ sai mỗi ngày nhưng phần lớn lần thử thành công, IP rải mật khẩu thì gần như không bao giờ; hành động tối thiểu `alert` chỉ ở phạm vi IP (phạm vi ASN không ép, như `credential_stuffing`). Số đo RBA và bộ kịch bản có nhãn: docs/behavior-expansion-1.md.
 
 | Tham số | Mặc định | Đơn vị | Khoảng | Ý nghĩa |
 |---|---|---|---|---|
@@ -146,7 +146,7 @@ Một IP (hoặc ASN) thử NHIỀU tài khoản nhưng mỗi tài khoản chỉ
 
 #### <a id="distributed_bruteforce"></a>`distributed_bruteforce` — Dò mật khẩu phân tán vào một tài khoản
 
-Một tài khoản bị đoán mật khẩu từ NHIỀU IP khác nhau (mỗi IP chỉ vài lần nên không chạm ngưỡng theo IP), thường qua proxy hoặc botnet.
+Một tài khoản bị đoán mật khẩu từ nhiều IP khác nhau (mỗi IP chỉ vài lần nên không chạm ngưỡng theo IP), thường qua proxy hoặc botnet.
 
 - **Mức nghiêm trọng:** cao · **chế độ mặc định:** enforce (bằng chứng + được ép hành động tối thiểu)
 - **MITRE ATT&CK:** T1110.001 (Brute Force: Password Guessing), T1090 (Proxy)
@@ -160,7 +160,7 @@ Một tài khoản bị đoán mật khẩu từ NHIỀU IP khác nhau (mỗi IP
 
 #### <a id="username_enumeration"></a>`username_enumeration` — Dò danh sách tài khoản
 
-Một IP thử nhiều tên đăng nhập KHÔNG tồn tại — dò xem tài khoản nào có thật trước khi đoán mật khẩu.
+Một IP thử nhiều tên đăng nhập không tồn tại, dò xem tài khoản nào có thật trước khi đoán mật khẩu.
 
 - **Mức nghiêm trọng:** trung bình · **chế độ mặc định:** enforce (bằng chứng + được ép hành động tối thiểu)
 - **MITRE ATT&CK:** T1589 (Gather Victim Identity Information)
@@ -174,12 +174,12 @@ Một IP thử nhiều tên đăng nhập KHÔNG tồn tại — dò xem tài kh
 
 #### <a id="success_after_failures"></a>`success_after_failures` — Thành công sau chuỗi sai
 
-Đăng nhập THÀNH CÔNG vào một tài khoản ngay sau nhiều lần sai gần đây (từ bất kỳ IP nào) — dấu hiệu kẻ tấn công đã đoán trúng mật khẩu.
+Đăng nhập thành công vào một tài khoản ngay sau nhiều lần sai gần đây (từ bất kỳ IP nào), dấu hiệu kẻ tấn công đã đoán trúng mật khẩu.
 
 - **Mức nghiêm trọng:** cao · **chế độ mặc định:** enforce (bằng chứng + được ép hành động tối thiểu) · **hành động tối thiểu:** `step_up` (xác thực thêm)
 - **MITRE ATT&CK:** T1110.001 (Brute Force: Password Guessing)
 - **Dữ liệu cần:** `account`
-- **Ghi chú:** Người dùng thật cũng gõ sai vài lần rồi đúng; ngưỡng 5 (cao hơn mức 3 của điểm rủi ro tầng 2 cũ) để giảm báo nhầm — cần đo trên log thật. Hành động tối thiểu `step_up` (MR21, chốt ở MR25): người dùng thật gõ sai nhiều lần chỉ phải xác thực thêm, kẻ đã đoán trúng mật khẩu thì bị chặn ở bước đó — thay cho điểm "thành công sau chuỗi sai +50" của tầng 2. Cái giá đo trên bộ MR24: 20/30 biến thể "quên mật khẩu" phải xác thực thêm (1,5% lần thử hợp lệ); bỏ mức ép thì chỉ 27% biến thể "đoán trúng mật khẩu" còn bị luật chặn.
+- **Ghi chú:** Người dùng thật cũng gõ sai vài lần rồi đúng; ngưỡng 5 (cao hơn mức 3 của điểm rủi ro tầng 2 cũ) để giảm báo nhầm, cần đo trên log thật. Hành động tối thiểu `step_up`: người dùng thật gõ sai nhiều lần chỉ phải xác thực thêm, kẻ đã đoán trúng mật khẩu thì bị chặn ở bước đó, thay cho điểm "thành công sau chuỗi sai +50" của tầng 2. Cái giá đo trên bộ kịch bản có nhãn: 20/30 biến thể "quên mật khẩu" phải xác thực thêm (1,5% lần thử hợp lệ); bỏ mức ép thì chỉ 27% biến thể "đoán trúng mật khẩu" còn bị luật chặn.
 
 | Tham số | Mặc định | Đơn vị | Khoảng | Ý nghĩa |
 |---|---|---|---|---|
@@ -188,26 +188,26 @@ Một IP thử nhiều tên đăng nhập KHÔNG tồn tại — dò xem tài kh
 
 #### <a id="otp_guessing"></a>`otp_guessing` — Đoán mã OTP liên tục
 
-Một tài khoản nhập SAI mã xác thực thêm (OTP) nhiều lần, qua nhiều lượt đăng nhập — người đang có mật khẩu đúng nhưng không có mã: mật khẩu gần như chắc chắn đã lộ.
+Một tài khoản nhập sai mã xác thực thêm (OTP) nhiều lần, qua nhiều lượt đăng nhập. Người này có mật khẩu đúng nhưng không có mã, nên mật khẩu gần như chắc chắn đã lộ.
 
 - **Mức nghiêm trọng:** cao · **chế độ mặc định:** enforce (bằng chứng + được ép hành động tối thiểu) · **hành động tối thiểu:** `lock` (khoá tạm)
 - **MITRE ATT&CK:** T1110 (Brute Force)
 - **Dữ liệu cần:** `account`
-- **Ghi chú:** MR28. Lần nhập sai mã ghi từ `POST /login/verify-otp` (trước MR28 chỉ tăng bộ đếm của từng mã, không ai đọc); mã hết lượt buộc đăng nhập lại để lấy mã mới, nên luật chấm ở lần đăng nhập KẾ TIẾP và ép khoá — mỗi mã cho 5 lần đoán, sau hai mã là khoá 30 phút: đoán 6 chữ số trở thành bất khả thi. Ngưỡng 10 đặt trước khi đo: một mã hết lượt có thể là chính chủ đọc nhầm mã cũ, hai mã liên tiếp thì gần như chắc là kẻ có mật khẩu. Không đo được trên RBA (không có bước OTP); số đo trên bộ MR24: docs/behavior-expansion-2.md.
+- **Ghi chú:** Lần nhập sai mã được ghi từ `POST /login/verify-otp`; mã hết lượt buộc đăng nhập lại để lấy mã mới, nên luật chấm ở lần đăng nhập kế tiếp và ép khoá, mỗi mã cho 5 lần đoán, sau hai mã là khoá 30 phút: đoán 6 chữ số trở thành bất khả thi. Ngưỡng 10 đặt trước khi đo: một mã hết lượt có thể là chính chủ đọc nhầm mã cũ, hai mã liên tiếp thì gần như chắc là kẻ có mật khẩu. Không đo được trên RBA (không có bước OTP); số đo trên bộ kịch bản có nhãn: docs/behavior-expansion-2.md.
 
 | Tham số | Mặc định | Đơn vị | Khoảng | Ý nghĩa |
 |---|---|---|---|---|
 | `window_s` | `86400` | giây | 600–86400 | độ dài cửa sổ |
-| `min_failures` | `10` | lần | 1–100000 | số lần nhập sai mã tối thiểu (mỗi mã cho 5 lần — 10 là hết lượt hai mã) |
+| `min_failures` | `10` | lần | 1–100000 | số lần nhập sai mã tối thiểu (mỗi mã cho 5 lần, 10 là hết lượt hai mã) |
 
 #### <a id="blocked_retry"></a>`blocked_retry` — Tiếp tục thử khi đang bị khoá
 
-Nhiều lần thử vào một tài khoản (hoặc từ một IP) trong lúc nó đang bị khoá — bị từ chối ngay ở cửa nhưng vẫn tiếp tục: kẻ tấn công kiên trì (người thật thường thử lại vài lần rồi chờ).
+Nhiều lần thử vào một tài khoản (hoặc từ một IP) trong lúc nó đang bị khoá, bị từ chối ngay ở cửa nhưng vẫn tiếp tục: kẻ tấn công kiên trì (người thật thường thử lại vài lần rồi chờ).
 
 - **Mức nghiêm trọng:** trung bình · **chế độ mặc định:** enforce (bằng chứng + được ép hành động tối thiểu) · **hành động tối thiểu:** `step_up` (xác thực thêm)
 - **MITRE ATT&CK:** T1110 (Brute Force)
 - **Dữ liệu cần:** không (chỉ cần `LoginAttempt`)
-- **Ghi chú:** MR28. Lần thử bị từ chối vì khoá KHÔNG qua pipeline (`POST /login` trả 423 ngay, trước cả bước kiểm tra mật khẩu) — chỉ được ghi vào bộ đếm, nên luật chấm ở lần thử ĐẦU TIÊN sau khi khoá hết hạn. Ép xác thực thêm chứ không khoá lại: chủ tài khoản có mã OTP qua được, kẻ chỉ có mật khẩu thì không; khoá lại sẽ cho kẻ tấn công cách giữ chủ tài khoản bị khoá mãi. Ngưỡng 10 đặt trước khi đo. Không đo được trên RBA (không có khoá); số đo trên bộ MR24: docs/behavior-expansion-2.md.
+- **Ghi chú:** Lần thử bị từ chối vì khoá không qua pipeline (`POST /login` trả 423 ngay, trước cả bước kiểm tra mật khẩu), chỉ được ghi vào bộ đếm, nên luật chấm ở lần thử đầu tiên sau khi khoá hết hạn. Ép xác thực thêm chứ không khoá lại: chủ tài khoản có mã OTP qua được, kẻ chỉ có mật khẩu thì không; khoá lại sẽ cho kẻ tấn công cách giữ chủ tài khoản bị khoá mãi. Ngưỡng 10 đặt trước khi đo. Không đo được trên RBA (không có khoá); số đo trên bộ kịch bản có nhãn: docs/behavior-expansion-2.md.
 
 | Tham số | Mặc định | Đơn vị | Khoảng | Ý nghĩa |
 |---|---|---|---|---|
@@ -216,12 +216,12 @@ Nhiều lần thử vào một tài khoản (hoặc từ một IP) trong lúc n�
 
 #### <a id="multi_account_success"></a>`multi_account_success` — Một IP đăng nhập thành công vào nhiều tài khoản
 
-Một IP đăng nhập THÀNH CÔNG vào nhiều tài khoản khác nhau trong thời gian ngắn, mỗi tài khoản đều từ IP VÀ thiết bị chưa từng dùng — kẻ đã có danh sách mật khẩu đúng (sau nhồi thông tin) đang vào từng tài khoản.
+Một IP đăng nhập thành công vào nhiều tài khoản khác nhau trong thời gian ngắn, tài khoản nào cũng từ IP và thiết bị chưa từng dùng: dấu hiệu kẻ đã có danh sách mật khẩu đúng (sau nhồi thông tin) đang vào từng tài khoản.
 
 - **Mức nghiêm trọng:** cao · **chế độ mặc định:** enforce (bằng chứng + được ép hành động tối thiểu)
 - **MITRE ATT&CK:** T1078 (Valid Accounts), T1110.004 (Brute Force: Credential Stuffing)
 - **Dữ liệu cần:** `account`
-- **Ghi chú:** MR28. NAT văn phòng (IP quen với từng người) và wifi hội nghị (thiết bị của chính mình) không tính; chỉ báo khi CHÍNH lần thử này cũng lạ cả IP lẫn thiết bị. Giới hạn đã biết: phòng máy đào tạo (IP và máy đều lạ với mọi người) trông giống hệt — cần danh sách mạng nội bộ đáng tin. Ngưỡng 5 tài khoản/giờ đặt trước khi đo; số đo: docs/behavior-expansion-2.md.
+- **Ghi chú:** NAT văn phòng (IP quen với từng người) và wifi hội nghị (thiết bị của chính mình) không tính; chỉ báo khi chính lần thử này cũng lạ cả IP lẫn thiết bị. Giới hạn đã biết: phòng máy đào tạo (IP và máy đều lạ với mọi người) trông giống hệt, cần danh sách mạng nội bộ đáng tin. Ngưỡng 5 tài khoản/giờ đặt trước khi đo; số đo: docs/behavior-expansion-2.md.
 
 | Tham số | Mặc định | Đơn vị | Khoảng | Ý nghĩa |
 |---|---|---|---|---|
@@ -241,7 +241,7 @@ User-Agent được thư viện phân tích UA nhận là bot/trình thu thập 
 
 #### <a id="scripted_client"></a>`scripted_client` — Client kịch bản / công cụ
 
-User-Agent thuộc công cụ HTTP/dò quét (curl, python-requests, Hydra, trình duyệt không đầu...) hoặc thiếu hẳn — trình duyệt thật luôn gửi User-Agent.
+User-Agent thuộc công cụ HTTP/dò quét (curl, python-requests, Hydra, trình duyệt không đầu...) hoặc thiếu hẳn (trình duyệt thật luôn gửi User-Agent).
 
 - **Mức nghiêm trọng:** trung bình · **chế độ mặc định:** enforce (bằng chứng + được ép hành động tối thiểu)
 - **MITRE ATT&CK:** T1110 (Brute Force)
@@ -255,7 +255,7 @@ User-Agent thuộc công cụ HTTP/dò quét (curl, python-requests, Hydra, trì
 
 #### <a id="ua_rotation"></a>`ua_rotation` — Xoay User-Agent
 
-Cùng một IP thất bại đăng nhập với NHIỀU User-Agent khác nhau trong thời gian ngắn — công cụ nhồi thông tin đổi UA để né nhận diện.
+Cùng một IP đăng nhập thất bại với nhiều User-Agent khác nhau trong thời gian ngắn. Công cụ nhồi thông tin hay đổi User-Agent để né nhận diện.
 
 - **Mức nghiêm trọng:** trung bình · **chế độ mặc định:** enforce (bằng chứng + được ép hành động tối thiểu)
 - **MITRE ATT&CK:** T1110.004 (Brute Force: Credential Stuffing)
@@ -270,7 +270,7 @@ Cùng một IP thất bại đăng nhập với NHIỀU User-Agent khác nhau tr
 
 #### <a id="regular_rhythm"></a>`regular_rhythm` — Nhịp thử đều như máy
 
-Các lần đăng nhập SAI gần nhất từ một IP cách nhau đều đặn và dày (độ lệch chuẩn nhỏ so với trung bình) — con người không gõ đều đến vậy.
+Các lần đăng nhập sai gần nhất từ một IP cách nhau đều đặn và dày (độ lệch chuẩn nhỏ so với trung bình). Con người không gõ đều đến vậy.
 
 - **Mức nghiêm trọng:** trung bình · **chế độ mặc định:** shadow (bằng chứng, không tự ép hành động)
 - **MITRE ATT&CK:** T1110 (Brute Force)
@@ -285,12 +285,12 @@ Các lần đăng nhập SAI gần nhất từ một IP cách nhau đều đặn
 
 #### <a id="success_burst"></a>`success_burst` — Đăng nhập thành công dồn dập
 
-Một tài khoản đăng nhập THÀNH CÔNG nhiều lần trong vài phút — thông tin đăng nhập đang bị một công cụ tự động dùng (lấy phiên, cào dữ liệu, kiểm tra tài khoản đã đánh cắp) hoặc bị chia cho nhiều người dùng cùng lúc.
+Một tài khoản đăng nhập thành công nhiều lần trong vài phút: thông tin đăng nhập có thể đang bị công cụ tự động dùng (lấy phiên, cào dữ liệu, kiểm tra tài khoản đã đánh cắp) hoặc bị chia cho nhiều người dùng cùng lúc.
 
 - **Mức nghiêm trọng:** trung bình · **chế độ mặc định:** enforce (bằng chứng + được ép hành động tối thiểu)
 - **MITRE ATT&CK:** T1078 (Valid Accounts)
 - **Dữ liệu cần:** `account`
-- **Ghi chú:** MR27, thay cho kiểu `rapid_fire` của tầng 3 (đã bắt 0%). Ngưỡng 8 lần/10 phút đặt trước khi đo: người thật đăng nhập lại 2–6 lần liền (hết phiên, nhiều tab, đổi máy) là chuyện thường — nhãn `rapid_fire` 3–4 lần của bộ sinh dữ liệu Tuần 7 rơi đúng vào vùng đó nên KHÔNG được coi là tấn công. Không đo được trên RBA (thời điểm có thành phần ngẫu nhiên — như `regular_rhythm`); số đo trên bộ MR24: docs/behavior-expansion-1.md.
+- **Ghi chú:** Ngưỡng 8 lần/10 phút đặt trước khi đo: người thật đăng nhập lại 2–6 lần liền (hết phiên, nhiều tab, đổi máy) là chuyện thường, nên nhãn `rapid_fire` 3–4 lần của bộ dữ liệu tổng hợp không được coi là tấn công. Không đo được trên RBA (thời điểm có thành phần ngẫu nhiên, như `regular_rhythm`); số đo trên bộ kịch bản có nhãn: docs/behavior-expansion-1.md.
 
 | Tham số | Mặc định | Đơn vị | Khoảng | Ý nghĩa |
 |---|---|---|---|---|
@@ -301,7 +301,7 @@ Một tài khoản đăng nhập THÀNH CÔNG nhiều lần trong vài phút —
 
 #### <a id="tor_exit"></a>`tor_exit` — Đăng nhập từ Tor exit node
 
-IP nguồn nằm trong danh sách exit node chính thức của Tor Project — lưu lượng bị ẩn nguồn gốc qua nhiều chặng.
+IP nguồn nằm trong danh sách exit node chính thức của Tor Project, lưu lượng bị ẩn nguồn gốc qua nhiều chặng.
 
 - **Mức nghiêm trọng:** trung bình · **chế độ mặc định:** enforce (bằng chứng + được ép hành động tối thiểu)
 - **MITRE ATT&CK:** T1090.003 (Proxy: Multi-hop Proxy)
@@ -310,16 +310,16 @@ IP nguồn nằm trong danh sách exit node chính thức của Tor Project — 
 
 #### <a id="datacenter_ip"></a>`datacenter_ip` — Đăng nhập từ dải IP datacenter
 
-IP nguồn thuộc dải của nhà cung cấp hosting/đám mây — người dùng thật hiếm khi đăng nhập từ máy chủ; kẻ tấn công thuê VPS/proxy thì thường.
+IP nguồn thuộc dải của nhà cung cấp hosting/đám mây. Người dùng thật hiếm khi đăng nhập từ máy chủ, còn kẻ tấn công thì hay thuê VPS/proxy.
 
 - **Mức nghiêm trọng:** thấp · **chế độ mặc định:** shadow (bằng chứng, không tự ép hành động)
 - **MITRE ATT&CK:** T1090.002 (Proxy: External Proxy)
 - **Dữ liệu cần:** `datacenter_list`
-- **Ghi chú:** Danh sách cộng đồng (X4BNet lists_vpn) KHÔNG đầy đủ và báo nhầm với VPN/đám mây của chính người dùng (làm việc từ xa); chế độ shadow đến khi đo được tỉ lệ báo nhầm trên log thật.
+- **Ghi chú:** Danh sách cộng đồng (X4BNet lists_vpn) không đầy đủ và báo nhầm với VPN/đám mây của chính người dùng (làm việc từ xa); chế độ shadow đến khi đo được tỉ lệ báo nhầm trên log thật.
 
 #### <a id="vpn_ip"></a>`vpn_ip` — Đăng nhập từ dải IP VPN thương mại
 
-IP nguồn thuộc dải của dịch vụ VPN thương mại — che vị trí thật, thường thấy khi kẻ tấn công muốn 'ở cùng nước' với nạn nhân.
+IP nguồn thuộc dải của dịch vụ VPN thương mại, che vị trí thật, thường thấy khi kẻ tấn công muốn 'ở cùng nước' với nạn nhân.
 
 - **Mức nghiêm trọng:** thấp · **chế độ mặc định:** shadow (bằng chứng, không tự ép hành động)
 - **MITRE ATT&CK:** T1090 (Proxy)
@@ -333,16 +333,16 @@ IP, dải CIDR, ASN hoặc tên đăng nhập của lần thử nằm trong bloc
 - **Mức nghiêm trọng:** cao · **chế độ mặc định:** enforce (bằng chứng + được ép hành động tối thiểu) · **hành động tối thiểu:** `lock` (khoá tạm)
 - **MITRE ATT&CK:** không ánh xạ kỹ thuật cụ thể
 - **Dữ liệu cần:** không (chỉ cần `LoginAttempt`)
-- **Ghi chú:** Quyết định của con người nên không ánh xạ kỹ thuật MITRE cụ thể. Hạn dùng của mục chặn so với thời gian của sự kiện. MR16 bổ sung hành động chặn thật. Hành động tối thiểu `lock` — trước MR21 là cơ chế "luật ghi đè" riêng của hybrid risk engine, giờ là trường hợp đặc biệt của `min_action`. Giữ ở MR25: bộ MR24 không có nguồn nào trong blocklist nên không đo được — đây là quyết định của quản trị viên, không phải ước lượng thống kê.
+- **Ghi chú:** Quyết định của con người nên không ánh xạ kỹ thuật MITRE cụ thể. Hạn dùng của mục chặn so với thời gian của sự kiện. Hành động tối thiểu `lock`. Bộ kịch bản có nhãn không có nguồn nào trong blocklist nên không đo được; đây là quyết định của quản trị viên, không phải ước lượng thống kê.
 
 #### <a id="anonymizer_new_device"></a>`anonymizer_new_device` — Đăng nhập qua Tor/VPN/datacenter bằng thiết bị lạ
 
-IP nguồn thuộc Tor, VPN thương mại hoặc datacenter VÀ thiết bị (User-Agent) chưa từng đăng nhập thành công vào tài khoản (đã có lịch sử) — kẻ có mật khẩu giấu nguồn bằng hạ tầng thuê; người dùng VPN thật thường dùng máy của chính mình.
+IP nguồn thuộc Tor, VPN thương mại hoặc datacenter và thiết bị (User-Agent) chưa từng đăng nhập thành công vào tài khoản (đã có lịch sử). Kẻ có mật khẩu thường giấu nguồn bằng hạ tầng thuê, còn người dùng VPN thật thường dùng máy của chính mình.
 
 - **Mức nghiêm trọng:** trung bình · **chế độ mặc định:** enforce (bằng chứng + được ép hành động tối thiểu) · **hành động tối thiểu:** `step_up` (xác thực thêm)
 - **MITRE ATT&CK:** T1090 (Proxy), T1078 (Valid Accounts)
 - **Dữ liệu cần:** `account`, `user_agent`
-- **Ghi chú:** MR29 — luật KẾT HỢP duy nhất được thêm. Hành động tối thiểu `step_up`: chủ tài khoản (vd người dùng VPN đổi điện thoại mới) qua được bằng OTP, kẻ chỉ có mật khẩu thì bị chặn — đoán OTP thì `otp_guessing` khoá. Trọng số giữ ở mức của IP (trần 0,31 như `vpn_ip`/`datacenter_ip`), KHÔNG cộng thêm: phần "thiết bị mới" đã nằm trong nhóm mô hình; bản đầu dùng trọng số đo được (0,57) thì cộng với mô hình thành KHOÁ 29/44 lần đăng nhập của người dùng VPN hợp lệ đổi điện thoại. Cùng nhóm "Danh tiếng hạ tầng" nên gộp bằng max với `tor_exit`/`vpn_ip`/`datacenter_ip` (cùng một IP, không đếm trùng). Đã đo và KHÔNG thêm: + quốc gia mới (điểm thoát VPN đổi nước liên tục — khớp nhầm người dùng VPN hợp lệ), + đăng nhập sai (khớp người dùng VPN gõ sai mật khẩu bằng máy của mình), bot/script UA + đăng nhập sai (hai luật đó một mình đã đủ cảnh báo từ MR25 — không bắt thêm gì, chỉ đếm trùng). Né được bằng cách chép đúng User-Agent của nạn nhân. Số đo: docs/combined-rules.md.
+- **Ghi chú:** luật kết hợp duy nhất được thêm. Hành động tối thiểu `step_up`: chủ tài khoản (vd người dùng VPN đổi điện thoại mới) qua được bằng OTP, kẻ chỉ có mật khẩu thì bị chặn, đoán OTP thì `otp_guessing` khoá. Trọng số giữ ở mức của IP (trần 0,31 như `vpn_ip`/`datacenter_ip`), Không cộng thêm: phần "thiết bị mới" đã nằm trong nhóm mô hình; bản đầu dùng trọng số đo được (0,57) thì cộng với mô hình thành khoá 29/44 lần đăng nhập của người dùng VPN hợp lệ đổi điện thoại. Cùng nhóm "Danh tiếng hạ tầng" nên gộp bằng max với `tor_exit`/`vpn_ip`/`datacenter_ip` (cùng một IP, không đếm trùng). Đã đo và không thêm: + quốc gia mới (điểm thoát VPN đổi nước liên tục, khớp nhầm người dùng VPN hợp lệ), + đăng nhập sai (khớp người dùng VPN gõ sai mật khẩu bằng máy của mình), bot/script UA + đăng nhập sai (hai luật đó một mình đã đủ cảnh báo từ không bắt thêm gì, chỉ đếm trùng). Né được bằng cách chép đúng User-Agent của nạn nhân. Số đo: docs/combined-rules.md.
 
 ### Ngữ cảnh tài khoản
 
@@ -353,7 +353,7 @@ Hai lần đăng nhập liên tiếp của một tài khoản cách nhau quá xa
 - **Mức nghiêm trọng:** cao · **chế độ mặc định:** enforce (bằng chứng + được ép hành động tối thiểu) · **hành động tối thiểu:** `alert` (cảnh báo)
 - **MITRE ATT&CK:** T1078 (Valid Accounts)
 - **Dữ liệu cần:** `account`, `geo`, `history`
-- **Ghi chú:** Luật tầng 1 gốc (ngưỡng 900 km/h lấy nguyên văn từ checklist). Bỏ qua khi thiếu GeoIP ở một trong hai lần. VPN/proxy làm sai lệch vị trí. Không chạy được trên RBA (không có toạ độ) nên trọng số hybrid chỉ là mặc định 5% — hành động tối thiểu `alert` (MR21, chốt ở MR25: 0 lần thử hợp lệ bị ép trên bộ MR24, kể cả đi công tác bằng máy bay) giữ cho luật tự cảnh báo được như cảnh báo riêng của tầng 1. Từ MR25 trọng số cũng đo được trên bộ MR24 (docs/rule-recalibration.md).
+- **Ghi chú:** Ngưỡng 900 km/h (tốc độ máy bay). Bỏ qua khi thiếu GeoIP ở một trong hai lần; VPN/proxy làm sai lệch vị trí. Không chạy được trên RBA (không có toạ độ) nên trọng số được đo trên bộ kịch bản có nhãn; hành động tối thiểu `alert` (0 lần thử hợp lệ bị ép trên bộ kịch bản có nhãn, kể cả đi công tác bằng máy bay) để luật tự cảnh báo được (docs/rule-recalibration.md).
 
 | Tham số | Mặc định | Đơn vị | Khoảng | Ý nghĩa |
 |---|---|---|---|---|
@@ -361,12 +361,12 @@ Hai lần đăng nhập liên tiếp của một tài khoản cách nhau quá xa
 
 #### <a id="multi_context_simultaneous"></a>`multi_context_simultaneous` — Đăng nhập cùng lúc từ nhiều quốc gia
 
-Một tài khoản có đăng nhập THÀNH CÔNG từ hai quốc gia khác nhau trong vài phút — hai phiên song song không thể cùng một người. Bổ sung cho `impossible_travel` khi thiếu toạ độ.
+Một tài khoản có đăng nhập thành công từ hai quốc gia khác nhau trong vài phút; hai phiên song song như vậy không thể là cùng một người. Bổ sung cho luật di chuyển bất khả thi khi thiếu toạ độ.
 
 - **Mức nghiêm trọng:** cao · **chế độ mặc định:** enforce (bằng chứng + được ép hành động tối thiểu)
 - **MITRE ATT&CK:** T1078 (Valid Accounts)
 - **Dữ liệu cần:** `account`, `country`
-- **Ghi chú:** Người dùng thật dùng VPN trên một thiết bị và đăng nhập thiết bị khác không VPN sẽ khớp; cần đối chiếu thiết bị ở MR11.
+- **Ghi chú:** Người dùng thật dùng VPN trên một thiết bị và đăng nhập thiết bị khác không VPN sẽ khớp; cần đối chiếu thiết bị.
 
 | Tham số | Mặc định | Đơn vị | Khoảng | Ý nghĩa |
 |---|---|---|---|---|
@@ -375,7 +375,7 @@ Một tài khoản có đăng nhập THÀNH CÔNG từ hai quốc gia khác nhau
 
 #### <a id="country_hop"></a>`country_hop` — Tài khoản bị thử từ nhiều quốc gia
 
-Một tên đăng nhập bị thử (thành công hoặc thất bại) từ nhiều quốc gia khác nhau trong 24 giờ — proxy xoay vòng theo nước hoặc botnet toàn cầu.
+Một tên đăng nhập bị thử (thành công hoặc thất bại) từ nhiều quốc gia khác nhau trong 24 giờ, dấu hiệu của proxy xoay vòng theo nước hoặc botnet toàn cầu.
 
 - **Mức nghiêm trọng:** trung bình · **chế độ mặc định:** shadow (bằng chứng, không tự ép hành động)
 - **MITRE ATT&CK:** T1078 (Valid Accounts), T1090 (Proxy)
@@ -403,12 +403,12 @@ Tài khoản không có lần đăng nhập thành công nào trong nhiều thá
 
 #### <a id="rare_network_login"></a>`rare_network_login` — Đăng nhập từ nhà mạng cực hiếm
 
-Đăng nhập thành công từ một ASN mà tỉ lệ đăng nhập thành công của CẢ HỆ THỐNG từ ASN đó cực nhỏ (hoặc chưa từng có) — nhà mạng lạ so với mọi người dùng khác.
+Đăng nhập thành công từ một ASN mà tỉ lệ đăng nhập thành công của cả hệ thống từ ASN đó cực nhỏ (hoặc chưa từng có), tức là nhà mạng lạ so với mọi người dùng khác.
 
 - **Mức nghiêm trọng:** trung bình · **chế độ mặc định:** shadow (bằng chứng, không tự ép hành động)
 - **MITRE ATT&CK:** T1078 (Valid Accounts)
 - **Dữ liệu cần:** `account`, `asn`, `global_stats`
-- **Ghi chú:** Thêm theo quyết định D3 ở CP2. Trên RBA, luật một đặc trưng `rare_asn` với ngưỡng ở phân vị 99 của đăng nhập hợp lệ bắt 65,8% trong 38 ATO tương lai (chẩn đoán MR7, chọn sau khi đã thấy ATO) nhưng ATO của bộ dữ liệu tổng hợp đến từ nhà mạng hiếm một cách nhân tạo, nên đánh giá luật trên ATO của RBA mang tính vòng tròn; giá trị thật đo bằng kịch bản mô phỏng ở MR18. Ngưỡng mặc định 2e-5 ≈ phân vị 99 của đăng nhập hợp lệ ở RBA; chỉnh ở MR10.
+- **Ghi chú:** Trên RBA, luật một đặc trưng `rare_asn` với ngưỡng ở phân vị 99 của đăng nhập hợp lệ bắt 65,8% trong 38 ATO tương lai (chẩn đoán, chọn sau khi đã thấy ATO) nhưng ATO của bộ dữ liệu tổng hợp đến từ nhà mạng hiếm một cách nhân tạo, nên đánh giá luật trên ATO của RBA mang tính vòng tròn; giá trị thật đo bằng kịch bản mô phỏng. Ngưỡng mặc định 2e-5 ≈ phân vị 99 của đăng nhập hợp lệ ở RBA.
 
 | Tham số | Mặc định | Đơn vị | Khoảng | Ý nghĩa |
 |---|---|---|---|---|

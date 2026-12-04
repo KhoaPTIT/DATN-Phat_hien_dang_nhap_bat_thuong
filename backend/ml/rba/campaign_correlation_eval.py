@@ -1,18 +1,18 @@
-"""MR14 — kiểm chứng thuật toán tương quan chiến dịch (`app/detection/campaign_correlation.py`) trên 141 ATO THẬT của
-RBA (không phải kẻ tấn công mô phỏng — xem project_rba_dataset.md: chỉ có 38 ATO ở test, 141 toàn bộ; ⚠️ vẫn là dữ
-liệu TỔNG HỢP theo Wiefling et al., không phải tấn công thật ngoài đời).
+"""Kiểm chứng thuật toán tương quan chiến dịch (`app/detection/campaign_correlation.py`) trên 141 ATO thật của
+RBA (không phải kẻ tấn công mô phỏng, xem project_rba_dataset.md: chỉ có 38 ATO ở test, 141 toàn bộ; vẫn là dữ
+liệu tổng hợp theo Wiefling et al., không phải tấn công thật ngoài đời).
 
-Câu hỏi: nhiều nạn nhân KHÁC NHAU có bị cùng một hạ tầng (IP/ASN) tấn công không, và thuật toán nối-theo-đồ-thị có
-PHỤC HỒI được các cụm đó không? Đo trực tiếp bằng cách chạy CHÍNH `correlate()` sẽ dùng ở luồng thật, không phải một
+Câu hỏi: nhiều nạn nhân khác nhau có bị cùng một hạ tầng (IP/ASN) tấn công không, và thuật toán nối-theo-đồ-thị có
+phục hồi được các cụm đó không? Đo trực tiếp bằng cách chạy chính `correlate()` sẽ dùng ở luồng thật, không phải một
 bản mô phỏng riêng.
 
-⚠️ IP trong RBA công khai có vẻ đã được ẩn danh một phần cho nhiều dòng (nhiều giá trị nằm trong dải riêng RFC1918:
-10.x.x.x — không thể là IP thật trên Internet) trong khi ASN vẫn là số nguyên thật; vì vậy báo cáo này dùng ASN làm
-tín hiệu CHÍNH (nhóm theo ASN thô cho biết mức trần khả dĩ), IP chỉ là tín hiệu PHỤ khi có sẵn — đúng thứ tự ưu tiên
-`correlate()` đã dùng (nối khi CÙNG IP HOẶC CÙNG ASN, không yêu cầu cả hai).
+IP trong RBA công khai có vẻ đã được ẩn danh một phần cho nhiều dòng (nhiều giá trị nằm trong dải riêng RFC1918:
+10.x.x.x, không thể là IP thật trên Internet) trong khi ASN vẫn là số nguyên thật; vì vậy báo cáo này dùng ASN làm
+tín hiệu chính (nhóm theo ASN thô cho biết mức trần khả dĩ), IP chỉ là tín hiệu phụ khi có sẵn, đúng thứ tự ưu tiên
+`correlate()` đã dùng (nối khi cùng IP hoặc cùng ASN, không yêu cầu cả hai).
 
-Cửa sổ thời gian dùng ở ĐÂY (nhiều ngày — khớp nhịp độ 141 ATO rải suốt gần 1 năm) là RIÊNG cho báo cáo này, KHÔNG
-PHẢI cửa sổ dùng cho luồng thật (`CAMPAIGN_WINDOW` trong `app/detection/pipeline.py`, ngắn hơn nhiều — xem lý do ở
+Cửa sổ thời gian dùng ở đây (nhiều ngày, khớp nhịp độ 141 ATO rải suốt gần 1 năm) là riêng cho báo cáo này, không
+phải cửa sổ dùng cho luồng thật (`CAMPAIGN_WINDOW` trong `app/detection/pipeline.py`, ngắn hơn nhiều, xem lý do ở
 `docs/campaign-correlation.md`): hai chế độ trả lời hai câu hỏi khác nhau (RBA: "hạ tầng có tái sử dụng qua nhiều
 tháng không", luồng thật: "có nên gộp NGAY hôm nay không").
 
@@ -73,8 +73,8 @@ def load_real_ato_rows(parquet: Path | None = None) -> list[AtoRow]:
 
 
 def _raw_asn_sharing(rows: list[AtoRow]) -> dict:
-    """Mức TRẦN không ràng buộc thời gian: bao nhiêu dòng ATO có CHUNG ASN với ít nhất 1 dòng ATO khác — cho biết hạ
-    tầng có được TÁI SỬ DỤNG qua nhiều nạn nhân hay không, trước khi thuật toán cắt bớt theo cửa sổ thời gian."""
+    """Mức trần không ràng buộc thời gian: bao nhiêu dòng ATO có CHUNG ASN với ít nhất 1 dòng ATO khác, cho biết hạ
+    tầng có được tái sử dụng qua nhiều nạn nhân hay không, trước khi thuật toán cắt bớt theo cửa sổ thời gian."""
     by_asn: dict[int, list[AtoRow]] = {}
     for r in rows:
         if r.asn is not None:

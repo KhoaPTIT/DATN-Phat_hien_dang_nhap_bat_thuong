@@ -1,14 +1,14 @@
-"""Kết hợp mô hình, hiệu chỉnh xác suất và chọn ngưỡng theo mục tiêu (MR6).
+"""Kết hợp mô hình, hiệu chỉnh xác suất và chọn ngưỡng theo mục tiêu.
 
 Ba công cụ:
 
-1. `EcdfCalibrator` — đổi điểm thô của một mô hình thành "xác suất đuôi": tỉ lệ đăng nhập HỢP LỆ (trọng số dân số)
+1. `EcdfCalibrator`, đổi điểm thô của một mô hình thành "xác suất đuôi": tỉ lệ đăng nhập hợp lệ (trọng số dân số)
    có điểm ≥ s. Đó chính là tỉ lệ báo nhầm nếu đặt ngưỡng tại s, nên hai mô hình có thang điểm khác hẳn nhau (log-odds
    của LightGBM, khoảng cách của kNN...) so sánh và kết hợp được với nhau. Học chỉ từ các dòng hợp lệ của `val`.
-2. `HybridMinTail` — cảnh báo khi BẤT KỲ bộ phát hiện nào báo động: điểm = −log10(min xác suất đuôi). Mỗi bộ phát hiện
+2. `HybridMinTail`, cảnh báo khi bất kỳ bộ phát hiện nào báo động: điểm = −log10(min xác suất đuôi). Mỗi bộ phát hiện
    có thể có "cổng" (ví dụ mô hình chiếm tài khoản chỉ áp dụng cho đăng nhập thành công). Khi các bộ phát hiện chia ngân
-   sách báo nhầm, tổng báo nhầm ≤ tổng các phần — cách kết hợp đơn giản, giải thích được và không cần nhãn chung.
-3. `IsotonicCalibrator` — đổi điểm thành XÁC SUẤT có ý nghĩa (theo tỉ lệ tấn công của tập hiệu chỉnh) bằng hồi quy đơn điệu.
+   sách báo nhầm, tổng báo nhầm ≤ tổng các phần, cách kết hợp đơn giản, giải thích được và không cần nhãn chung.
+3. `IsotonicCalibrator`, đổi điểm thành xác suất có ý nghĩa (theo tỉ lệ tấn công của tập hiệu chỉnh) bằng hồi quy đơn điệu.
 
 Chọn ngưỡng (`threshold_for_fpr`, `realized_rates`) chỉ cần các dòng âm tính của `val`; thử chuyển ngưỡng sang
 `test`/`late` cho biết tỉ lệ báo nhầm thực tế khi phân phối trôi.
@@ -37,7 +37,7 @@ def gate_success(frame: pd.DataFrame) -> np.ndarray:
 
 
 def gate_success_with_history(frame: pd.DataFrame) -> np.ndarray:
-    """Cổng cho mô hình học từ kẻ tấn công mô phỏng: đăng nhập thành công VÀ tài khoản đã có lịch sử thành công.
+    """Cổng cho mô hình học từ kẻ tấn công mô phỏng: đăng nhập thành công và tài khoản đã có lịch sử thành công.
     Mô hình chưa bao giờ thấy tài khoản mới (xem models.simulated_attacker_sets) nên không được phép phán ở đó."""
     return (frame["cur_success"].to_numpy(dtype=float) == 1.0) & (frame["u_n_success"].to_numpy(dtype=float) >= 1.0)
 
@@ -85,13 +85,13 @@ class HybridMinTail:
         return -np.log10(self._tails(frame).min(axis=1))
 
     def triggered_by(self, frame: pd.DataFrame) -> np.ndarray:
-        """Tên bộ phát hiện có xác suất đuôi nhỏ nhất của từng dòng (dùng để gán loại cảnh báo ở MR13)."""
+        """Tên bộ phát hiện có xác suất đuôi nhỏ nhất của từng dòng (dùng để gán loại cảnh báo)."""
         names = np.array([c.name for c in self.components])
         return names[self._tails(frame).argmin(axis=1)]
 
     def score_with_trigger(self, frame: pd.DataFrame) -> tuple[np.ndarray, np.ndarray]:
-        """`(__call__(frame), triggered_by(frame))` từ MỘT lần chạy các bộ phát hiện. Luồng thật cần cả hai cho cùng
-        một lần thử; gọi riêng hai hàm kia chạy cả ba mô hình hai lần (đo ở MR20: ~50 ms thừa mỗi lần đăng nhập)."""
+        """`(__call__(frame), triggered_by(frame))` từ một lần chạy các bộ phát hiện. Luồng thật cần cả hai cho cùng
+        một lần thử; gọi riêng hai hàm kia chạy cả ba mô hình hai lần (đo: ~50 ms thừa mỗi lần đăng nhập)."""
         tails = self._tails(frame)
         names = np.array([c.name for c in self.components])
         return -np.log10(tails.min(axis=1)), names[tails.argmin(axis=1)]

@@ -1,4 +1,4 @@
-"""MR12 — PSI (Population Stability Index): công thức, NaN, đặc trưng gần hằng số, báo cáo, cờ mẫu quá nhỏ."""
+"""PSI (Population Stability Index): công thức, NaN, đặc trưng gần hằng số, báo cáo, cờ mẫu quá nhỏ."""
 
 import numpy as np
 import pandas as pd
@@ -21,7 +21,7 @@ def test_a_large_shift_gives_a_large_psi():
 
 
 def test_psi_is_symmetric_in_magnitude_but_not_in_sign_convention():
-    """PSI thật ra không đối xứng tuyệt đối (khoảng chia theo tham chiếu), nhưng đổi vai trò hai phân phối lệch tương đương vẫn phải cho số LỚN cả hai chiều."""
+    """PSI thật ra không đối xứng tuyệt đối (khoảng chia theo tham chiếu), nhưng đổi vai trò hai phân phối lệch tương đương vẫn phải cho số lớn cả hai chiều."""
     rng = np.random.default_rng(2)
     a, b = rng.normal(0, 1, 3000), rng.normal(3, 1, 3000)
     assert drift.population_stability_index(a, b) > 0.5 and drift.population_stability_index(b, a) > 0.5
@@ -73,7 +73,7 @@ def test_render_lists_every_feature_with_its_verdict_and_flags_low_confidence():
         assert expected in text, expected
 
 
-# ------------------------------------------------------------------------------------ MR17: current_frame(db=, limit=)
+# ------------------------------------------------------------------------------------ current_frame(db=, limit=)
 
 
 def _make_user_and_events(db_session, *, count, ip="1.2.3.4"):
@@ -95,10 +95,10 @@ def _make_user_and_events(db_session, *, count, ip="1.2.3.4"):
 
 
 def test_current_frame_uses_the_injected_session_not_the_real_configured_one(db_session, monkeypatch):
-    """Bug thật tự phát hiện khi dựng MR17 (GET /model-health): current_frame() TỰ mở app.database.SessionLocal bên
-    trong khi không truyền `db` — một endpoint/test đã monkeypatch SessionLocal Ở NƠI KHÁC (app.detection.pipeline,
-    app.main, như conftest.py làm) vẫn bị current_frame() lặng lẽ đọc nhầm DB THẬT. Kiểm bằng cách CHẶN HẲN
-    app.database.SessionLocal — nếu hàm cố mở nó, test này tự sập thay vì âm thầm đọc nhầm DB."""
+    """Bug thật tự phát hiện khi dựng (GET /model-health): current_frame() tự mở app.database.SessionLocal bên
+    trong khi không truyền `db`, một endpoint/test đã monkeypatch SessionLocal Ở nơi khác (app.detection.pipeline,
+    app.main, như conftest.py làm) vẫn bị current_frame() lặng lẽ đọc nhầm DB thật. Kiểm bằng cách chặn hẳn
+    app.database.SessionLocal, nếu hàm cố mở nó, test này tự sập thay vì âm thầm đọc nhầm DB."""
     from ml.rba.drift import current_frame
 
     def _boom():
@@ -113,8 +113,8 @@ def test_current_frame_uses_the_injected_session_not_the_real_configured_one(db_
 
 
 def test_current_frame_limit_keeps_the_most_recent_rows_not_the_oldest(db_session):
-    """10 lần đăng nhập liên tiếp của CÙNG tài khoản -> u_n_success (số lần thành công TRƯỚC ĐÓ) tăng dần đều 0..9.
-    `limit=3` phải giữ lại 3 dòng CUỐI (u_n_success cao) chứ không phải 3 dòng ĐẦU (u_n_success thấp) — kiểm GIÁN TIẾP
+    """10 lần đăng nhập liên tiếp của cùng tài khoản -> u_n_success (số lần thành công trước đó) tăng dần đều 0..9.
+    `limit=3` phải giữ lại 3 dòng cuối (u_n_success cao) chứ không phải 3 dòng đầu (u_n_success thấp), kiểm gián tiếp
     qua đặc trưng vì DataFrame trả về không có cột created_at để so trực tiếp."""
     from ml.rba.drift import current_frame
 
@@ -123,11 +123,11 @@ def test_current_frame_limit_keeps_the_most_recent_rows_not_the_oldest(db_sessio
     result = current_frame(db=db_session, limit=3)
 
     assert len(result) == 3
-    assert result["u_n_success"].min() >= 7  # dòng thứ 8,9,10 (0-based 7,8,9) có ÍT NHẤT 7 lần thành công trước đó
+    assert result["u_n_success"].min() >= 7  # dòng thứ 8,9,10 (0-based 7,8,9) có ít nhất 7 lần thành công trước đó
 
 
 def test_system_windows_compare_the_first_rows_with_the_most_recent_rows_without_overlap(db_session):
-    """MR26: trôi của CHÍNH hệ thống — cửa sổ đầu (tham chiếu) và gần nhất (hiện tại) của log thật, không chồng nhau."""
+    """Trôi của chính hệ thống, cửa sổ đầu (tham chiếu) và gần nhất (hiện tại) của log thật, không chồng nhau."""
     from ml.rba.drift import system_windows
 
     _make_user_and_events(db_session, count=10)

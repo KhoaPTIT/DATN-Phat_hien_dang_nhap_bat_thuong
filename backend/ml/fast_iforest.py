@@ -1,15 +1,15 @@
-"""Chấm điểm Isolation Forest nhanh cho vài dòng, kết quả GIỐNG HỆT `sklearn.ensemble.IsolationForest.score_samples`.
+"""Chấm điểm Isolation Forest nhanh cho vài dòng, kết quả giống hệt `sklearn.ensemble.IsolationForest.score_samples`.
 
-Vì sao cần: chấm MỘT lần đăng nhập, sklearn 1.6 tốn ~20-30 ms cho rừng 300 cây, gần như toàn bộ là chi phí điều phối
+Vì sao cần: chấm một lần đăng nhập, sklearn 1.6 tốn ~20-30 ms cho rừng 300 cây, gần như toàn bộ là chi phí điều phối
 từng cây qua joblib (`Parallel` + `delayed`) và kiểm tra đầu vào của `tree.apply`; phần tính thật (đi từ gốc xuống lá)
-chỉ vài micro-giây mỗi cây. Đo ở MR20: đây là phần lớn nhất còn lại của độ trễ `/login` sau khi sửa khối chiến dịch.
+chỉ vài micro-giây mỗi cây. Đo: đây là phần lớn nhất còn lại của độ trễ `/login` sau khi sửa khối chiến dịch.
 
 Thuật toán chép đúng `IsolationForest._compute_score_samples` của sklearn 1.6.0 (bản đang ghim trong
-requirements.txt): ép kiểu float32 như `validate_data`, `tree_.apply` cho từng cây THEO ĐÚNG THỨ TỰ, cộng dồn
+requirements.txt): ép kiểu float32 như `validate_data`, `tree_.apply` cho từng cây theo đúng thứ tự, cộng dồn
 `decision_path_length + average_path_length - 1` theo cùng thứ tự nên tổng số thực trùng từng bit, rồi `2 ** (-depth/c)`.
 
 Dựa vào thuộc tính nội bộ của sklearn (`_decision_path_lengths`, `_average_path_length_per_tree`, `_max_samples`,
-`_max_features`). Vì vậy KHÔNG dùng trực tiếp: `build_verified()` so kết quả với sklearn trên một lô dòng thử ngay khi
+`_max_features`). Vì vậy không dùng trực tiếp: `build_verified()` so kết quả với sklearn trên một lô dòng thử ngay khi
 nạp mô hình, lệch dù một bit thì trả `None` và nơi gọi tiếp tục dùng sklearn (chậm nhưng đúng)."""
 
 from __future__ import annotations
@@ -49,7 +49,7 @@ class FastIsolationForest:
 
 
 def build_verified(forest, *, seed: int = 0) -> FastIsolationForest | None:
-    """`FastIsolationForest` nếu nó cho kết quả TRÙNG TỪNG BIT với `forest.score_samples` trên một lô dòng thử (giá
+    """`FastIsolationForest` nếu nó cho kết quả trùng từng BIT với `forest.score_samples` trên một lô dòng thử (giá
     trị ngẫu nhiên, dòng toàn 0, dòng có NaN), ngược lại `None`. Không bao giờ raise."""
     try:
         fast = FastIsolationForest(forest)

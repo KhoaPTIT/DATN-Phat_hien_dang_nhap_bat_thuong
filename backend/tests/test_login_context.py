@@ -1,10 +1,10 @@
-"""MR20 — app/detection/login_context.py: lịch sử tài khoản ở dạng TỔNG HỢP (DB tự đếm) phải cho ra ĐÚNG những gì cách
-cũ (nạp toàn bộ lịch sử tài khoản rồi đếm trong Python) cho ra — so trên dữ liệu ngẫu nhiên có hạt giống cố định, từng
+"""App/detection/login_context.py: lịch sử tài khoản ở dạng tổng hợp (DB tự đếm) phải cho ra đúng những gì cách
+cũ (nạp toàn bộ lịch sử tài khoản rồi đếm trong Python) cho ra, so trên dữ liệu ngẫu nhiên có hạt giống cố định, từng
 lần đăng nhập một:
-  - 50 đặc trưng RBA so với ĐẶC TẢ `compute_features_spec` (chính đặc tả đã được so với DuckDB ở các test MR3);
-  - `AccountHistory` của rule engine so với mã `DbAccountHistory.get` trước MR20 (chép nguyên vào đây làm chuẩn);
-  - novelty của cảnh báo MR13 so với `compute_novelty` trước MR20 (đếm trên danh sách sự kiện, chép nguyên vào đây).
-Bằng nhau là bằng TUYỆT ĐỐI (kể cả NaN ở cùng chỗ), không phải gần đúng."""
+  - 50 đặc trưng RBA so với đặc tả `compute_features_spec` (chính đặc tả đã được so với DuckDB ở các test);
+  - `AccountHistory` của rule engine so với mã `DbAccountHistory.get` trước đây (chép nguyên vào đây làm chuẩn);
+  - novelty của cảnh báo so với `compute_novelty` trước đây (đếm trên danh sách sự kiện, chép nguyên vào đây).
+Bằng nhau là bằng tuyệt đối (kể cả NaN ở cùng chỗ), không phải gần đúng."""
 
 import math
 import random
@@ -32,11 +32,11 @@ from ml.rba.features import FEATURE_NAMES, compute_features_spec, features_from_
 BASE = datetime(2026, 3, 1, tzinfo=timezone.utc)
 
 
-# --------------------------------------------------------------------------------------------- mã TRƯỚC MR20, làm chuẩn
+# --------------------------------------------------------------------------------------------- mã trước, làm chuẩn
 
 
 def _old_account_history(db, user_id, before):
-    """Nguyên văn `DbAccountHistory.get` trước MR20: nạp MỌI dòng của tài khoản rồi duyệt trong Python (+ IP quen, MR28)."""
+    """Nguyên văn `DbAccountHistory.get` trước đây: nạp mọi dòng của tài khoản rồi duyệt trong Python (+ IP quen)."""
     rows = db.execute(
         select(LoginEvent.created_at, LoginEvent.latitude, LoginEvent.longitude, LoginEvent.success, LoginEvent.country, LoginEvent.user_agent, LoginEvent.ip_address)
         .where(LoginEvent.user_id == user_id, LoginEvent.created_at < before)
@@ -62,7 +62,7 @@ def _old_account_history(db, user_id, before):
 
 
 def _old_novelty(event, user_events):
-    """Nguyên văn `compute_novelty` trước MR20: đếm trên danh sách sự kiện thành công theo thời gian."""
+    """Nguyên văn `compute_novelty` trước đây: đếm trên danh sách sự kiện thành công theo thời gian."""
     successes = [e for e in (user_events or []) if e.success]
     if not successes:
         return []
@@ -107,7 +107,7 @@ def history(db_session):
     browsers = ["Chrome 120.0", "Chrome 121.0.1", "Firefox 115", "Chrome Mobile 46.0.2490", None]
     systems = ["Windows 10", "Windows 11", "Mac OS X 14.1", "iOS 17", None]
     devices = ["desktop", "desktop", "mobile", "tablet", "unknown", None]
-    for ms in sorted(offsets_ms):  # thời điểm KHÁC NHAU từng mili-giây: "lần gần nhất" không bao giờ mơ hồ
+    for ms in sorted(offsets_ms):  # thời điểm khác nhau từng mili-giây: "lần gần nhất" không bao giờ mơ hồ
         user = rng.choice([*users, None])
         located = rng.random() < 0.7
         db_session.add(
@@ -191,8 +191,8 @@ class _StatementLog:
 
 
 def test_snapshot_lets_the_db_count_instead_of_loading_the_history(db_session):
-    """500 lần thử cũ + 3 lần gần đây: đúng 2 câu truy vấn (đếm; gom các lần thành công) và chỉ MỘT nhóm thành công được
-    chuyển sang Python — không phụ thuộc độ dài lịch sử."""
+    """500 lần thử cũ + 3 lần gần đây: đúng 2 câu truy vấn (đếm; gom các lần thành công) và chỉ một nhóm thành công được
+    chuyển sang Python, không phụ thuộc độ dài lịch sử."""
     user = User(username="heavy", password_hash="x")
     db_session.add(user)
     db_session.flush()
@@ -215,8 +215,8 @@ def test_snapshot_lets_the_db_count_instead_of_loading_the_history(db_session):
 
 
 def test_infra_stats_cost_does_not_grow_with_an_attack_from_the_same_ip(db_session):
-    """Credential stuffing: 2.000 lần thử từ MỘT IP trong 24 giờ. Trước MR20 mỗi lần chấm sau đó nạp cả 2.000 dòng vào
-    Python; giờ vẫn đúng một câu truy vấn trả MỘT dòng đếm."""
+    """Credential stuffing: 2.000 lần thử từ một IP trong 24 giờ. Trước đây mỗi lần chấm sau đó nạp cả 2.000 dòng vào
+    Python; giờ vẫn đúng một câu truy vấn trả một dòng đếm."""
     from app.detection.login_context import fetch_ip_stats
 
     now = BASE + timedelta(days=1)

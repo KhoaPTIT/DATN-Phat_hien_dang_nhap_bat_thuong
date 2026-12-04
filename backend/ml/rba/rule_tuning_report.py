@@ -1,10 +1,10 @@
-"""Chọn bậc thang trên train (và train ∧ val), đo trên val/test/late và ATO, ghi docs/rule-tuning.md, hồ sơ cấu hình luật và JSON số liệu (MR10).
+"""Chọn bậc thang trên train (và train ∧ val), đo trên val/test/late và ATO, ghi docs/rule-tuning.md, hồ sơ cấu hình luật và JSON số liệu.
 
-Chạy: `python -m ml.rba.rule_tuning tune` (sau `collect`). Toàn bộ số trong tài liệu lấy từ `build_payload` — `render` chỉ định dạng, nên kiểm thử được bằng dữ liệu nhỏ.
+Chạy: `python -m ml.rba.rule_tuning tune` (sau `collect`). Toàn bộ số trong tài liệu lấy từ `build_payload`, `render` chỉ định dạng, nên kiểm thử được bằng dữ liệu nhỏ.
 
-HAI QUY TRÌNH chọn bậc, cả hai dùng cùng ngân sách:
-  - **chỉ train** (`train_only`): quy trình ĐẶT TRƯỚC khi xem bất kỳ kết quả nào;
-  - **train ∧ val** (`train_val`): quy trình SỬA, thêm điều kiện val cũng phải trong ngân sách, được đưa ra SAU khi thấy quy trình đầu không giữ được ở test/late với hai luật (như mọi mô hình ở dự án
+Hai QUY trình chọn bậc, cả hai dùng cùng ngân sách:
+  - **chỉ train** (`train_only`): quy trình đặt trước khi xem bất kỳ kết quả nào;
+  - **train ∧ val** (`train_val`): quy trình sửa, thêm điều kiện val cũng phải trong ngân sách, được đưa ra sau khi thấy quy trình đầu không giữ được ở test/late với hai luật (như mọi mô hình ở dự án
     này, val là nơi chọn còn test chỉ để báo cáo). Cả hai đều được báo cáo để người đọc tự đánh giá; số của quy trình đặt trước mới là ước lượng chưa bị ảnh hưởng bởi kết quả test.
 """
 

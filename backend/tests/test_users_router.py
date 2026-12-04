@@ -1,8 +1,9 @@
-"""MR17 — GET /users/{id}/profile: gộp login_events, alerts, known_devices, known_locations, user_risk_profiles của
-MỘT tài khoản thành một hồ sơ xem nhanh cho admin (checklist "hồ sơ rủi ro theo user")."""
+"""GET /users/{id}/profile: gộp login_events, alerts, known_devices, known_locations, user_risk_profiles của
+một tài khoản thành một hồ sơ xem nhanh cho admin (checklist "hồ sơ rủi ro theo user")."""
 
 from datetime import datetime, timedelta, timezone
 
+from app.detection import hybrid_runtime
 from app.models import Admin, Alert, KnownDevice, KnownLocation, LoginEvent, User, UserRiskProfile
 from app.security import hash_password
 
@@ -52,8 +53,12 @@ def test_assembles_timeline_alerts_devices_locations_and_risk_profile(client, db
     assert len(body["timeline"]) == 1 and body["timeline"][0]["id"] == event.id
     assert len(body["alerts"]) == 1 and body["alerts"][0]["severity"] == "high"
     assert len(body["known_devices"]) == 1 and body["known_devices"][0]["device_fingerprint"] == "fp1"
+    assert body["known_devices"][0]["label"] == "Chrome"  # chuỗi không nhận ra được thì giữ nguyên văn
     assert len(body["known_locations"]) == 1 and body["known_locations"][0]["country"] == "VN"
     assert body["risk_profile"] == {"threshold_delta": 8.0, "feedback_count": 3, "false_positive_count": 2}
+    group = hybrid_runtime.get_engine().profile.bands
+    # Ngưỡng của riêng tài khoản này đã cộng phần nới 8 điểm (biểu đồ hồ sơ tô vùng theo ngưỡng này).
+    assert body["action_bands"] == {"alert_at": group.alert_at + 8, "step_up_at": group.step_up_at + 8, "lock_at": group.lock_at + 8}
 
 
 def test_a_user_with_not_enough_feedback_has_a_null_risk_profile_not_an_error(client, db_session):
@@ -67,6 +72,8 @@ def test_a_user_with_not_enough_feedback_has_a_null_risk_profile_not_an_error(cl
     assert response.status_code == 200
     body = response.json()
     assert body["risk_profile"] is None
+    group = hybrid_runtime.get_engine().profile.bands
+    assert body["action_bands"] == {"alert_at": group.alert_at, "step_up_at": group.step_up_at, "lock_at": group.lock_at}
     assert body["timeline"] == [] and body["alerts"] == [] and body["known_devices"] == [] and body["known_locations"] == []
 
 
@@ -86,3 +93,14 @@ def test_timeline_is_capped_and_most_recent_first(client, db_session):
     body = response.json()
     assert len(body["timeline"]) == TIMELINE_LIMIT
     assert body["timeline"][0]["created_at"] > body["timeline"][1]["created_at"]
+
+
+def test_known_devices_get_a_readable_label():
+    from app.utils.device import describe_device
+
+    chrome = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
+    iphone = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1"
+    assert describe_device(chrome) == "Chrome 120 · Windows 10 · máy tính"
+    assert describe_device(iphone) == "Mobile Safari 17 · iOS 17.0 · di động"
+    assert describe_device("synthetic-seed-script/1.0") == "synthetic-seed-script/1.0"
+    assert describe_device(None) == "Không rõ thiết bị"

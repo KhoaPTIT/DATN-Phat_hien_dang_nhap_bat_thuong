@@ -11,9 +11,9 @@ function formatExpiry(expiresAt) {
   return new Date(expiresAt).toLocaleString("vi-VN");
 }
 
-// Danh sách khoá tạm/chặn đang hiệu lực (tự động khi hybrid risk engine đề xuất lock, hoặc thêm thủ công) kèm nút gỡ
-// trước hạn (DELETE /blocklist/{id}).
-export default function BlocklistPanel() {
+// Danh sách khoá tạm/chặn đang hiệu lực và nút mở khoá (DELETE /blocklist/{id}).
+// `externalKey` đổi khi có cảnh báo mới hoặc số mục khoá thay đổi, lúc đó danh sách tự tải lại.
+export default function BlocklistPanel({ externalKey = "" }) {
   const [entries, setEntries] = useState(null);
   const [error, setError] = useState(null);
   const [removingId, setRemovingId] = useState(null);
@@ -24,7 +24,9 @@ export default function BlocklistPanel() {
     apiClient
       .get("/blocklist", { params: { page: 1, page_size: PAGE_SIZE, active_only: true } })
       .then((res) => {
-        if (!cancelled) setEntries(res.data.items);
+        if (cancelled) return;
+        setEntries(res.data.items);
+        setError(null);
       })
       .catch(() => {
         if (!cancelled) setError("Không tải được danh sách khoá (cần đăng nhập quản trị).");
@@ -32,7 +34,7 @@ export default function BlocklistPanel() {
     return () => {
       cancelled = true;
     };
-  }, [reloadKey]);
+  }, [reloadKey, externalKey]);
 
   function unlock(entryId) {
     setRemovingId(entryId);
@@ -51,8 +53,8 @@ export default function BlocklistPanel() {
     <section className="dashboard-panel blocklist-panel" aria-label="Khoá tạm / chặn">
       <h2>
         Khoá tạm &amp; chặn
-        <button type="button" className="blocklist-panel__refresh" onClick={() => setReloadKey((k) => k + 1)} title="Làm mới">
-          🔄
+        <button type="button" className="blocklist-panel__refresh" onClick={() => setReloadKey((k) => k + 1)}>
+          Làm mới
         </button>
       </h2>
       <div className="dashboard-panel__body">
@@ -83,12 +85,12 @@ export default function BlocklistPanel() {
                   <td>{KIND_LABELS[entry.kind] ?? entry.kind}</td>
                   <td className="blocklist-panel__value">{entry.value}</td>
                   <td className="blocklist-panel__reason" title={entry.reason ?? ""}>
-                    {entry.reason ?? "—"} <span className="blocklist-panel__added-by">({entry.added_by})</span>
+                    {entry.reason ?? "-"} <span className="blocklist-panel__added-by">({entry.added_by})</span>
                   </td>
                   <td>{formatExpiry(entry.expires_at)}</td>
                   <td>
                     <button type="button" disabled={removingId === entry.id} onClick={() => unlock(entry.id)}>
-                      🔓 Mở khoá
+                      Mở khoá
                     </button>
                   </td>
                 </tr>

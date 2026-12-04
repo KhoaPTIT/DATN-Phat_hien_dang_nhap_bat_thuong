@@ -1,8 +1,8 @@
 """Nhóm "Tự động hoá": User-Agent bot, client kịch bản (curl, python-requests...), xoay User-Agent, nhịp thử đều như máy, đăng nhập thành
-công dồn dập (MR27).
+công dồn dập.
 
-Không luật nào ở đây kết luận "là tấn công" một mình: người dùng thật cũng có thể dùng script hợp lệ. Chúng cho biết lưu lượng do MÁY sinh ra; ý nghĩa
-được quyết định khi kết hợp với luật đoán mật khẩu và mô hình (MR11).
+Không luật nào ở đây kết luận "là tấn công" một mình: người dùng thật cũng có thể dùng script hợp lệ. Chúng cho biết lưu lượng do máy sinh ra; ý nghĩa
+được quyết định khi kết hợp với luật đoán mật khẩu và mô hình.
 """
 
 from __future__ import annotations
@@ -17,7 +17,7 @@ from app.detection.engine.types import Finding
 _DAY = 86_400
 CATEGORY = "Tự động hoá"
 
-# Dấu hiệu (chữ thường) của HTTP client/công cụ dò quét/trình duyệt không đầu hay gặp trong tấn công. `okhttp` cố ý KHÔNG có: là thư viện của ứng dụng Android thật.
+# Dấu hiệu (chữ thường) của HTTP client/công cụ dò quét/trình duyệt không đầu hay gặp trong tấn công. `okhttp` cố ý không có: là thư viện của ứng dụng Android thật.
 SCRIPT_MARKERS = (
     "curl/", "wget/", "python-requests", "python-urllib", "python-httpx", "aiohttp", "go-http-client", "libwww-perl", "java/", "apache-httpclient",
     "postmanruntime", "insomnia", "axios/", "node-fetch", "undici", "scrapy", "hydra", "sqlmap", "nikto", "nmap", "masscan",
@@ -47,7 +47,10 @@ def bot_user_agent(ctx: RuleContext) -> Finding | None:
     category=CATEGORY,
     severity="medium",
     techniques=("T1110",),
-    description="User-Agent thuộc công cụ HTTP/dò quét (curl, python-requests, Hydra, trình duyệt không đầu...) hoặc thiếu hẳn — trình duyệt thật luôn gửi User-Agent.",
+    description=(
+        "User-Agent thuộc công cụ HTTP/dò quét (curl, python-requests, Hydra, trình duyệt không đầu...) hoặc thiếu hẳn (trình duyệt thật "
+        "luôn gửi User-Agent)."
+    ),
     params=(
         Param("markers", SCRIPT_MARKERS, "chuỗi con (chữ thường) của User-Agent coi là client kịch bản"),
         Param("flag_empty_ua", True, "coi User-Agent trống là client kịch bản"),
@@ -74,7 +77,10 @@ def scripted_client(ctx: RuleContext) -> Finding | None:
     category=CATEGORY,
     severity="medium",
     techniques=("T1110.004",),
-    description="Cùng một IP thất bại đăng nhập với NHIỀU User-Agent khác nhau trong thời gian ngắn — công cụ nhồi thông tin đổi UA để né nhận diện.",
+    description=(
+        "Cùng một IP đăng nhập thất bại với nhiều User-Agent khác nhau trong thời gian ngắn. Công cụ nhồi thông tin hay đổi User-Agent để "
+        "né nhận diện."
+    ),
     params=(
         Param("window_s", 600, "độ dài cửa sổ", "giây", 10, 86_400),
         Param("min_distinct_ua", 5, "số User-Agent khác nhau tối thiểu", "UA", 2, 1000),
@@ -95,7 +101,7 @@ def ua_rotation(ctx: RuleContext) -> Finding | None:
     if agents < p.min_distinct_ua:
         return None
     return Finding(
-        f"IP {a.ip} đổi {agents} User-Agent khác nhau trong {fails} lần sai/{window_text(p.window_s)} (xoay UA để né nhận diện).",
+        f"IP {a.ip} dùng {agents} trình duyệt (User-Agent) khác nhau trong {fails} lần sai/{window_text(p.window_s)}, đổi trình duyệt để né nhận diện.",
         {"ip": a.ip, "distinct_user_agents": agents, "fails": fails, "window_s": p.window_s},
     )
 
@@ -106,7 +112,10 @@ def ua_rotation(ctx: RuleContext) -> Finding | None:
     category=CATEGORY,
     severity="medium",
     techniques=("T1110",),
-    description="Các lần đăng nhập SAI gần nhất từ một IP cách nhau đều đặn và dày (độ lệch chuẩn nhỏ so với trung bình) — con người không gõ đều đến vậy.",
+    description=(
+        "Các lần đăng nhập sai gần nhất từ một IP cách nhau đều đặn và dày (độ lệch chuẩn nhỏ so với trung bình). Con người không gõ đều "
+        "đến vậy."
+    ),
     params=(
         Param("samples", 10, "số lần sai gần nhất dùng để đo nhịp", "lần", 5, 100),
         Param("max_mean_interval_s", 30.0, "khoảng cách trung bình tối đa giữa hai lần (chậm hơn thì không tính là dồn dập)", "giây", 0.0, 3600.0),
@@ -130,7 +139,7 @@ def regular_rhythm(ctx: RuleContext) -> Finding | None:
     if cv > p.max_cv:
         return None
     return Finding(
-        f"IP {a.ip}: {p.samples} lần sai gần nhất cách nhau đều ~{mean:.2f}s (lệch {cv:.0%}) — nhịp của máy.",
+        f"IP {a.ip}: {p.samples} lần sai gần nhất cách nhau đều ~{mean:.2f}s (lệch {cv:.0%}), nhịp của máy.",
         {"ip": a.ip, "samples": p.samples, "mean_interval_s": round(mean, 3), "cv": round(cv, 4)},
     )
 
@@ -142,8 +151,8 @@ def regular_rhythm(ctx: RuleContext) -> Finding | None:
     severity="medium",
     techniques=("T1078",),
     description=(
-        "Một tài khoản đăng nhập THÀNH CÔNG nhiều lần trong vài phút — thông tin đăng nhập đang bị một công cụ tự động dùng (lấy phiên, cào dữ liệu, "
-        "kiểm tra tài khoản đã đánh cắp) hoặc bị chia cho nhiều người dùng cùng lúc."
+        "Một tài khoản đăng nhập thành công nhiều lần trong vài phút: thông tin đăng nhập có thể đang bị công cụ tự động dùng (lấy phiên, "
+        "cào dữ liệu, kiểm tra tài khoản đã đánh cắp) hoặc bị chia cho nhiều người dùng cùng lúc."
     ),
     params=(
         Param("window_s", 600, "độ dài cửa sổ", "giây", 60, _DAY),
@@ -151,9 +160,9 @@ def regular_rhythm(ctx: RuleContext) -> Finding | None:
     ),
     needs=("account",),
     notes=(
-        "MR27, thay cho kiểu `rapid_fire` của tầng 3 (đã bắt 0%). Ngưỡng 8 lần/10 phút đặt trước khi đo: người thật đăng nhập lại 2–6 lần liền (hết phiên, nhiều "
-        "tab, đổi máy) là chuyện thường — nhãn `rapid_fire` 3–4 lần của bộ sinh dữ liệu Tuần 7 rơi đúng vào vùng đó nên KHÔNG được coi là tấn công. "
-        "Không đo được trên RBA (thời điểm có thành phần ngẫu nhiên — như `regular_rhythm`); số đo trên bộ MR24: docs/behavior-expansion-1.md."
+        "Ngưỡng 8 lần/10 phút đặt trước khi đo: người thật đăng nhập lại 2–6 lần liền (hết phiên, nhiều tab, đổi máy) là chuyện thường, "
+        "nên nhãn `rapid_fire` 3–4 lần của bộ dữ liệu tổng hợp không được coi là tấn công. "
+        "Không đo được trên RBA (thời điểm có thành phần ngẫu nhiên, như `regular_rhythm`); số đo trên bộ kịch bản có nhãn: docs/behavior-expansion-1.md."
     ),
 )
 def success_burst(ctx: RuleContext) -> Finding | None:

@@ -1,4 +1,4 @@
-"""Kiểm tra nhiệm vụ 5.1 — JWT cho admin & WebSocket."""
+"""Kiểm tra nhiệm vụ 5.1, JWT cho admin & WebSocket."""
 
 from app.models import Admin
 from app.security import hash_password
@@ -65,7 +65,7 @@ def test_websocket_rejects_connection_without_token(client, db_session):
         with client.websocket_connect("/ws/alerts"):
             raise AssertionError("Kết nối không có token đáng lẽ phải bị từ chối")
     except WebSocketDisconnect:
-        pass  # đúng như mong đợi — server đóng kết nối ngay
+        pass  # đúng như mong đợi, server đóng kết nối ngay
 
 
 def test_websocket_accepts_connection_with_valid_token(client, db_session):
@@ -74,12 +74,12 @@ def test_websocket_accepts_connection_with_valid_token(client, db_session):
     token = login.json()["access_token"]
 
     with client.websocket_connect("/ws/alerts", subprotocols=["bearer", token]) as ws:
-        # Kết nối thành công — không raise là đủ để xác nhận; máy chủ chọn lại subprotocol "bearer" (trình duyệt đòi phải có).
+        # Kết nối thành công, không raise là đủ để xác nhận; máy chủ chọn lại subprotocol "bearer" (trình duyệt đòi phải có).
         assert ws.accepted_subprotocol == "bearer"
 
 
 def test_websocket_no_longer_accepts_the_token_in_the_url(client, db_session):
-    """MR32: token trong query string bị uvicorn ghi nguyên văn vào access log — không còn được chấp nhận."""
+    """Token trong query string bị uvicorn ghi nguyên văn vào access log, không còn được chấp nhận."""
     from starlette.websockets import WebSocketDisconnect
 
     _create_admin(db_session)

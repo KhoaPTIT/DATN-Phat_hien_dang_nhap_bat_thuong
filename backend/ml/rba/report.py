@@ -1,4 +1,4 @@
-"""Sinh bảng kết quả chuẩn cho một hoặc nhiều mô hình/luật (MR4) — một lệnh cho mọi mô hình.
+"""Sinh bảng kết quả chuẩn cho một hoặc nhiều mô hình/luật, một lệnh cho mọi mô hình.
 
     cd backend
     venv\\Scripts\\python.exe -m ml.rba.report freeman_all
@@ -30,7 +30,7 @@ _COMPARISON_COLUMNS = (
 
 
 def comparison_markdown(reports: list[dict]) -> str:
-    """Mỗi bài một bảng, mỗi dòng một mô hình — để so sánh cạnh nhau (kèm khoảng tin cậy 95%)."""
+    """Mỗi bài một bảng, mỗi dòng một mô hình, để so sánh cạnh nhau (kèm khoảng tin cậy 95%)."""
     task_names = [t["task"] for t in reports[0]["tasks"]]
     lines = []
     for name in task_names:

@@ -1,14 +1,14 @@
-"""Bảng chồng lấn luật / mô hình (MR10): chỉ luật bắt, chỉ mô hình bắt, cả hai, cả hai bỏ sót — bằng chứng cho việc kết hợp (hybrid).
+"""Bảng chồng lấn luật / mô hình: chỉ luật bắt, chỉ mô hình bắt, cả hai, cả hai bỏ sót, bằng chứng cho việc kết hợp (hybrid).
 
     cd backend
-    venv\\Scripts\\python.exe -m ml.rba.rule_overlap        # sau `python -m ml.rba.rule_tuning collect` và `tune`; ghi docs/rule-ml-overlap.md
+    venv\\Scripts\\python.exe -m ml.rba.rule_overlap # sau `python -m ml.rba.rule_tuning collect` và `tune`; ghi docs/rule-ml-overlap.md
 
-Cả hai bên chấm ĐÚNG cùng các dòng, cùng trọng số dân số, cùng định nghĩa dương/âm của khung đánh giá ML (`eval_tasks.build_tasks`):
-  - mô hình: `hybrid_cp2`, ngưỡng chọn trên đăng nhập hợp lệ thành công của **val** cho FPR 1% và 0,1% (như MR8b);
+Cả hai bên chấm đúng cùng các dòng, cùng trọng số dân số, cùng định nghĩa dương/âm của khung đánh giá ML (`eval_tasks.build_tasks`):
+  - mô hình: `hybrid_cp2`, ngưỡng chọn trên đăng nhập hợp lệ thành công của **val** cho FPR 1% và 0,1% (như);
   - luật: bộ luật đã tinh chỉnh (rule_tuning.py, chọn trên **train**); một dòng "bị luật báo" khi có ít nhất một luật của bộ khớp.
 
 Câu hỏi "có nên kết hợp" không thể trả lời bằng cách so recall khi tổng tỉ lệ báo nhầm khác nhau (gộp hai bộ báo nhiều hơn mỗi bộ riêng). Nên bảng "bằng chứng" so recall của bộ gộp với recall của
-CHỈ mô hình được nới ngưỡng đến đúng tổng tỉ lệ báo nhầm của bộ gộp trên cùng tập âm tính: nếu bộ gộp vẫn hơn thì luật đóng góp thứ mà nới ngưỡng mô hình không thay thế được.
+chỉ mô hình được nới ngưỡng đến đúng tổng tỉ lệ báo nhầm của bộ gộp trên cùng tập âm tính: nếu bộ gộp vẫn hơn thì luật đóng góp thứ mà nới ngưỡng mô hình không thay thế được.
 """
 
 from __future__ import annotations
@@ -56,8 +56,8 @@ def cluster_bootstrap(cluster: np.ndarray, weights: np.ndarray, indicators: Mapp
 def analyse_block(
     y: np.ndarray, weight: np.ndarray, ml_score: np.ndarray, tau: float, rule: np.ndarray, cluster: np.ndarray, n_boot: int = N_BOOT, seed: int = 0
 ) -> dict[str, Any]:
-    """MỘT khối (bài × mức FPR của mô hình × bộ luật): phân rã dương tính thành cả hai/chỉ mô hình/chỉ luật/cả hai bỏ sót, tỉ lệ báo nhầm của từng bên và của bộ gộp, và recall của
-    CHỈ mô hình khi nới ngưỡng đến đúng tỉ lệ báo nhầm của bộ gộp (và của luật)."""
+    """Một khối (bài × mức FPR của mô hình × bộ luật): phân rã dương tính thành cả hai/chỉ mô hình/chỉ luật/cả hai bỏ sót, tỉ lệ báo nhầm của từng bên và của bộ gộp, và recall của
+    chỉ mô hình khi nới ngưỡng đến đúng tỉ lệ báo nhầm của bộ gộp (và của luật)."""
     pos, neg = y, ~y
     ml = ml_score > tau
     pw, nw = weight[pos], weight[neg]
@@ -91,7 +91,7 @@ def analyse_block(
 
 
 def rule_attribution(y: np.ndarray, weight: np.ndarray, ml_score: np.ndarray, tau: float, per_ladder: Mapping[str, np.ndarray]) -> list[dict[str, Any]]:
-    """Với các dương tính mà mô hình BỎ SÓT: phần (trọng số) và số ca mỗi luật đã chọn bắt được."""
+    """Với các dương tính mà mô hình bỏ sót: phần (trọng số) và số ca mỗi luật đã chọn bắt được."""
     missed = y & ~(ml_score > tau)
     total = float(weight[missed].sum())
     rows = []
@@ -269,7 +269,7 @@ def run(levels_path: Path = RT.LEVELS_PARQUET, tuning_json: Path = RT.TUNING_JSO
 
 
 def render_only(json_path: Path = OVERLAP_JSON, doc_path: Path = DOC_PATH) -> int:
-    """Dựng lại tài liệu từ số liệu đã tính (`overlap.json`), không nạp mô hình và không chấm điểm lại — khi chỉ đổi cách trình bày."""
+    """Dựng lại tài liệu từ số liệu đã tính (`overlap.json`), không nạp mô hình và không chấm điểm lại, khi chỉ đổi cách trình bày."""
     payload = json.loads(json_path.read_text(encoding="utf-8"))
     doc_path.write_text(render(payload), encoding="utf-8", newline="\n")
     print(f"đã dựng lại {doc_path} từ {json_path}")

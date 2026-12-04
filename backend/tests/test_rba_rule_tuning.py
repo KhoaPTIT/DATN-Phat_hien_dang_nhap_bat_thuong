@@ -1,4 +1,4 @@
-"""MR10 — tinh chỉnh ngưỡng luật: bậc thang hợp lệ, lồng nhau, trùng quyết định của engine ở bậc mặc định; thu thập, chọn bậc, hồ sơ cấu hình."""
+"""Tinh chỉnh ngưỡng luật: bậc thang hợp lệ, lồng nhau, trùng quyết định của engine ở bậc mặc định; thu thập, chọn bậc, hồ sơ cấu hình."""
 
 import random
 
@@ -20,7 +20,7 @@ AGENTS = [f"Mozilla/5.0 (X11; Linux) Agent/{i}" for i in range(12)]
 
 
 def traffic(seed: int = 1, n: int = 40_000) -> list[LoginAttempt]:
-    """Lưu lượng tổng hợp đủ đa dạng để MỌI bậc thang có lúc khớp: kẻ nhồi thông tin (nhiều tên, xoay UA), tên không tồn tại, người dùng hợp lệ đổi quốc gia/thiết bị,
+    """Lưu lượng tổng hợp đủ đa dạng để mọi bậc thang có lúc khớp: kẻ nhồi thông tin (nhiều tên, xoay UA), tên không tồn tại, người dùng hợp lệ đổi quốc gia/thiết bị,
     khoảng lặng 100 ngày (tài khoản ngủ đông) và vài nhà mạng hiếm."""
     rng = random.Random(seed)
     users = [f"u{i}" for i in range(80)]
@@ -59,7 +59,7 @@ def events():
 
 @pytest.fixture(scope="module")
 def every_rung(events):
-    """Với mỗi lần thử và MỌI bậc của mọi bậc thang: có khớp không (không dừng ở bậc đầu tiên không khớp), cùng với kết quả engine ở cấu hình mặc định."""
+    """Với mỗi lần thử và mọi bậc của mọi bậc thang: có khớp không (không dừng ở bậc đầu tiên không khớp), cùng với kết quả engine ở cấu hình mặc định."""
     ladder_engine, default_engine = RuleEngine(), RuleEngine()
     plan = [(l, ladder_engine.registry[l.rule_id], l.resolved()) for l in LADDERS]
     hits = {l.name: np.zeros((len(events), len(l.rungs)), dtype=bool) for l in LADDERS}
@@ -93,7 +93,7 @@ def test_ladders_are_valid_named_and_their_default_rung_is_the_registry_default(
 
 
 def test_a_ladder_becomes_stricter_along_every_tuned_parameter():
-    """Bậc sau chặt hơn bậc trước ở MỌI tham số được quét (tăng, riêng max_share giảm) — điều kiện cần cho tính lồng nhau."""
+    """Bậc sau chặt hơn bậc trước ở mọi tham số được quét (tăng, riêng max_share giảm), điều kiện cần cho tính lồng nhau."""
     stricter_when_smaller = {"max_share", "window_s"}  # max_share nhỏ hơn = chặt hơn; cửa sổ ngắn hơn = chặt hơn (multi_context_simultaneous)
     for ladder in LADDERS:
         for previous, current in zip(ladder.rungs, ladder.rungs[1:]):
@@ -190,7 +190,7 @@ def test_part_measures_alerts_per_10k_legit_logins_and_weighted_recall():
     df = frame([1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1])
     train = RT.Part(df, "train")
     m = train.metrics(df["L__x"].to_numpy()[train.index] >= 1)
-    # khớp trên dòng bình thường: a (1) + c (2) + e (1, thất bại) = 4; đăng nhập hợp lệ thành công: 1 + 1 + 2 + 1 = 5  ->  8.000 trên 10.000
+    # khớp trên dòng bình thường: a (1) + c (2) + e (1, thất bại) = 4; đăng nhập hợp lệ thành công: 1 + 1 + 2 + 1 = 5 -> 8.000 trên 10.000
     assert m["fa10k"] == pytest.approx(4 / 5 * 10_000) and m["fa10k_success"] == pytest.approx(3 / 5 * 10_000)
     assert m["recall"] == pytest.approx(2 / 4) and m["n_attack"] == 2  # tấn công: x (trọng số 2) khớp, y (2) không
     test = RT.Part(df, "test")
@@ -217,7 +217,7 @@ def test_the_selected_rung_is_the_loosest_one_within_the_budget_on_train_only():
         return RT.RungRow(rung, f"r{rung}", {"train": part, "val": part, "test": {**part, "fa10k": test_fa}, "late": part}, {})
 
     rows = [row(1, 40.0, 1.0), row(2, 12.0, 0.0), row(3, 4.9, 999.0), row(4, 1.0), row(5, 0.0)]
-    assert RT.select_rung(rows, 5.0) == 3  # bậc 3 lỏng nhất còn trong ngân sách; test (999) KHÔNG ảnh hưởng việc chọn
+    assert RT.select_rung(rows, 5.0) == 3  # bậc 3 lỏng nhất còn trong ngân sách; test (999) không ảnh hưởng việc chọn
     assert RT.select_rung(rows, 2.0) == 4 and RT.select_rung(rows, 100.0) == 1
     assert RT.select_rung([row(1, 9.0), row(2, 8.0)], 5.0) is None  # ngay cả bậc chặt nhất vẫn vượt ngân sách
 
@@ -305,7 +305,7 @@ def test_the_command_line_collects_levels_from_a_tiny_rba_file(tmp_path, monkeyp
 
 @pytest.mark.skipif(not __import__("ml.rba.etl", fromlist=["FULL_PARQUET"]).FULL_PARQUET.is_file(), reason="chưa có rba_full.parquet (chạy python -m ml.rba.etl)")
 def test_ladders_at_the_default_rung_match_the_engine_on_a_real_day_of_rba():
-    """Trên MỘT NGÀY dữ liệu thật (mọi dòng là dòng mẫu, gồm cả lần thử vào tên không tồn tại): hợp các bậc thang mặc định của mỗi luật phải trùng đúng tập lần khớp của engine."""
+    """Trên một ngày dữ liệu thật (mọi dòng là dòng mẫu, gồm cả lần thử vào tên không tồn tại): hợp các bậc thang mặc định của mỗi luật phải trùng đúng tập lần khớp của engine."""
     from ml.rba.rule_replay import rba_rows
 
     rows = list(rba_rows(start="2020-03-01", end="2020-03-02"))

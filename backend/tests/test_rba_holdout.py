@@ -1,4 +1,4 @@
-"""MR7 — giấu từng họ tấn công khỏi huấn luyện: định nghĩa họ, không rò rỉ, và số đo phản ánh đúng "chưa thấy"."""
+"""Giấu từng họ tấn công khỏi huấn luyện: định nghĩa họ, không rò rỉ, và số đo phản ánh đúng "chưa thấy"."""
 
 import numpy as np
 import pandas as pd
@@ -12,7 +12,7 @@ TEST_FAMILIES = (H.FAMILY_BY_KEY["it_luot"], H.FAMILY_BY_KEY["rai_rong"])
 
 
 def make_world(n=14000, seed=0):
-    """Hai họ tấn công với tín hiệu RIÊNG: `it_luot` chỉ lộ ở `rare_asn`, `rai_rong` chỉ lộ ở `ip_distinct_users_24h`."""
+    """Hai họ tấn công với tín hiệu riêng: `it_luot` chỉ lộ ở `rare_asn`, `rai_rong` chỉ lộ ở `ip_distinct_users_24h`."""
     rng = np.random.default_rng(seed)
     df = pd.DataFrame({name: rng.gamma(2.0, 1.0, n) for name in FEATURE_NAMES})
     for name in [f"new_{a}" for a in ("country", "asn", "ip", "ua", "browser", "os", "device", "browser_family", "os_family")] + ["cur_success"]:
@@ -56,7 +56,7 @@ def make_world(n=14000, seed=0):
     donors["partition"] = "attacker"
     donors["is_attack_ip"] = False
     donors["pop_weight"] = 1.0
-    donors.loc[donors["attacker_type"] == "naive", "rare_country"] += 6.0  # mỗi kiểu chỉ lộ ở MỘT đặc trưng
+    donors.loc[donors["attacker_type"] == "naive", "rare_country"] += 6.0  # mỗi kiểu chỉ lộ ở một đặc trưng
     donors.loc[donors["attacker_type"] == "vpn", "llr_ip"] += 9.0
     donors.loc[donors["attacker_type"] == "targeted", "u_fail_streak"] += 9.0
     return eval_tasks.add_population_weights(df), donors, stats
@@ -133,7 +133,7 @@ def test_hidden_family_is_missed_while_the_same_model_family_seen_is_caught(expe
             "hybrid (đã thấy họ)", "hybrid (chưa thấy họ)"} <= set(by_key["it_luot"]["results"])
     hidden_hybrid = by_key["it_luot"]["results"]["hybrid (chưa thấy họ)"]["recall@fpr=0.01"]["value"]
     seen_hybrid = by_key["it_luot"]["results"]["hybrid (đã thấy họ)"]["recall@fpr=0.01"]["value"]
-    assert hidden_hybrid <= seen_hybrid + 1e-9  # giấu họ không thể làm hybrid bắt được NHIỀU hơn (Isolation Forest vẫn đứng đó)
+    assert hidden_hybrid <= seen_hybrid + 1e-9  # giấu họ không thể làm hybrid bắt được nhiều hơn (Isolation Forest vẫn đứng đó)
 
 
 def test_hidden_attacker_style_is_missed_by_the_supervised_model_only_for_that_style(experiments):

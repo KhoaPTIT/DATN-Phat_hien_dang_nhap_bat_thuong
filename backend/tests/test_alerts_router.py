@@ -1,5 +1,5 @@
-"""MR13 — GET /alerts mặc định sắp theo `priority_score` (novelty × độ tin cậy × importance), không còn luôn mới nhất
-lên đầu; `sort=recent` giữ lại hành vi cũ (MR12 trở về trước). Test xác thực JWT admin có sẵn ở tests/test_admin.py."""
+"""GET /alerts mặc định sắp theo `priority_score` (novelty × độ tin cậy × importance), không còn luôn mới nhất
+lên đầu; `sort=recent` giữ lại hành vi cũ ( trở về trước). Test xác thực JWT admin có sẵn ở tests/test_admin.py."""
 
 from datetime import datetime, timezone
 
@@ -25,7 +25,7 @@ def _seed_two_alerts(db_session):
     db_session.add(event)
     db_session.flush()
 
-    # "low_priority" tạo TRƯỚC (created_at mặc định = lúc chạy test, nhưng thêm trước -> id nhỏ hơn) nhưng priority_score THẤP hơn.
+    # "low_priority" tạo trước (created_at mặc định = lúc chạy test, nhưng thêm trước -> id nhỏ hơn) nhưng priority_score thấp hơn.
     low_priority = Alert(login_event_id=event.id, user_id=user.id, severity="medium", risk_score=40, message="thap", priority_score=0.5)
     db_session.add(low_priority)
     db_session.flush()
@@ -42,7 +42,7 @@ def test_default_sort_is_priority_not_created_at(db_session, client):
     response = client.get("/alerts", headers={"Authorization": f"Bearer {token}"})
     assert response.status_code == 200
     ids = [item["id"] for item in response.json()["items"]]
-    assert ids == [high.id, low.id]  # priority_score 3.2 lên trước 0.5, dù low.id được TẠO trước (id nhỏ hơn)
+    assert ids == [high.id, low.id]  # priority_score 3.2 lên trước 0.5, dù low.id được tạo trước (id nhỏ hơn)
 
 
 def test_sort_recent_keeps_the_old_newest_first_behaviour(db_session, client):
@@ -51,11 +51,11 @@ def test_sort_recent_keeps_the_old_newest_first_behaviour(db_session, client):
 
     response = client.get("/alerts", params={"sort": "recent"}, headers={"Authorization": f"Bearer {token}"})
     ids = [item["id"] for item in response.json()["items"]]
-    assert ids == [high.id, low.id]  # high được tạo SAU low (id lớn hơn, created_at cũng sau) -> mới nhất lên trước
+    assert ids == [high.id, low.id]  # high được tạo sau low (id lớn hơn, created_at cũng sau) -> mới nhất lên trước
 
 
 def test_alerts_older_than_mr13_without_a_priority_score_sort_to_the_bottom_not_the_top(db_session, client):
-    """NULLS LAST: alert cũ (trước MR13, priority_score chưa từng được tính) không được CHEN LÊN ĐẦU vì NULL — phải rơi
+    """NULLS LAST: alert cũ (trước đây, priority_score chưa từng được tính) không được CHEN lên đầu vì NULL, phải rơi
     xuống dưới alert mới có priority_score, kể cả priority_score đó rất thấp."""
     token = _admin_token(db_session, client)
     user = User(username="bob", password_hash="x")
@@ -75,7 +75,7 @@ def test_alerts_older_than_mr13_without_a_priority_score_sort_to_the_bottom_not_
     assert ids == [new.id, legacy.id]
 
 
-# ------------------------------------------------------------------------------------------------------- MR17: bộ lọc
+# ------------------------------------------------------------------------------------------------------- bộ lọc
 
 
 def _seed_filterable_alerts(db_session):

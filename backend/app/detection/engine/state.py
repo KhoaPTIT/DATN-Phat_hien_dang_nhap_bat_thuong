@@ -1,17 +1,17 @@
-"""Kho cửa sổ thời gian cho rule engine v2 (MR9): đếm sự kiện và giá trị KHÁC NHAU trong một khoảng thời gian gần đây.
+"""Kho cửa sổ thời gian cho rule engine v2: đếm sự kiện và giá trị khác nhau trong một khoảng thời gian gần đây.
 
 Hai loại khoá:
-  - NHẬT KÝ (`log_*`): mỗi lần `log_add` thêm một mốc thời gian; hỏi "có bao nhiêu mốc sau thời điểm `since`" và "N mốc gần nhất".
+  - nhật ký (`log_*`): mỗi lần `log_add` thêm một mốc thời gian; hỏi "có bao nhiêu mốc sau thời điểm `since`" và "N mốc gần nhất".
     Dùng để đếm số lần thất bại của một tài khoản/IP và để đo độ đều của nhịp thử.
-  - TẬP (`set_*`): mỗi giá trị chỉ xuất hiện một lần, nhớ lần thấy CUỐI CÙNG; hỏi "có bao nhiêu giá trị khác nhau được thấy sau `since`".
+  - tập (`set_*`): mỗi giá trị chỉ xuất hiện một lần, nhớ lần thấy cuối cùng; hỏi "có bao nhiêu giá trị khác nhau được thấy sau `since`".
     Dùng để đếm tên đăng nhập / IP / User-Agent khác nhau (cùng cách với `rate_counter.record_credential_stuffing_attempt`).
 
-Cửa sổ là (since, hiện tại] — mốc đúng bằng `since` KHÔNG được tính, giống các cửa sổ ở ml/rba/features.py. Thời gian luôn là thời gian của SỰ KIỆN
+Cửa sổ là (since, hiện tại], mốc đúng bằng `since` không được tính, giống các cửa sổ ở ml/rba/features.py. Thời gian luôn là thời gian của sự kiện
 (replay log cũ phải cho cùng kết quả), và các lần `*_add` của cùng một khoá phải đến theo thứ tự thời gian không giảm (luồng thật và replay đều thế).
 
-Hai cài đặt cho CÙNG một hợp đồng (tests/test_rule_engine_state.py chạy cả hai với cùng một bộ test):
-  - `MemoryStore`: trong bộ nhớ, dùng cho replay và test. Truy vấn nhật ký O(log n) (tìm nhị phân); truy vấn tập chạy từ mốc mới nhất lùi về và DỪNG
-    khi đủ `cap` (luật chỉ cần biết "≥ ngưỡng"), nên chi phí mỗi sự kiện bị chặn bởi ngưỡng chứ không bởi độ dài cửa sổ — IP tấn công có hàng chục
+Hai cài đặt cho cùng một hợp đồng (tests/test_rule_engine_state.py chạy cả hai với cùng một bộ test):
+  - `MemoryStore`: trong bộ nhớ, dùng cho replay và test. Truy vấn nhật ký O(log n) (tìm nhị phân); truy vấn tập chạy từ mốc mới nhất lùi về và dừng
+    khi đủ `cap` (luật chỉ cần biết "≥ ngưỡng"), nên chi phí mỗi sự kiện bị chặn bởi ngưỡng chứ không bởi độ dài cửa sổ, IP tấn công có hàng chục
     nghìn sự kiện mỗi ngày vẫn replay được.
   - `RedisStore`: cho luồng thật, sorted set của Redis (ZADD/ZCOUNT), dùng tiền tố khoá riêng `rule:` để không đụng khoá của rate_counter.py.
 """
@@ -47,7 +47,7 @@ class WindowStore(ABC):
 
     @abstractmethod
     def set_count(self, key: str, since: float, cap: int | None = None) -> int:
-        """Số giá trị KHÁC NHAU có lần thấy cuối > `since`; nếu có `cap` thì trả `min(số thật, cap)`."""
+        """Số giá trị khác nhau có lần thấy cuối > `since`; nếu có `cap` thì trả `min(số thật, cap)`."""
 
     @abstractmethod
     def set_values(self, key: str, since: float, limit: int = 100) -> list[str]:
@@ -57,13 +57,13 @@ class WindowStore(ABC):
 class MemoryStore(WindowStore):
     """`sweep_every`: xoá các khoá đã quá hạn hoàn toàn sau mỗi chừng này lần ghi (và không ít hơn số khoá còn lại sau lần dọn trước, để chi phí quét
     luôn chia đều O(1) cho mỗi lần ghi dù tốc độ tạo khoá mới thế nào). Không có bước này, replay hàng triệu sự kiện giữ mãi mọi IP/tên đăng nhập từng
-    gặp (mỗi khoá chỉ được cắt tỉa khi CÓ THÊM sự kiện cùng khoá). 0 = không dọn."""
+    gặp (mỗi khoá chỉ được cắt tỉa khi có thêm sự kiện cùng khoá). 0 = không dọn."""
 
     def __init__(self, sweep_every: int = 100_000) -> None:
         self._logs: dict[str, list[float]] = {}
         self._sets: dict[str, OrderedDict[str, float]] = {}
         self._expiry: dict[str, float] = {}  # khoá -> thời điểm của mốc mới nhất + ttl: sau đó khoá không còn nằm trong cửa sổ hợp lệ nào
-        self._clock = float("-inf")  # thời gian SỰ KIỆN lớn nhất đã thấy (đồng hồ của luồng, không phải giờ hệ thống)
+        self._clock = float("-inf")  # thời gian sự kiện lớn nhất đã thấy (đồng hồ của luồng, không phải giờ hệ thống)
         self._sweep_every, self._writes, self._threshold = sweep_every, 0, sweep_every
 
     def _touch(self, key: str, ts: float, ttl: float) -> None:
@@ -187,5 +187,5 @@ class RedisStore(WindowStore):
 
 
 def now() -> float:
-    """Giờ hệ thống — chỉ dùng cho luồng thật; replay luôn truyền thời gian của sự kiện."""
+    """Giờ hệ thống, chỉ dùng cho luồng thật; replay luôn truyền thời gian của sự kiện."""
     return time.time()

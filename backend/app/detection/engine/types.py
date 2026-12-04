@@ -1,10 +1,10 @@
-"""Kiểu dữ liệu dùng chung của rule engine v2 (MR9).
+"""Kiểu dữ liệu dùng chung của rule engine v2.
 
 Mọi luật chỉ nhìn thấy `LoginAttempt` (một lần thử đăng nhập đã chuẩn hoá) và `AccountHistory` (quá khứ của tài khoản); không luật nào
 biết dữ liệu đến từ luồng /login thật, từ log lịch sử hay từ bộ dữ liệu RBA. Nhờ đó cùng một bộ luật chạy được ở cả ba nơi (bộ replay
 ở replay.py) và test bằng dữ liệu tổng hợp nhỏ.
 
-THỜI GIAN LÀ THỜI GIAN CỦA SỰ KIỆN (`LoginAttempt.ts`), không phải giờ hệ thống: replay log năm 2020 phải cho kết quả như lúc log được ghi.
+Thời gian là thời gian của sự kiện (`LoginAttempt.ts`), không phải giờ hệ thống: replay log năm 2020 phải cho kết quả như lúc log được ghi.
 """
 
 from __future__ import annotations
@@ -17,28 +17,28 @@ from typing import Any, Mapping
 
 SEVERITIES = ("low", "medium", "high")
 MODES = ("enforce", "shadow", "off")
-# Hành động tối thiểu một luật xác định có thể mang (MR21, `RuleSpec.min_action`) — theo thứ tự tăng dần, khớp
+# Hành động tối thiểu một luật xác định có thể mang (`RuleSpec.min_action`), theo thứ tự tăng dần, khớp
 # `app.detection.hybrid.calibration.ACTIONS` bỏ "allow" (test kiểm hai danh sách không lệch nhau).
 MIN_ACTIONS = ("alert", "step_up", "lock")
 DEVICE_TYPES = ("mobile", "desktop", "tablet", "bot", "unknown")
 
 
 def ua_hash(user_agent: str | None) -> str:
-    """Dấu vân tay ngắn (12 ký tự hex) của một chuỗi User-Agent, rỗng nếu thiếu — hàm dùng chung để `LoginAttempt.ua_hash`
-    và mã dựng lịch sử tài khoản từ DB (MR12: `app/detection/rule_engine_runtime.py`) luôn tính RA CÙNG GIÁ TRỊ cho cùng
+    """Dấu vân tay ngắn (12 ký tự hex) của một chuỗi User-Agent, rỗng nếu thiếu, hàm dùng chung để `LoginAttempt.ua_hash`
+    và mã dựng lịch sử tài khoản từ DB (`app/detection/rule_engine_runtime.py`) luôn tính ra cùng giá trị cho cùng
     một UA (so khớp `AccountHistory.known_devices` được, dù một bên tính từ `LoginAttempt`, một bên từ hàng DB thô)."""
     return hashlib.sha1(user_agent.encode("utf-8")).hexdigest()[:12] if user_agent else ""
 
 
 @dataclass(frozen=True)
 class LoginAttempt:
-    """MỘT lần thử đăng nhập — đầu vào duy nhất của mọi luật."""
+    """Một lần thử đăng nhập, đầu vào duy nhất của mọi luật."""
 
-    ts: float  # epoch giây của SỰ KIỆN
+    ts: float  # epoch giây của sự kiện
     username: str  # tên đăng nhập người dùng gõ (kể cả tên không tồn tại)
     success: bool
     ip: str
-    user_key: str | None = None  # định danh tài khoản khi tài khoản TỒN TẠI; None nếu tên không tồn tại
+    user_key: str | None = None  # định danh tài khoản khi tài khoản tồn tại; None nếu tên không tồn tại
     asn: int | None = None
     country: str | None = None
     city: str | None = None
@@ -48,7 +48,7 @@ class LoginAttempt:
     browser: str | None = None
     os: str | None = None
     device_type: str | None = None  # mobile | desktop | tablet | bot | unknown
-    # Nhãn chỉ có ở replay (ví dụ RBA: is_attack_ip, is_ato). KHÔNG được luật nào đọc — tests/test_rule_engine.py kiểm tra bằng cách đổi nhãn.
+    # Nhãn chỉ có ở replay (ví dụ RBA: is_attack_ip, is_ato). Không được luật nào đọc, tests/test_rule_engine.py kiểm tra bằng cách đổi nhãn.
     labels: Mapping[str, bool] = field(default_factory=dict, compare=False, repr=False)
 
     @property
@@ -57,7 +57,7 @@ class LoginAttempt:
 
     @cached_property
     def ua_hash(self) -> str:
-        """Dấu vân tay ngắn của chuỗi User-Agent (rỗng nếu thiếu UA) — dùng để đếm UA khác nhau. Tính một lần cho mỗi lần thử."""
+        """Dấu vân tay ngắn của chuỗi User-Agent (rỗng nếu thiếu UA), dùng để đếm UA khác nhau. Tính một lần cho mỗi lần thử."""
         return ua_hash(self.user_agent)
 
     @property
@@ -106,27 +106,27 @@ class LoginAttempt:
 class AccountHistory:
     """Quá khứ của một tài khoản mà luật cần: dựng từ DB ở luồng thật, từ luồng sự kiện đã phát ở replay."""
 
-    last_event_ts: float | None = None  # lần thử gần nhất (mọi kết quả) — cho impossible travel
+    last_event_ts: float | None = None  # lần thử gần nhất (mọi kết quả), cho impossible travel
     last_event_lat: float | None = None
     last_event_lon: float | None = None
-    last_success_ts: float | None = None  # lần THÀNH CÔNG gần nhất — cho tài khoản ngủ đông
+    last_success_ts: float | None = None  # lần thành công gần nhất, cho tài khoản ngủ đông
     n_success: int = 0
-    # Hai tập nhỏ của MỘT tài khoản, chỉ dùng phép `in`: tuple nhẹ hơn frozenset ~4 lần khi có hàng triệu tài khoản (replay giai đoạn train RBA có 2,5 triệu).
+    # Hai tập nhỏ của một tài khoản, chỉ dùng phép `in`: tuple nhẹ hơn frozenset ~4 lần khi có hàng triệu tài khoản (replay giai đoạn train RBA có 2,5 triệu).
     known_countries: tuple[str, ...] = ()  # quốc gia đã từng đăng nhập thành công
     known_devices: tuple[str, ...] = ()  # `ua_hash` đã từng đăng nhập thành công
-    known_ips: tuple[str, ...] = ()  # IP đã từng đăng nhập thành công (MR28 — `multi_account_success`)
+    known_ips: tuple[str, ...] = ()  # IP đã từng đăng nhập thành công (`multi_account_success`)
 
 
 @dataclass(frozen=True)
 class Finding:
-    """Kết quả thô của MỘT luật khi khớp; engine gắn thêm id, mức nghiêm trọng mặc định, ánh xạ MITRE và chế độ."""
+    """Kết quả thô của một luật khi khớp; engine gắn thêm id, mức nghiêm trọng mặc định, ánh xạ MITRE và chế độ."""
 
     message: str  # câu ngắn tiếng Việt, cùng phong cách chuỗi cảnh báo hiện có
     evidence: Mapping[str, Any] = field(default_factory=dict)
     severity: str | None = None  # None = dùng mức mặc định của luật
-    # MR27: False = lần khớp ở phạm vi RỘNG (cả một nhà mạng/ASN) — vẫn là bằng chứng có trọng số nhưng KHÔNG được ép hành động
+    # False = lần khớp ở phạm vi rộng (cả một nhà mạng/ASN), vẫn là bằng chứng có trọng số nhưng không được ép hành động
     # tối thiểu của luật. Đo trên RBA: phạm vi ASN của nhồi thông tin/rải mật khẩu khớp 684/532 lần trên 10.000 đăng nhập hợp lệ,
-    # phạm vi IP chỉ 0,7/24 — một nhà mạng gom hàng triệu người dùng thật.
+    # phạm vi IP chỉ 0,7/24, một nhà mạng gom hàng triệu người dùng thật.
     forces: bool = True
 
 
@@ -136,9 +136,9 @@ class RuleHit:
     severity: str
     message: str
     evidence: Mapping[str, Any]
-    mode: str  # enforce (bằng chứng + được ép hành động tối thiểu) | shadow (chỉ là bằng chứng, MR21)
+    mode: str  # enforce (bằng chứng + được ép hành động tối thiểu) | shadow (chỉ là bằng chứng)
     techniques: tuple[str, ...]
-    forces: bool = True  # `Finding.forces` (MR27): False thì kể cả ở chế độ enforce cũng không ép hành động tối thiểu
+    forces: bool = True  # `Finding.forces`: False thì kể cả ở chế độ enforce cũng không ép hành động tối thiểu
 
     @property
     def is_shadow(self) -> bool:
@@ -147,7 +147,7 @@ class RuleHit:
 
 @dataclass
 class Evaluation:
-    """Kết quả chấm MỘT lần thử: các luật khớp, luật bị bỏ qua vì thiếu dữ liệu (kèm lý do) và luật lỗi (không bao giờ làm sập luồng đăng nhập)."""
+    """Kết quả chấm một lần thử: các luật khớp, luật bị bỏ qua vì thiếu dữ liệu (kèm lý do) và luật lỗi (không bao giờ làm sập luồng đăng nhập)."""
 
     hits: list[RuleHit] = field(default_factory=list)
     skipped: dict[str, str] = field(default_factory=dict)

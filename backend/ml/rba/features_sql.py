@@ -1,4 +1,4 @@
-"""Đặc trưng v2 bằng DuckDB (MR3) — đường NHANH cho toàn bộ dữ liệu.
+"""Đặc trưng v2 bằng DuckDB, đường NHANH cho toàn bộ dữ liệu.
 
 Tính đúng các đặc trưng được định nghĩa trong `features.py` (đặc tả Python), nhưng bằng window
 function trên hàng chục triệu dòng. `tests/test_rba_features_equivalence.py` chứng minh hai bên
@@ -13,10 +13,10 @@ cho kết quả bằng nhau trên dữ liệu ngẫu nhiên (có sự kiện tr�
 Kết quả: bảng tạm `features(row_id, <FEATURE_NAMES>)` trong `con`.
 
 Bốn giai đoạn, mỗi giai đoạn nhìn phần dữ liệu nó cần:
-  - toàn cục  : đếm lũy kế lần đăng nhập THÀNH CÔNG của tài khoản thật (chỉ cần các dòng đó + dòng đầu ra);
-  - hạ tầng   : cửa sổ theo IP / ASN trên MỌI sự kiện (kể cả tài khoản không tồn tại);
-  - theo user : cửa sổ theo tài khoản, chỉ trên user có dòng đầu ra (lịch sử của họ nằm đủ trong dữ liệu);
-  - ghép      : công thức LLR/độ hiếm/tỉ lệ.
+  - toàn cục: đếm lũy kế lần đăng nhập thành công của tài khoản thật (chỉ cần các dòng đó + dòng đầu ra);
+  - hạ tầng: cửa sổ theo IP / ASN trên mọi sự kiện (kể cả tài khoản không tồn tại);
+  - theo user: cửa sổ theo tài khoản, chỉ trên user có dòng đầu ra (lịch sử của họ nằm đủ trong dữ liệu);
+  - ghép: công thức LLR/độ hiếm/tỉ lệ.
 """
 
 from __future__ import annotations
@@ -112,11 +112,11 @@ def _infra_chunk_bounds(con: duckdb.DuckDBPyConnection, chunk_rows: int) -> list
 def _stage_infra(
     con: duckdb.DuckDBPyConnection, chunk_rows: int = 3_000_000, say: Callable[[str], None] | None = None
 ) -> None:
-    """Cửa sổ theo IP và ASN chỉ nhìn lại tối đa 24h nên có thể tính theo từng KHỐI thời gian (mỗi khối
+    """Cửa sổ theo IP và ASN chỉ nhìn lại tối đa 24h nên có thể tính theo từng khối thời gian (mỗi khối
     cộng thêm 24h ngữ cảnh phía trước) mà cho kết quả giống hệt tính một lượt. Tính một lượt trên 31 triệu
     dòng chạy siêu tuyến tính và tranh RAM (hơn 30 phút, có lúc treo); theo khối thì thời gian gần tuyến tính
     và bộ nhớ bị chặn. Riêng số lần IP từng xuất hiện (mọi thời điểm) cần toàn bộ lịch sử nên tính một lượt
-    riêng — window đơn giản, rất rẻ."""
+    riêng, window đơn giản, rất rẻ."""
     con.execute(
         "CREATE OR REPLACE TEMP TABLE ev_i AS SELECT row_id, t, uid, ip, asn, success, COALESCE(ua, '"
         + NULL_KEY

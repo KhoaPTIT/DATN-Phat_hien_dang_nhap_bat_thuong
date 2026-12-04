@@ -1,6 +1,6 @@
-"""MR15 — pipeline.py đọc UserRiskProfile.threshold_delta và truyền BANDS ĐÃ NỚI LỎNG riêng cho tài khoản đó vào
-hybrid_runtime.evaluate(). Việc "nới lỏng bands thật sự đổi hành động" đã kiểm ở tests/test_hybrid_runtime.py — ở đây
-chỉ kiểm ĐÚNG DÂY NỐI (pipeline có đọc UserRiskProfile và truyền đúng bands hay không), dùng spy thay vì cố dựng một
+"""Pipeline.py đọc UserRiskProfile.threshold_delta và truyền BANDS đã nới lỏng riêng cho tài khoản đó vào
+hybrid_runtime.evaluate(). Việc "nới lỏng bands thật sự đổi hành động" đã kiểm ở tests/test_hybrid_runtime.py, ở đây
+chỉ kiểm đúng dây nối (pipeline có đọc UserRiskProfile và truyền đúng bands hay không), dùng spy thay vì cố dựng một
 kịch bản điểm số chính xác qua toàn bộ rule engine + mô hình thật (mong manh, phụ thuộc hiệu chỉnh có thể đổi sau)."""
 
 import asyncio
@@ -33,7 +33,7 @@ def _spy_on_evaluate(monkeypatch):
     original = engine.evaluate
     captured = {}
 
-    def spy(features, hits, *, bands=None, **kwargs):  # kwargs: ml (MR20), ml_geo/ml_geo_label (MR22)
+    def spy(features, hits, *, bands=None, **kwargs):  # kwargs: ml, ml_geo/ml_geo_label
         captured["bands"] = bands
         return original(features, hits, bands=bands, **kwargs)
 
@@ -64,8 +64,8 @@ def test_a_user_without_a_risk_profile_gets_no_override_the_group_default_is_use
 
 
 def test_a_risk_profile_with_zero_delta_also_gets_no_override(db_session, client, monkeypatch):
-    """feedback_count đủ mẫu nhưng phản hồi "đúng"/"báo nhầm" cân bằng nhau -> delta=0 -> KHÔNG có lý do gì tạo một
-    ActionBands mới giống hệt bands nhóm — pipeline.py chỉ áp override khi threshold_delta > 0."""
+    """feedback_count đủ mẫu nhưng phản hồi "đúng"/"báo nhầm" cân bằng nhau -> delta=0 -> không có lý do gì tạo một
+    ActionBands mới giống hệt bands nhóm, pipeline.py chỉ áp override khi threshold_delta > 0."""
     alice = _create_user(db_session, "alice")
     db_session.add(UserRiskProfile(user_id=alice.id, threshold_delta=0.0, feedback_count=6, false_positive_count=3))
     db_session.commit()

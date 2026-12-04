@@ -1,6 +1,4 @@
-// Lưu JWT admin ở localStorage — riêng cho từng trình duyệt, không đồng bộ
-// giữa các máy/tab khác domain. Bọc try/catch vì localStorage có thể bị
-// chặn (private mode nghiêm ngặt, một số trình duyệt di động).
+// Lưu JWT quản trị ở localStorage. Bọc try/catch vì một số trình duyệt chặn localStorage.
 const TOKEN_KEY = "lad_admin_token";
 
 export function getAdminToken() {
@@ -15,7 +13,7 @@ export function setAdminToken(token) {
   try {
     localStorage.setItem(TOKEN_KEY, token);
   } catch {
-    // bỏ qua — không có nơi lưu thì phiên chỉ tồn tại trong bộ nhớ tab hiện tại
+    // không lưu được thì phiên chỉ còn trong tab hiện tại
   }
 }
 

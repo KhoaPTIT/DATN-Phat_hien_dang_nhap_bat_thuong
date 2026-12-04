@@ -1,4 +1,4 @@
-"""MR8 — đo chất lượng giải thích: xoá/giữ yếu tố, SHAP toàn cục, ví dụ có ngữ cảnh, ngưỡng vận hành (dữ liệu tổng hợp nhỏ)."""
+"""Đo chất lượng giải thích: xoá/giữ yếu tố, SHAP toàn cục, ví dụ có ngữ cảnh, ngưỡng vận hành (dữ liệu tổng hợp nhỏ)."""
 
 import numpy as np
 import pandas as pd
@@ -177,7 +177,7 @@ def test_contexts_are_built_from_the_raw_history_and_skipped_for_huge_or_missing
 
     events = [record(i, 1, i) for i in range(1, 7)]  # user 1: sáu lần thành công ở VN
     events.append(record(100, 1, 10, country="RU", asn=200, browser="Firefox 80.0", os_="Linux", device="mobile"))  # lần đang xét
-    events += [record(200 + i, 2, i) for i in range(12)]  # user 2: 12 sự kiện — vượt giới hạn giả lập (8)
+    events += [record(200 + i, 2, i) for i in range(12)]  # user 2: 12 sự kiện, vượt giới hạn giả lập (8)
     events += [record(300 + i, Ev.RBA_CATCHALL_USER_ID, i) for i in range(3)]  # "tài khoản không tồn tại"
     path = tmp_path / "rba_full.parquet"
     pd.DataFrame(events).astype({"asn": "Int32"}).to_parquet(path)

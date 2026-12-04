@@ -1,4 +1,4 @@
-"""MR9 — nguồn danh tiếng: tập CIDR, danh sách Tor/datacenter/VPN nạp từ file, blocklist có hạn dùng."""
+"""Nguồn danh tiếng: tập CIDR, danh sách Tor/datacenter/VPN nạp từ file, blocklist có hạn dùng."""
 
 import json
 
@@ -53,8 +53,21 @@ def test_threat_intel_loads_the_three_lists_and_classifies_addresses(tmp_path):
     assert intel.is_tor("1.1.1.1") and intel.is_tor("2001:db8::1") and not intel.is_tor("3.3.3.3")
     assert intel.in_datacenter("10.4.5.6") and not intel.in_datacenter("11.0.0.1")
     assert intel.in_vpn("172.20.0.1") and not intel.in_vpn("172.32.0.1")
-    assert intel.fetched_at.isoformat() == "2026-09-20T14:19:30+00:00"  # bản CŨ NHẤT: tuổi của danh sách là tuổi của nguồn cũ nhất
-    assert intel.status()["entries"] == {"tor": 2, "datacenter": 1, "vpn": 1}
+    assert intel.fetched_at.isoformat() == "2026-09-20T14:19:30+00:00"  # bản cũ nhất: tuổi của danh sách là tuổi của nguồn cũ nhất
+    # `datacenter_asns`: danh sách ASN hosting (thay đổi chưa commit của intel.py, hướng tới BUG-03); thư mục test không có tệp đó.
+    assert intel.status()["entries"] == {"tor": 2, "datacenter": 1, "datacenter_asns": 0, "vpn": 1}
+
+
+def test_datacenter_asn_list_marks_an_ip_of_a_hosting_asn_as_datacenter(tmp_path):
+    """Phần đã viết của thay đổi chưa commit trong intel.py: ASN trong `datacenter_asns.txt` được coi là datacenter khi biết ASN."""
+    from app.detection.engine.intel import DATACENTER_ASN_FILE, parse_asn
+
+    write_feeds(tmp_path)
+    (tmp_path / DATACENTER_ASN_FILE).write_text("AS21859 # Zenlayer\n13335\nkhong-hop-le\n", encoding="utf-8")
+    intel = ThreatIntel.load(tmp_path)
+    assert intel.datacenter_asns == frozenset({21859, 13335})
+    assert intel.in_datacenter("114.114.114.114", asn=21859) and not intel.in_datacenter("114.114.114.114")
+    assert parse_asn("as15169") == 15169 and parse_asn("# chỉ chú thích") is None
 
 
 def test_missing_lists_stay_empty_and_are_reported_as_not_loaded(tmp_path):

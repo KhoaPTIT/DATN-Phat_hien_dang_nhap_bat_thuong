@@ -2,21 +2,20 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 
 import { apiClient } from "../services/api";
-import { ACTION_LABELS, actionLabel, actionLevel } from "../services/risk";
+import { ACTION_LABELS, actionLabel, actionLevel, attemptResult } from "../services/risk";
 import "./LogTablePanel.css";
 
 const PAGE_SIZE = 15;
 
 const EMPTY_FILTERS = { username: "", success: "", action: "", is_synthetic: "" };
 
-// Tô màu dòng theo hành động đã quyết định cho lần thử (đã gồm ngưỡng riêng của tài khoản và hành động tối thiểu của
-// luật), không theo ngưỡng điểm cố định.
+// Tô màu dòng theo hành động đã quyết định cho lần thử.
 function rowClassName(action) {
   const level = actionLevel(action);
   return level ? `risk-row--${level}` : "";
 }
 
-// Chuyển filter UI (chuỗi rỗng = "tất cả") thành query param gửi backend.
+// Bộ lọc trên giao diện -> query param (chuỗi rỗng = tất cả).
 function buildParams(page, filters) {
   const params = { page, page_size: PAGE_SIZE };
   if (filters.username.trim()) params.username = filters.username.trim();
@@ -26,17 +25,17 @@ function buildParams(page, filters) {
   return params;
 }
 
-// Bảng log đăng nhập (GET /login-events) có phân trang và bộ lọc. `refreshKey` tăng khi có cảnh báo mới qua WebSocket
-// để bảng tự làm mới.
-export default function LogTablePanel({ refreshKey = 0, wide = false }) {
+// Bảng log đăng nhập (GET /login-events) có phân trang và bộ lọc.
+// `refreshKey` tăng khi có cảnh báo mới để bảng tự tải lại.
+export default function LogTablePanel({ refreshKey = 0 }) {
   const [page, setPage] = useState(1);
   const [filters, setFilters] = useState(EMPTY_FILTERS);
-  const [usernameInput, setUsernameInput] = useState(""); // gõ ngay, chỉ áp filter sau 1 nhịp nghỉ
+  const [usernameInput, setUsernameInput] = useState(""); // chữ đang gõ, áp vào bộ lọc sau khi ngừng gõ
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
 
-  // Debounce ô tìm username 350ms — tránh gọi API dồn dập mỗi ký tự gõ.
+  // Chờ 350ms sau lần gõ cuối mới tìm.
   useEffect(() => {
     const timer = setTimeout(() => {
       setFilters((prev) => (prev.username === usernameInput ? prev : { ...prev, username: usernameInput }));
@@ -47,7 +46,7 @@ export default function LogTablePanel({ refreshKey = 0, wide = false }) {
 
   useEffect(() => {
     let cancelled = false;
-    // Chỉ hiện spinner khi chưa có dữ liệu; khi tải lại (cảnh báo mới, đổi bộ lọc) giữ bảng cũ cho tới khi có dữ liệu mới.
+    // Chỉ hiện spinner ở lần tải đầu; các lần sau giữ bảng cũ cho tới khi có dữ liệu mới.
     if (data === null) setLoading(true);
     setError(null);
 
@@ -71,20 +70,20 @@ export default function LogTablePanel({ refreshKey = 0, wide = false }) {
 
   function updateFilter(key, value) {
     setFilters((prev) => ({ ...prev, [key]: value }));
-    setPage(1);
+    setPage(1); // đổi bộ lọc thì quay lại trang 1
   }
 
   const hasActiveFilters = usernameInput !== "" || Object.values(filters).some((v) => v !== "");
   const totalPages = data ? Math.max(1, Math.ceil(data.total / PAGE_SIZE)) : 1;
 
   return (
-    <section className={wide ? "dashboard-panel dashboard-panel--wide" : "dashboard-panel"} aria-label="Bảng log đăng nhập">
+    <section className="dashboard-panel" aria-label="Bảng log đăng nhập">
       <h2>Log đăng nhập</h2>
 
       <div className="log-table__filters">
         <input
           type="text"
-          placeholder="Tìm username..."
+          placeholder="Tìm tài khoản..."
           value={usernameInput}
           onChange={(e) => setUsernameInput(e.target.value)}
         />
@@ -140,9 +139,9 @@ export default function LogTablePanel({ refreshKey = 0, wide = false }) {
               <thead>
                 <tr>
                   <th>Thời gian</th>
-                  <th>Username</th>
+                  <th>Tài khoản</th>
                   <th>Kết quả</th>
-                  <th title="Điểm rủi ro 0-100 của hybrid risk engine — một điểm duy nhất cho mỗi lần thử">Điểm</th>
+                  <th title="Điểm rủi ro 0-100 của lần thử">Điểm</th>
                   <th>Hành động</th>
                   <th>Vị trí</th>
                 </tr>
@@ -152,7 +151,7 @@ export default function LogTablePanel({ refreshKey = 0, wide = false }) {
                   <tr key={event.id} className={rowClassName(event.hybrid_action)}>
                     <td>{new Date(event.created_at).toLocaleString("vi-VN")}</td>
                     <td>{event.user_id ? <Link to={`/dashboard/users/${event.user_id}`}>{event.attempted_username}</Link> : event.attempted_username}</td>
-                    <td>{event.success ? "✅" : "❌"}</td>
+                    <td className={attemptResult(event).className}>{attemptResult(event).label}</td>
                     <td>{event.hybrid_risk_score ?? "-"}</td>
                     <td>{actionLabel(event.hybrid_action)}</td>
                     <td>{event.city ? `${event.city}, ${event.country}` : "-"}</td>

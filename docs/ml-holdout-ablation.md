@@ -1,24 +1,24 @@
-# Kiểm chứng "kiểu tấn công mới", ablation và phân tích lỗi (MR7)
+# Kiểm chứng "kiểu tấn công mới", ablation và phân tích lỗi
 
-> **Ghi chép theo thời điểm (MR7)** — mô tả và số đo lúc đó, giữ để truy vết; hệ thống đã thay đổi ở các MR sau (đến MR36). Bản hiện hành: [`architecture.md`](architecture.md) · mục lục tài liệu: [`README.md`](README.md).
+> **Ghi chép theo thời điểm**: mô tả và số đo lúc đó, giữ để truy vết; hệ thống đã thay đổi ở các MR sau (đến). Bản hiện hành: [`architecture.md`](architecture.md) · mục lục tài liệu: [`README.md`](README.md).
 
-Trả lời ba câu hỏi bằng thí nghiệm, không bằng lập luận: (1) mô hình có bắt được kiểu tấn công **chưa từng thấy** không? (2) sức mạnh của nó có đến từ một **đường tắt** không? (3) nó **sai ở đâu**? Khung đo và cách đọc: [`rba-evaluation.md`](rba-evaluation.md); mô hình: [`model-card-rba.md`](model-card-rba.md); kết quả MR6: [`ml-evaluation-v2.md`](ml-evaluation-v2.md). Dữ liệu là **tổng hợp** ([`rba-data-card.md`](rba-data-card.md)). Mọi số ở **FPR 1%** (chỉ báo nhầm 1% đăng nhập hợp lệ), giai đoạn test, trọng số dân số, trừ khi ghi khác.
+Trả lời ba câu hỏi bằng thí nghiệm, không bằng lập luận: (1) mô hình có bắt được kiểu tấn công **chưa từng thấy** không? (2) sức mạnh của nó có đến từ một **đường tắt** không? (3) nó **sai ở đâu**? Khung đo và cách đọc: [`rba-evaluation.md`](rba-evaluation.md); mô hình: [`model-card-rba.md`](model-card-rba.md); kết quả [`ml-evaluation-v2.md`](ml-evaluation-v2.md). Dữ liệu là **tổng hợp** ([`rba-data-card.md`](rba-data-card.md)). Mọi số ở **FPR 1%** (chỉ báo nhầm 1% đăng nhập hợp lệ), giai đoạn test, trọng số dân số, trừ khi ghi khác.
 
-> ⚠️ **Cập nhật CP2 (26/09/2026):** thí nghiệm ở tài liệu này chạy trên các mô hình MR6 (50 đặc trưng). Đề xuất của mục 4.3 (Isolation Forest bỏ nhóm `infra_ip`) đã được chốt ở CP2 nhưng chọn lại trên 92 ATO quá khứ thay vì 38 ca tương lai ([`ml-model-selection.md`](ml-model-selection.md)); đề xuất bỏ `infra_ip` khỏi `gbm_attack_ip` **không** được chọn theo val (val cho `infra_asn`) và cũng bị phủ quyết theo `late`. Các số hold-out, ablation và phân tích lỗi giữ nguyên là của bản MR6.
+> **Cập nhật CP2 (26/09/2026):** thí nghiệm ở tài liệu này chạy trên các mô hình (50 đặc trưng). Đề xuất của mục 4.3 (Isolation Forest bỏ nhóm `infra_ip`) đã được chốt ở CP2 nhưng chọn lại trên 92 ATO quá khứ thay vì 38 ca tương lai ([`ml-model-selection.md`](ml-model-selection.md)); đề xuất bỏ `infra_ip` khỏi `gbm_attack_ip` **không** được chọn theo val (val cho `infra_asn`) và cũng bị phủ quyết theo `late`. Các số hold-out, ablation và phân tích lỗi giữ nguyên là của bản trước.
 
 ## Tóm tắt
 
 1. **AI học từ nhãn không tự bắt được họ tấn công chưa từng thấy.** Giấu một họ IP tấn công khỏi huấn luyện thì ở 6 họ mà LightGBM bắt được khi đã thấy (15–56%), recall của họ bị giấu rơi xuống **0,0–1,1% (5 họ) hoặc 11,9% (1 họ)**; hai họ còn lại nó không bắt được cả khi đã thấy (≤ 1,0%). Hybrid chưa thấy họ: 0,0–2,9%. Bộ phát hiện không cần nhãn cũng yếu: Isolation Forest 0,1–6,2%, kNN 0,1–10,1%. Bỏ các đặc trưng "định danh" (độ hiếm) hay hạ tầng IP **không** làm mô hình tổng quát tốt hơn. Nên **không thể nói "AI phát hiện được tấn công mới nhờ so sánh với bình thường"** dựa trên các thí nghiệm này.
-2. **Với kẻ tấn công mô phỏng thì tổng quát tốt hơn nhiều**: giấu Naive vẫn bắt 40,6% (so với 59,1% khi đã thấy), giấu VPN 41,4% (50,9%), giấu Targeted 8,6% (28,5%) — hơn Freeman, Isolation Forest và kNN ở kiểu chưa thấy. Lý do: các kiểu này chung một dấu hiệu "thuộc tính/IP lạ với tài khoản".
+2. **Với kẻ tấn công mô phỏng thì tổng quát tốt hơn nhiều**: giấu Naive vẫn bắt 40,6% (so với 59,1% khi đã thấy), giấu VPN 41,4% (50,9%), giấu Targeted 8,6% (28,5%), hơn Freeman, Isolation Forest và kNN ở kiểu chưa thấy. Lý do: các kiểu này chung một dấu hiệu "thuộc tính/IP lạ với tài khoản".
 3. **Không có nhóm đặc trưng "đường tắt" nào tự mang tín hiệu** ở mô hình học từ kẻ tấn công mô phỏng: sáu nhóm nhịp/lịch sử/hạ tầng/độ hiếm/thiết bị hiện tại mỗi nhóm một mình chỉ đạt 0,0–1,7% (mức ngẫu nhiên); sức mạnh nằm ở nhóm Freeman (40,6% / 27,8% Naive / VPN) và novelty, cộng tương tác với nhịp và IP. Mô hình IP tấn công thì dư thừa (bỏ một nhóm đổi tối đa ±3 điểm) nhưng **nhóm độ hiếm một mình (18,4%) hơn cả mô hình đủ 50 đặc trưng (15,0%)**, và nhóm hạ tầng IP còn làm giảm hiệu năng.
 4. **Isolation Forest bắt ATO thật nhờ độ hiếm/novelty của nhà mạng**, không nhờ nhịp hay lịch sử: bỏ nhóm `novelty`, `rarity` hoặc `infra_asn` làm recall ATO rơi từ 31,6% xuống 10,5–13,2%; bỏ nhóm hạ tầng IP thì **tăng gần gấp đôi** (60,5%).
-5. **103 trong 130 ATO thật bị hybrid bỏ sót** (0/46 ở tài khoản chưa có lịch sử) — nhưng chúng không "trông bình thường": nhà mạng của chúng hiếm hơn phân vị 99 của đăng nhập hợp lệ (trung vị `rare_asn` của ATO là 12,0; phân vị 99 của đăng nhập hợp lệ là 10,9). **Một luật một đặc trưng `rare_asn`, không học gì, bắt 65,8% ATO tương lai — hơn mọi mô hình (hybrid 26,3%)**. Đây là chẩn đoán chọn sau khi đã thấy ATO nên không phải phép so sánh công bằng, nhưng nó cho thấy ATO của bộ dữ liệu "dễ" theo một cách mà tấn công ngoài đời chưa chắc dễ.
+5. **103 trong 130 ATO thật bị hybrid bỏ sót** (0/46 ở tài khoản chưa có lịch sử), nhưng chúng không "trông bình thường": nhà mạng của chúng hiếm hơn phân vị 99 của đăng nhập hợp lệ (trung vị `rare_asn` của ATO là 12,0; phân vị 99 của đăng nhập hợp lệ là 10,9). **Một luật một đặc trưng `rare_asn`, không học gì, bắt 65,8% ATO tương lai, hơn mọi mô hình (hybrid 26,3%)**. Đây là chẩn đoán chọn sau khi đã thấy ATO nên không phải phép so sánh công bằng, nhưng nó cho thấy ATO của bộ dữ liệu "dễ" theo một cách mà tấn công ngoài đời chưa chắc dễ.
 6. **Báo nhầm tập trung ở đăng nhập từ quốc gia hoặc nhà mạng mới**: 8,5% số đăng nhập nhưng 29,8% số báo nhầm (gấp 3,5 lần mức chung).
 7. **Giới hạn với Targeted**: hybrid bắt 58,9% khi kẻ tấn công đăng nhập trong 1 phút sau lần thành công trước nhưng chỉ **6,5% khi cách hơn 30 ngày** (mức báo nhầm cùng lát cắt 0,78%): kẻ tấn công biết trọn hồ sơ phiên chỉ lộ ở IP mới, và đăng nhập hợp lệ sau một tháng cũng hay đổi IP.
 
 ## 1. Giấu từng họ tấn công IP khỏi huấn luyện
 
-**Cách làm.** Với mỗi họ F: bỏ **mọi dòng tấn công của F** khỏi train **và val** (dừng sớm cũng không thấy F), huấn luyện lại `gbm_attack_ip` (cùng siêu tham số và hạt giống), rồi đo recall của **chính F ở giai đoạn test** (chưa dùng khi học) so với đúng mô hình ấy khi đã thấy F. Luật tinh chỉnh cũng học lại không có F. Isolation Forest và kNN không dùng nhãn nên không đổi. Âm tính = đăng nhập hợp lệ giai đoạn test. RBA gần như không có thiết bị bot (2 trong 2,5 triệu dòng hợp lệ) nên "bot/thiết bị" của kế hoạch được thay bằng loại thiết bị. Họ theo hành vi được xác định bằng thống kê cả giai đoạn của IP — chỉ để phân nhóm khi đánh giá, không dùng làm đặc trưng.
+**Cách làm.** Với mỗi họ F: bỏ **mọi dòng tấn công của F** khỏi train **và val** (dừng sớm cũng không thấy F), huấn luyện lại `gbm_attack_ip` (cùng siêu tham số và hạt giống), rồi đo recall của **chính F ở giai đoạn test** (chưa dùng khi học) so với đúng mô hình ấy khi đã thấy F. Luật tinh chỉnh cũng học lại không có F. Isolation Forest và kNN không dùng nhãn nên không đổi. Âm tính = đăng nhập hợp lệ giai đoạn test. RBA gần như không có thiết bị bot (2 trong 2,5 triệu dòng hợp lệ) nên "bot/thiết bị" của kế hoạch được thay bằng loại thiết bị. Họ theo hành vi được xác định bằng thống kê cả giai đoạn của IP, chỉ để phân nhóm khi đánh giá, không dùng làm đặc trưng.
 
 | Họ | Định nghĩa |
 |---|---|
@@ -48,8 +48,8 @@ Kết quả (recall @ FPR 1%; khoảng tin cậy 95% bootstrap theo IP cho Light
 
 - **Mô hình có giám sát gần như mù với họ chưa thấy**: 0,0–1,1% ở 7/8 họ; ngoại lệ mạng đuôi nhóm 0 (11,9%). Cùng mô hình khi đã thấy họ đạt 15–56% (6 họ bắt được). Khoảng cách này là điều mà "học từ nhãn" không vượt qua được, dù đã bỏ chính đặc trưng định danh (mục 1.1).
 - **Bộ phát hiện không nhãn không phụ thuộc họ nhưng yếu**: Isolation Forest 0,1–6,2%, kNN 0,1–10,1%. Đó là mức "bắt kiểu mới" thật sự của bộ phát hiện bất thường trên các họ này: một vài phần trăm ở FPR 1%; bộ tốt hơn trong hai bộ cao hơn LightGBM chưa thấy họ ở 5/8 họ và cao hơn luật (0,0–2,4%), nhưng xa mức 15–56% của mô hình đã thấy họ.
-- **Hai họ mà mô hình không bắt được ngay cả khi đã thấy**: "chậm và ít" (1,0%) và "mạng chiếm ưu thế" (0,5%). Mạng thứ hai chiếm **60–66% số dòng tấn công** (train, test): phần lớn lưu lượng tấn công của RBA đến từ một mạng mà mô hình không phân biệt được với lưu lượng thường — đây là lý do recall tổng thể của `gbm_attack_ip` chỉ 15% (MR6).
-- **Mạng đuôi (ASN khác nhóm nào cũng 44–56% khi đã thấy, 0,6–11,9% khi giấu nhóm ấy)**: mô hình nhận ra "các mạng tấn công đã biết", và không chuyển sang mạng khác dù cùng nhóm hành vi. Đây là dạng học thuộc theo mạng mà cắt IP theo nhóm (MR2) không ngăn được: IP tách rời nhưng mạng thì chung.
+- **Hai họ mà mô hình không bắt được ngay cả khi đã thấy**: "chậm và ít" (1,0%) và "mạng chiếm ưu thế" (0,5%). Mạng thứ hai chiếm **60–66% số dòng tấn công** (train, test): phần lớn lưu lượng tấn công của RBA đến từ một mạng mà mô hình không phân biệt được với lưu lượng thường, đây là lý do recall tổng thể của `gbm_attack_ip` chỉ 15%.
+- **Mạng đuôi (ASN khác nhóm nào cũng 44–56% khi đã thấy, 0,6–11,9% khi giấu nhóm ấy)**: mô hình nhận ra "các mạng tấn công đã biết", và không chuyển sang mạng khác dù cùng nhóm hành vi. Đây là dạng học thuộc theo mạng mà cắt IP theo nhóm không ngăn được: IP tách rời nhưng mạng thì chung.
 - Hybrid chưa thấy họ (0,0–2,9%) ngang hoặc thấp hơn Isolation Forest/kNN: khi thành phần IP tấn công mất họ, khả năng bắt chỉ còn đến từ Isolation Forest và mô hình chiếm tài khoản.
 
 ### 1.1 Bỏ đặc trưng "định danh" có giúp tổng quát không?
@@ -119,7 +119,7 @@ Huấn luyện lại (cùng siêu tham số, hạt giống, dừng sớm trên v
 
 - **Không phụ thuộc mong manh vào một đặc trưng hay một nhóm**: bỏ bất kỳ nhóm nào ngoài `rarity` (−2,9) và `infra_ip` (+2,8) đổi ≤ 0,5 điểm; bỏ đặc trưng quan trọng nhất (`ip_prior_attempts_all`, 25% gain) thậm chí **tăng** 2,9 điểm, bỏ ba đặc trưng đầu (thêm `asn_fail_ratio_24h`, `rare_country`) tăng 0,8.
 - **Tín hiệu nằm ở nhóm độ hiếm và ASN**: `rarity` một mình đạt 18,4% (hơn cả 15,0% của mô hình đủ), `infra_asn` 12,8%; các nhóm còn lại một mình ≤ 7,6%, `cur` và `novelty` gần 0.
-- **Nhóm `infra_ip` làm hại ở test** (bỏ nó: 15,0% → 17,8%). Đây là đặc trưng theo IP cụ thể (số lượt thử trước đó của chính IP) nên dễ khớp thừa IP của train. Đề xuất chọn lại nhóm đặc trưng trên **val** ở MR8 (không chọn trên test).
+- **Nhóm `infra_ip` làm hại ở test** (bỏ nó: 15,0% → 17,8%). Đây là đặc trưng theo IP cụ thể (số lượt thử trước đó của chính IP) nên dễ khớp thừa IP của train. Đề xuất chọn lại nhóm đặc trưng trên **val** (không chọn trên test).
 
 ### 4.2 LightGBM học từ kẻ tấn công mô phỏng (recall @ FPR 1%)
 
@@ -145,8 +145,8 @@ Huấn luyện lại (cùng siêu tham số, hạt giống, dừng sớm trên v
 | bỏ đặc trưng quan trọng nhất | 49 | 59.0% (-0.1) | 50.6% (-0.4) | 28.2% (-0.4) | 5.3% (+5.3) |
 | bỏ 3 đặc trưng quan trọng nhất | 47 | 53.6% (-5.5) | 44.1% (-6.9) | 16.8% (-11.7) | 0.0% (+0.0) |
 
-- **Không nhóm "đường tắt" nào tự mang tín hiệu**: `cur`, `history`, `rhythm`, `rarity`, `infra_ip`, `infra_asn` — sáu nhóm mà kiểm định dấu vân tay yêu cầu phải ≈ 0,5 — mỗi nhóm một mình chỉ đạt **0,0–1,7%**, tức mức ngẫu nhiên. Sức mạnh đến từ `freeman` (40,6% / 27,8% Naive / VPN) và `novelty` (25,6% / 4,6%).
-- **Targeted cần kết hợp**: `freeman` một mình chỉ 3,6% nhưng mô hình đủ 28,5%; bỏ `rhythm` mất 8,6 điểm, bỏ `infra_ip` mất 7,0; bỏ riêng đặc trưng đầu (`new_ip`) gần như không đổi (−0,4) vì `llr_ip` mã hoá cùng thông tin, nhưng bỏ cả ba (`new_ip`, `llr_sum`, `llr_ip`) mất 11,7 — đúng tương tác "IP mới × khoảng cách từ lần thành công trước" (mục 6), không phải một đặc trưng đơn lẻ.
+- **Không nhóm "đường tắt" nào tự mang tín hiệu**: `cur`, `history`, `rhythm`, `rarity`, `infra_ip`, `infra_asn`, sáu nhóm mà kiểm định dấu vân tay yêu cầu phải ≈ 0,5, mỗi nhóm một mình chỉ đạt **0,0–1,7%**, tức mức ngẫu nhiên. Sức mạnh đến từ `freeman` (40,6% / 27,8% Naive / VPN) và `novelty` (25,6% / 4,6%).
+- **Targeted cần kết hợp**: `freeman` một mình chỉ 3,6% nhưng mô hình đủ 28,5%; bỏ `rhythm` mất 8,6 điểm, bỏ `infra_ip` mất 7,0; bỏ riêng đặc trưng đầu (`new_ip`) gần như không đổi (−0,4) vì `llr_ip` mã hoá cùng thông tin, nhưng bỏ cả ba (`new_ip`, `llr_sum`, `llr_ip`) mất 11,7, đúng tương tác "IP mới × khoảng cách từ lần thành công trước" (mục 6), không phải một đặc trưng đơn lẻ.
 - **Cấu hình bổ sung** (giả thuyết: kẻ tấn công mô phỏng hoà lẫn về hạ tầng theo thiết kế nên hạ tầng/độ hiếm chỉ dạy mô hình "hạ tầng lạ = an toàn"):
 
 | Cấu hình | Số đặc trưng | `attacker/naive` | `attacker/vpn` | `attacker/targeted` | `ato/future` |
@@ -156,7 +156,7 @@ Huấn luyện lại (cùng siêu tham số, hạt giống, dừng sớm trên v
 | bỏ nhóm `rarity` + `infra_asn` | 37 | 55.8% (-3.3) | 47.4% (-3.6) | 25.2% (-3.3) | 5.3% (+5.3) |
 | bỏ nhóm `rarity` + `infra_asn` + `infra_ip` | 30 | 47.2% (-11.8) | 39.4% (-11.5) | 16.1% (-12.4) | 2.6% (+2.6) |
 
-Bỏ `rarity` + `infra_asn` chỉ mất 3,3 điểm và **không** làm mô hình bắt ATO thật (0% → 5,3%). Cột `ato/future` chỉ là chẩn đoán, không dùng để chọn: nó cho thấy mô hình học từ kẻ tấn công mô phỏng không chuyển sang ATO thật dưới bất kỳ tập đặc trưng nào thử ở đây, trừ `chỉ freeman` (23,7% ATO tương lai, thấp hơn 18,5 điểm ở Naive) — gợi ý mô hình chỉ dùng quan hệ với lịch sử tổng quát hơn nhưng kém hơn trên chính họ mô phỏng.
+Bỏ `rarity` + `infra_asn` chỉ mất 3,3 điểm và **không** làm mô hình bắt ATO thật (0% → 5,3%). Cột `ato/future` chỉ là chẩn đoán, không dùng để chọn: nó cho thấy mô hình học từ kẻ tấn công mô phỏng không chuyển sang ATO thật dưới bất kỳ tập đặc trưng nào thử ở đây, trừ `chỉ freeman` (23,7% ATO tương lai, thấp hơn 18,5 điểm ở Naive), gợi ý mô hình chỉ dùng quan hệ với lịch sử tổng quát hơn nhưng kém hơn trên chính họ mô phỏng.
 
 ### 4.3 Isolation Forest và ATO thật (recall @ FPR 1%)
 
@@ -210,8 +210,8 @@ ROC-AUC tương ứng:
 
 ### 4.4 Kết luận về "đường tắt"
 
-- Mô hình học từ **kẻ tấn công mô phỏng** không dựa vào nhóm nhịp/lịch sử/hạ tầng/độ hiếm/thiết bị (kiểm định dấu vân tay ở MR6 ↔ ablation ở đây đồng thuận): bằng chứng bộ mô phỏng sau bảy lần sửa không còn lối tắt theo nhóm. Không loại trừ được lối tắt theo tương tác nhiều đặc trưng.
-- Mô hình **IP tấn công** không mong manh nhưng **thiên về danh tính mạng/quốc gia** (nhóm `rarity` một mình đủ; không tổng quát sang mạng chưa thấy — mục 1) và có nhóm `infra_ip` thừa.
+- Mô hình học từ **kẻ tấn công mô phỏng** không dựa vào nhóm nhịp/lịch sử/hạ tầng/độ hiếm/thiết bị (kiểm định dấu vân tay ↔ ablation ở đây đồng thuận): bằng chứng bộ mô phỏng sau bảy lần sửa không còn lối tắt theo nhóm. Không loại trừ được lối tắt theo tương tác nhiều đặc trưng.
+- Mô hình **IP tấn công** không mong manh nhưng **thiên về danh tính mạng/quốc gia** (nhóm `rarity` một mình đủ; không tổng quát sang mạng chưa thấy, mục 1) và có nhóm `infra_ip` thừa.
 - Với ATO thật, sức mạnh của Isolation Forest đến từ một dấu hiệu duy nhất (nhà mạng lạ).
 
 ## 5. Phân tích lỗi
@@ -231,7 +231,7 @@ Ngưỡng hybrid chọn trên val cho FPR 1% (2,410). 130 ca sau warm-up:
 | IP bị gắn nhãn tấn công | 70 | 14 (20%) | 0 | 1 | 13 |
 | IP không gắn nhãn | 60 | 13 (22%) | 0 | 1 | 12 |
 
-- **Tài khoản chưa có lịch sử: 0/46**; mỏng 20%; dày 50%. Thành phần bắt được ATO là Isolation Forest (`bat_thuong`: 25/27 ca); mô hình IP tấn công (`ip_tan_cong`) **không bắt ca nào** dù 70/130 ca đến từ IP đã bị gắn nhãn tấn công — giải thích khả dĩ: đó là đăng nhập **thành công** vào tài khoản thật, không giống lưu lượng dò mật khẩu của chính IP ấy. Bắt được 20% ca từ IP gắn nhãn và 22% ca từ IP không gắn nhãn: nhãn IP không giúp gì.
+- **Tài khoản chưa có lịch sử: 0/46**; mỏng 20%; dày 50%. Thành phần bắt được ATO là Isolation Forest (`bat_thuong`: 25/27 ca); mô hình IP tấn công (`ip_tan_cong`) **không bắt ca nào** dù 70/130 ca đến từ IP đã bị gắn nhãn tấn công, giải thích khả dĩ: đó là đăng nhập **thành công** vào tài khoản thật, không giống lưu lượng dò mật khẩu của chính IP ấy. Bắt được 20% ca từ IP gắn nhãn và 22% ca từ IP không gắn nhãn: nhãn IP không giúp gì.
 
 Trung vị các đặc trưng chính của ca bắt được và bỏ sót:
 
@@ -250,7 +250,7 @@ Trung vị các đặc trưng chính của ca bắt được và bỏ sót:
 | `số ca` | 27 | 103 |
 
 - Ca bỏ sót **không có gì bình thường về nhà mạng**: `rare_asn` trung vị 11,85 (bắt được: 12,84), cao hơn phân vị 99 của đăng nhập hợp lệ (10,92). Cái khác là **lịch sử**: bỏ sót có trung vị 1 lần thành công trước đó (bắt được: 6), `llr_sum` 0 (không có gì để so). Isolation Forest cần novelty theo lịch sử để nổi bật; tài khoản mỏng/mới thì tín hiệu độ hiếm bị chìm trong 50 chiều.
-- **Chẩn đoán một đặc trưng (không học)** — điểm = đúng một đặc trưng độ hiếm:
+- **Chẩn đoán một đặc trưng (không học)**: điểm = đúng một đặc trưng độ hiếm:
 
 | Bài | Điểm = một đặc trưng | ROC-AUC | Recall @ FPR 1% | Recall @ FPR 0,1% | Chưa có lịch sử | Mỏng | Dày |
 |---|---|---|---|---|---|---|---|
@@ -263,7 +263,7 @@ Trung vị các đặc trưng chính của ca bắt được và bỏ sót:
 | `ato/all` (130 ca) | `rare_asn + rare_country` | 0.973 | 69.2% | 6.2% | 74% | 76% | 53% |
 | `ato/all` (130 ca) | `rare_ip` | 0.771 | 3.1% | 0.0% | 4% | 2% | 3% |
 
-  `rare_asn` bắt **65,8%** ATO tương lai (62% ở tài khoản chưa có lịch sử), hơn mọi mô hình. Phân vị của `rare_asn` ở đăng nhập hợp lệ: trung vị 2,06; phân vị 95: 7,91; phân vị 99: 10,92; ATO tương lai: trung vị 12,23. **Đây là chẩn đoán chọn sau khi thấy ATO** (nên không công bằng với các mô hình đã đánh giá) và ATO của RBA nhiều khả năng mang đặc điểm nhân tạo của cách tạo dữ liệu; nhưng nó nói thẳng rằng trên bộ dữ liệu này **không thể tuyên bố AI hơn luật ở bài ATO** — một luật độ hiếm nhà mạng đơn giản thắng.
+  `rare_asn` bắt **65,8%** ATO tương lai (62% ở tài khoản chưa có lịch sử), hơn mọi mô hình. Phân vị của `rare_asn` ở đăng nhập hợp lệ: trung vị 2,06; phân vị 95: 7,91; phân vị 99: 10,92; ATO tương lai: trung vị 12,23. **Đây là chẩn đoán chọn sau khi thấy ATO** (nên không công bằng với các mô hình đã đánh giá) và ATO của RBA nhiều khả năng mang đặc điểm nhân tạo của cách tạo dữ liệu; nhưng nó nói thẳng rằng trên bộ dữ liệu này **không thể tuyên bố AI hơn luật ở bài ATO**, một luật độ hiếm nhà mạng đơn giản thắng.
 
 ### 5.2 Đăng nhập hợp lệ nào bị báo nhầm
 
@@ -286,7 +286,7 @@ Ngưỡng 2.410; tỉ lệ báo nhầm thực tế trên test 1.02% (477,017 đ�
 
 ## 6. Giới hạn với kẻ tấn công Targeted
 
-Targeted (mô phỏng) biết trọn hồ sơ phiên của nạn nhân và chỉ khác ở IP. Hybrid bắt 17,8% ở FPR 1% (MR6); bảng dưới tách theo **khoảng cách từ lần đăng nhập thành công trước** của nạn nhân. Ngưỡng chọn trên val (chỉ tài khoản đã có lịch sử); trong ngoặc là tỉ lệ báo nhầm của đăng nhập hợp lệ **cùng lát cắt** ở ngưỡng ấy:
+Targeted (mô phỏng) biết trọn hồ sơ phiên của nạn nhân và chỉ khác ở IP. Hybrid bắt 17,8% ở FPR 1%; bảng dưới tách theo **khoảng cách từ lần đăng nhập thành công trước** của nạn nhân. Ngưỡng chọn trên val (chỉ tài khoản đã có lịch sử); trong ngoặc là tỉ lệ báo nhầm của đăng nhập hợp lệ **cùng lát cắt** ở ngưỡng ấy:
 
 | Lát cắt | Ca dương | Bắt được @FPR 1.0% (báo nhầm cùng lát cắt) | Bắt được @FPR 0.1% (báo nhầm cùng lát cắt) |
 |---|---|---|---|
@@ -329,16 +329,16 @@ Nguyên nhân gốc: đăng nhập **hợp lệ** đổi IP thường xuyên hơ
 | 7–30 ngày | 503 | 29.2% (0.65%) | 13.7% (0.03%) |
 | > 30 ngày | 510 | 26.7% (0.78%) | 11.6% (0.04%) |
 
-- **Khoảng cách quyết định**: Targeted bắt được 58,9% trong 1 phút nhưng chỉ 12,5% ở 1–7 ngày và **6,5% sau hơn 30 ngày** (báo nhầm cùng lát cắt 0,78%). Gần một nửa ca Targeted (938/1.916) cách hơn 7 ngày. Ở FPR 0,1% thì còn 0,8% sau 30 ngày. Lý do (bảng "IP mới" ở trên): đăng nhập hợp lệ dùng IP mới chỉ 2,4% khi vừa đăng nhập trong 1 phút nhưng **75,9% khi cách hơn 30 ngày** — kẻ tấn công Targeted luôn có IP mới nên chỉ nổi bật ở khoảng cách ngắn.
+- **Khoảng cách quyết định**: Targeted bắt được 58,9% trong 1 phút nhưng chỉ 12,5% ở 1–7 ngày và **6,5% sau hơn 30 ngày** (báo nhầm cùng lát cắt 0,78%). Gần một nửa ca Targeted (938/1.916) cách hơn 7 ngày. Ở FPR 0,1% thì còn 0,8% sau 30 ngày. Lý do (bảng "IP mới" ở trên): đăng nhập hợp lệ dùng IP mới chỉ 2,4% khi vừa đăng nhập trong 1 phút nhưng **75,9% khi cách hơn 30 ngày**, kẻ tấn công Targeted luôn có IP mới nên chỉ nổi bật ở khoảng cách ngắn.
 - **Ngay cả Naive** cũng rơi từ 98,6% xuống 26,7% khi cách hơn 30 ngày: hệ thống dựa vào quan hệ với lần đăng nhập gần nhất nên kém với tài khoản ít đăng nhập.
 - **Giả định quan trọng (đã nêu ở [`rba-evaluation.md`](rba-evaluation.md) mục 5.3)**: kẻ tấn công mô phỏng đăng nhập "đúng nhịp" của nạn nhân. Kẻ tấn công thật đăng nhập độc lập; phân phối khoảng cách của họ khác (dài hơn), nên kết quả ngoài đời có thể **thấp hơn** bảng trên.
-- **Sàn lý thuyết**: kẻ tấn công dùng đúng IP, thiết bị và nhà mạng của nạn nhân (proxy trên máy nạn nhân, đánh cắp phiên) có đặc trưng **giống hệt** một đăng nhập thật, nên recall bằng đúng tỉ lệ báo nhầm — không phương pháp chấm điểm theo thuộc tính đăng nhập nào phát hiện được. Cần biện pháp khác (ràng buộc phiên với thiết bị, dấu vân tay thiết bị, hành vi sau đăng nhập).
+- **Sàn lý thuyết**: kẻ tấn công dùng đúng IP, thiết bị và nhà mạng của nạn nhân (proxy trên máy nạn nhân, đánh cắp phiên) có đặc trưng **giống hệt** một đăng nhập thật, nên recall bằng đúng tỉ lệ báo nhầm, không phương pháp chấm điểm theo thuộc tính đăng nhập nào phát hiện được. Cần biện pháp khác (ràng buộc phiên với thiết bị, dấu vân tay thiết bị, hành vi sau đăng nhập).
 
 ## 7. Kết luận trung thực
 
 | Khẳng định | Có chứng cứ? | Số liệu |
 |---|---|---|
-| "Hybrid phát hiện được ATO/IP tấn công/kẻ tấn công mô phỏng hơn hẳn rule Tier 2 hiện tại" | **Có**, trên bộ RBA tổng hợp | MR6: 26,3% / 12,3% / 47–18% so với ≤ 1,6% |
+| "Hybrid phát hiện được ATO/IP tấn công/kẻ tấn công mô phỏng hơn hẳn rule Tier 2 hiện tại" | **Có**, trên bộ RBA tổng hợp | 26,3% / 12,3% / 47–18% so với ≤ 1,6% |
 | "Mô hình học từ kẻ tấn công đã biết bắt được **kiểu tấn công cùng họ chưa thấy**" | **Một phần**, chỉ với kẻ tấn công mô phỏng | giữ 30–91% recall (mục 2) |
 | "AI phát hiện được **tấn công hoàn toàn mới** nhờ so sánh với bình thường" | **Không** | họ IP tấn công chưa thấy: 0,0–1,1% (LightGBM), ≤ 10,1% (kNN) |
 | "AI hơn rule ở bài chiếm tài khoản thật" | **Không** trên RBA | luật `rare_asn` không học: 65,8%; hybrid 26,3% |
@@ -347,9 +347,9 @@ Nguyên nhân gốc: đăng nhập **hợp lệ** đổi IP thường xuyên hơ
 
 **Nên nói trong báo cáo:** hệ thống lai bắt được các họ tấn công *đã có nhãn hoặc đã mô phỏng* tốt hơn hẳn rule cố định, cần **huấn luyện lại khi có họ mới**, không tuyên bố phát hiện kiểu mới; bộ phát hiện không nhãn chỉ là lưới an toàn yếu (vài phần trăm); rule hạ tầng (độ hiếm nhà mạng) là thành phần không thể thay bằng học máy trên dữ liệu này.
 
-**Việc tiếp theo (đề xuất, cần bạn quyết ở CP2/MR8):**
+**Việc tiếp theo (đề xuất, cần bạn quyết ở CP2/):**
 1. **Dùng 92 ca ATO quá khứ làm tập chọn ngoài** (giữ nguyên 38 ca tương lai để báo cáo cuối) để chọn nhóm đặc trưng cho từng thành phần: ablation gợi ý Isolation Forest bỏ nhóm `infra_ip` (tăng gần gấp đôi recall ATO), `gbm_attack_ip` bỏ `infra_ip`, `gbm_attacker_sim` chỉ dùng quan hệ với lịch sử. Hiện quy tắc của tôi là "141 ca ATO không bao giờ dùng để chọn"; đổi quy tắc cần bạn đồng ý.
-2. **Thêm rule "nhà mạng cực hiếm toàn cục" ở MR9** (lý do độc lập với ATO: đăng nhập thành công từ mạng chưa hề hoặc rất ít xuất hiện là tín hiệu kinh điển của xác thực dựa trên rủi ro), kèm ghi chú rằng đánh giá trên ATO của RBA là vòng tròn.
+2. **Thêm rule "nhà mạng cực hiếm toàn cục"** (lý do độc lập với ATO: đăng nhập thành công từ mạng chưa hề hoặc rất ít xuất hiện là tín hiệu kinh điển của xác thực dựa trên rủi ro), kèm ghi chú rằng đánh giá trên ATO của RBA là vòng tròn.
 3. **Rule/ngân sách xác thực lại riêng cho tài khoản mới và cách lâu > 30 ngày**: đây là vùng mô hình học yếu nhất.
 
 ## Tái lập

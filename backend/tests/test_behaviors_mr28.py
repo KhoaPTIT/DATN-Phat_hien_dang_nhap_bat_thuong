@@ -1,4 +1,4 @@
-"""MR28 — phép đo chỉ tính lần thử ĐƯỢC CHẤM (bỏ bước gửi mã OTP và lần thử bị cửa `/login` từ chối), và tách riêng các biến thể mà hệ thống
+"""Phép đo chỉ tính lần thử được chấm (bỏ bước gửi mã OTP và lần thử bị cửa `/login` từ chối), và tách riêng các biến thể mà hệ thống
 đã khoá kẻ tấn công bằng tín hiệu khác trước khi tín hiệu riêng kịp chấm ("bị chặn sớm")."""
 
 import json

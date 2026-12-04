@@ -1,24 +1,24 @@
-"""MR26 — hiệu chỉnh `hybrid_cp2` cho người dùng Việt Nam: độ lệch miền của điểm thô, không train lại mô hình.
+"""Hiệu chỉnh `hybrid_cp2` cho người dùng Việt Nam: độ lệch miền của điểm thô, không train lại mô hình.
 
-Điểm thô của `hybrid_cp2` là −log10 xác suất đuôi so với đăng nhập hợp lệ CỦA RBA. Trên bộ MR24, đăng nhập THÀNH CÔNG hợp
-lệ kiểu Việt Nam cao hơn RBA một khoảng gần như không đổi ở mọi phân vị — mô hình thấy "mạng Việt Nam" là hiếm, và các đặc
+Điểm thô của `hybrid_cp2` là −log10 xác suất đuôi so với đăng nhập hợp lệ của RBA. Trên bộ kịch bản có nhãn, đăng nhập thành công hợp
+lệ kiểu Việt Nam cao hơn RBA một khoảng gần như không đổi ở mọi phân vị, mô hình thấy "mạng Việt Nam" là hiếm, và các đặc
 trưng độ hiếm toàn cục tính theo quy mô dữ liệu của chính hệ thống. Cách sửa (`MlDomainShift`):
 
-    Δ_thành_công = Q_VN(q) − Q_RBA(q),   q = 1 − FPR mục tiêu của `alert` (99%, cùng mục tiêu MR11 dùng để đặt ngưỡng)
+    Δ_thành_công = Q_VN(q) − Q_RBA(q), q = 1 − FPR mục tiêu của `alert` (99%, cùng mục tiêu dùng để đặt ngưỡng)
 
-Q_VN: phân vị điểm thô của lần thử THÀNH CÔNG hợp lệ ở bộ hiệu chỉnh MR24; Q_RBA: phân vị (trọng số dân số) của đăng nhập
-hợp lệ thành công ở val RBA — chính tập MR11 dùng để đặt ngưỡng. Lúc chấm: xác suất = đường hiệu chỉnh RBA(điểm thô − Δ).
-Chỉ dùng lưu lượng HỢP LỆ (không dùng nhãn tấn công do nhóm tự dựng — fit thẳng isotonic trên bộ MR24 học luôn thiết kế của
-bộ dữ liệu và làm mất 100% ATO trên RBA, đã đo). Δ của lần thất bại bị chặn ở 0: người dùng Việt Nam gõ sai có điểm THẤP hơn
+Q_VN: phân vị điểm thô của lần thử thành công hợp lệ ở bộ hiệu chỉnh; Q_RBA: phân vị (trọng số dân số) của đăng nhập
+hợp lệ thành công ở val RBA, chính tập trước dùng để đặt ngưỡng. Lúc chấm: xác suất = đường hiệu chỉnh RBA(điểm thô − Δ).
+Chỉ dùng lưu lượng hợp lệ (không dùng nhãn tấn công do nhóm tự dựng, fit thẳng isotonic trên bộ kịch bản có nhãn học luôn thiết kế của
+bộ dữ liệu và làm mất 100% ATO trên RBA, đã đo). Δ của lần thất bại bị chặn ở 0: người dùng Việt Nam gõ sai có điểm thấp hơn
 RBA, và không làm mô hình nhạy hơn bản đã đo trên RBA. Trên chính RBA, Δ = 0 nên mọi số đo RBA giữ nguyên.
 
-Khoảng tin cậy 95% của Δ: bootstrap theo biến thể. Đánh giá: phát lại bộ đánh giá MR24 qua `combine_risk` (luật đã khớp và
+Khoảng tin cậy 95% của Δ: bootstrap theo biến thể. Đánh giá: phát lại bộ kịch bản có nhãn qua `combine_risk` (luật đã khớp và
 xác suất `ml_geo` ghi sẵn) với hồ sơ đang dùng, có và không có Δ.
 
     cd backend
     venv\\Scripts\\python.exe -m ml.corpus.run --split both --with-model-inputs --out-dir ml/artifacts/corpus/mr26
-    venv\\Scripts\\python.exe -m ml.corpus.calibrate_ml            # in bảng, ghi ml/artifacts/corpus/mr26/mr26_report.json
-    venv\\Scripts\\python.exe -m ml.corpus.calibrate_ml --write    # và ghi độ lệch miền vào hồ sơ hybrid đang dùng
+    venv\\Scripts\\python.exe -m ml.corpus.calibrate_ml # in bảng, ghi ml/artifacts/corpus/mr26/mr26_report.json
+    venv\\Scripts\\python.exe -m ml.corpus.calibrate_ml --write # và ghi độ lệch miền vào hồ sơ hybrid đang dùng
 """
 
 from __future__ import annotations

@@ -1,4 +1,4 @@
-"""MR15 — app/detection/adaptive_threshold.py: công thức nới lỏng ngưỡng theo phản hồi (thuần, không DB)."""
+"""App/detection/adaptive_threshold.py: công thức nới lỏng ngưỡng theo phản hồi (thuần, không DB)."""
 
 import pytest
 
@@ -43,7 +43,7 @@ def test_apply_delta_with_zero_or_negative_returns_the_same_bands_object():
 
 
 def test_apply_delta_never_produces_an_invalid_action_bands_even_near_the_ceiling():
-    """lock_at đã gần 100 — dịch đều mà kẹp SAU (thay vì kẹp delta TRƯỚC) sẽ làm 2 mốc trùng nhau ở 100 và
+    """lock_at đã gần 100, dịch đều mà kẹp sau (thay vì kẹp delta trước) sẽ làm 2 mốc trùng nhau ở 100 và
     ActionBands tự raise; ở đây không được raise, phải tự kẹp delta lại cho vừa đủ (hoặc không dịch gì cả)."""
     bands = ActionBands(alert_at=90, step_up_at=95, lock_at=98)
     shifted = apply_delta(bands, MAX_DELTA)  # muốn dịch 20 nhưng chỉ còn đúng 2 điểm chỗ trống trước khi lock_at chạm 100

@@ -1,4 +1,4 @@
-"""MR2 — ETL RBA: ép kiểu đúng, cờ artifact, thống kê toàn vẹn (không cần file dữ liệu thật)."""
+"""ETL RBA: ép kiểu đúng, cờ artifact, thống kê toàn vẹn (không cần file dữ liệu thật)."""
 
 import zipfile
 

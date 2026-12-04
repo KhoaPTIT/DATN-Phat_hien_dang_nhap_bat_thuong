@@ -17,7 +17,9 @@
 }
 
 .campaign-graph__node-icon {
-  font-size: 1rem;
+  font-size: 0.7rem;
+  font-weight: 700;
+  fill: #ffffff;
   pointer-events: none;
 }
 

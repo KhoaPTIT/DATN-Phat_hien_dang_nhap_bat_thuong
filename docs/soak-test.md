@@ -1,16 +1,16 @@
-# Soak test — tải nhẹ liên tục (MR19, chạy lại ở MR34)
+# Soak test: tải nhẹ liên tục (chạy lại)
 
-Chạy thật 60 phút, nhịp mục tiêu 1 request/giây, luân phiên 25 tài khoản demo (user001-025), 90% mật khẩu đúng / 10% sai — không dùng lại một tài khoản như `benchmark_login.py` để tránh tự làm phình lịch sử của chính tài khoản đang đo (xem `docs/performance.md`).
+Chạy thật 60 phút, nhịp mục tiêu 1 request/giây, luân phiên 25 tài khoản demo (user001-025), 90% mật khẩu đúng / 10% sai, không dùng lại một tài khoản như `benchmark_login.py` để tránh tự làm phình lịch sử của chính tài khoản đang đo (xem `docs/performance.md`).
 
 ## Tổng quan
 
 - Tổng số request `/login`: **3599**
 - Tổng số request `/health` (xen kẽ, 1/10 vòng lặp): **359**
-- Request `/login` có status KHÔNG mong đợi (khác 200/401/423): **0**
+- Request `/login` có status không mong đợi (khác 200/401/423): **0**
 - Request `/health` khác 200: **0**
-- Số lần bị khoá (423 — hành vi ĐÚNG như thiết kế nếu brute_force vô tình chạm ngưỡng, không tính là lỗi): **0**
+- Số lần bị khoá (423: hành vi đúng như thiết kế nếu brute_force vô tình chạm ngưỡng, không tính là lỗi): **0**
 - Xu hướng độ trễ median theo thời gian (cửa sổ 2 phút, so cụm đầu với cụm cuối): **+203.5 ms (median cửa sổ cuối trừ cửa sổ đầu)**
-- Bộ nhớ tiến trình server (MR34): đầu **290.3 MB**, cuối **211.5 MB**, thấp nhất 211.4 MB, cao nhất 290.5 MB (359 lần đo)
+- Bộ nhớ tiến trình server: đầu **290.3 MB**, cuối **211.5 MB**, thấp nhất 211.4 MB, cao nhất 290.5 MB (359 lần đo)
 
 ## Theo cửa sổ 2 phút
 
@@ -49,18 +49,18 @@ Chạy thật 60 phút, nhịp mục tiêu 1 request/giây, luân phiên 25 tài
 
 ## Đọc kết quả
 
-- **Tỉ lệ lỗi thật** = status không mong đợi (khác 200 thành công / 401 sai mật khẩu / 423 khoá đúng thiết kế) chia cho tổng request — 0 nghĩa là không có request nào thất bại ngoài dự kiến trong suốt phiên.
-- **Rò rỉ/suy giảm** biểu hiện qua median TĂNG DẦN đơn điệu qua các cửa sổ — một vài cửa sổ nhiễu cao hơn cửa sổ khác là bình thường (GC, cache miss định kỳ của `GlobalCountsCache`, xem `docs/performance.md`), xu hướng tăng liên tục nhiều cửa sổ liên tiếp mới đáng lo.
-- Đây là tải THẤP có chủ đích (khác benchmark tải cao ngắn hạn) — mục tiêu là phát hiện suy giảm theo THỜI GIAN, không phải theo TẢI (đã đo riêng ở `docs/performance.md`).
+- **Tỉ lệ lỗi thật** = status không mong đợi (khác 200 thành công / 401 sai mật khẩu / 423 khoá đúng thiết kế) chia cho tổng request, 0 nghĩa là không có request nào thất bại ngoài dự kiến trong suốt phiên.
+- **Rò rỉ/suy giảm** biểu hiện qua median tăng dần đơn điệu qua các cửa sổ, một vài cửa sổ nhiễu cao hơn cửa sổ khác là bình thường (GC, cache miss định kỳ của `GlobalCountsCache`, xem `docs/performance.md`), xu hướng tăng liên tục nhiều cửa sổ liên tiếp mới đáng lo.
+- Đây là tải thấp có chủ đích (khác benchmark tải cao ngắn hạn), mục tiêu là phát hiện suy giảm theo thời gian, không phải theo tải (đã đo riêng ở `docs/performance.md`).
 
-## MR34 — đọc lần chạy 60 phút
+## Đọc lần chạy 60 phút
 
-- **Ổn định:** 3.599 lần đăng nhập + 359 lần `/health`, **0 lỗi, 0 timeout** (MR19, 12 phút: 1 timeout). **Không rò rỉ bộ nhớ**: tiến
+- **Ổn định:** 3.599 lần đăng nhập + 359 lần `/health`, **0 lỗi, 0 timeout** (12 phút: 1 timeout). **Không rò rỉ bộ nhớ**: tiến
   trình server 290 MB lúc đầu, giảm về 211 MB sau phút 30 và giữ nguyên tới cuối.
-- **Độ trễ tăng bậc ở phút 16 (~320 → ~560 ms) KHÔNG phải suy giảm** mà do chính phát hiện: 25 tài khoản ở nhịp 1 request/giây = mỗi
-  tài khoản ~22 lần thành công/10 phút từ một IP suốt một giờ — luật `success_burst` (≥ 8 lần thành công/10 phút, MR27) cùng hai mô hình
+- **Độ trễ tăng bậc ở phút 16 (~320 → ~560 ms) không phải suy giảm** mà do chính phát hiện: 25 tài khoản ở nhịp 1 request/giây = mỗi
+  tài khoản ~22 lần thành công/10 phút từ một IP suốt một giờ: luật `success_burst` (≥ 8 lần thành công/10 phút) cùng hai mô hình
   đẩy dần các lần đăng nhập lên "xác thực thêm" (tỉ lệ trong DB tạm theo 4 phút: 0% → 1% → 8% → 24% → 44% → 51% → … → 88–91%). Mỗi lần
-  đòi OTP băm mã bằng bcrypt (~230 ms) → p95 nhảy khi tỉ lệ vượt 5% (phút 4), trung vị nhảy khi vượt 50% (phút 16) — đúng hai mốc
+  đòi OTP băm mã bằng bcrypt (~230 ms) → p95 nhảy khi tỉ lệ vượt 5% (phút 4), trung vị nhảy khi vượt 50% (phút 16), đúng hai mốc
   trong bảng. Không lần nào bị khoá.
 - Hệ quả cho cách đo: soak muốn đo riêng nền tảng (không lẫn phát hiện) cần nhiều tài khoản hơn hẳn để mỗi tài khoản đăng nhập thưa như
-  người thật — ghi lại cho lần đo sau.
+  người thật: ghi lại cho lần đo sau.

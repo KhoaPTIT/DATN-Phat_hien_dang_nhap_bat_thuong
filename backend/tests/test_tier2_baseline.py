@@ -1,6 +1,6 @@
-"""ml/tier2_baseline.py — công thức cộng điểm tay của tầng 2 (Tuần 4), từ MR21 chỉ còn là phương pháp ĐỐI CHỨNG cho phép so
+"""ml/tier2_baseline.py, công thức cộng điểm tay của tầng 2, chỉ còn là phương pháp đối chứng cho phép so
 sánh tầng 2 với ML ở ml/evaluate.py. Giữ các test cốt lõi của test_scoring.py cũ để con số "tầng 2" trong báo cáo vẫn tái
-lập đúng công thức đã chạy thật tới MR20 (luồng thật giờ dùng luật v2: tests/test_pipeline_mr21.py)."""
+lập đúng công thức đã chạy thật (luồng thật giờ dùng luật v2: tests/test_pipeline_mr21.py)."""
 
 from datetime import datetime, timedelta, timezone
 

@@ -1,5 +1,5 @@
-"""MR24 — bộ dữ liệu hiệu chỉnh có nhãn: tái lập theo seed, tách bộ hiệu chỉnh/đánh giá không giao nhau, nhãn đúng, IP thật
-đã xác minh, và một biến thể chạy trọn qua pipeline thật. Cần GeoLite2 (backend/geoip/, không commit) — thiếu thì bỏ qua."""
+"""Bộ dữ liệu hiệu chỉnh có nhãn: tái lập theo seed, tách bộ hiệu chỉnh/đánh giá không giao nhau, nhãn đúng, IP thật
+đã xác minh, và một biến thể chạy trọn qua pipeline thật. Cần GeoLite2 (backend/geoip/, không commit), thiếu thì bỏ qua."""
 
 import pytest
 
@@ -24,7 +24,7 @@ def test_every_family_is_reproducible_from_its_seed_and_varies_between_seeds(poo
 
 def test_calibration_and_evaluation_seeds_never_overlap_and_each_family_has_enough_variants(pools):
     assert not set(SPLIT_SEEDS["calibration"]) & set(SPLIT_SEEDS["evaluation"])
-    assert VARIANTS_PER_FAMILY >= 30  # điều kiện "xong" của MR24
+    assert VARIANTS_PER_FAMILY >= 30  # điều kiện "xong"
     calibration = generate("calibration", pools)
     evaluation = generate("evaluation", pools)
     assert len(calibration) == len(evaluation) == len(FAMILIES) * VARIANTS_PER_FAMILY
@@ -71,7 +71,7 @@ def test_one_variant_runs_through_the_real_pipeline_and_records_raw_evidence(poo
     from app.detection import hybrid_runtime
     from ml.corpus import run
 
-    # _init_worker/_run_variant gán thẳng các biến module — đăng ký trước để monkeypatch trả lại sau test.
+    # _init_worker/_run_variant gán thẳng các biến module, đăng ký trước để monkeypatch trả lại sau test.
     monkeypatch.setattr(pipeline, "SessionLocal", pipeline.SessionLocal)
     monkeypatch.setattr(rate_counter, "redis_client", rate_counter.redis_client)
     monkeypatch.setattr(hybrid_runtime.HybridEngine, "evaluate", hybrid_runtime.HybridEngine.evaluate)
@@ -89,7 +89,7 @@ def test_one_variant_runs_through_the_real_pipeline_and_records_raw_evidence(poo
     assert last["malicious"] and last["success"] and last["action"] in ("alert", "step_up", "lock")
     assert any(h[0] == "success_after_failures" for h in last["hits"])
     assert {"ml", "ml_geo", "hits", "forced_by", "score"} <= set(last)
-    assert record["alerts"] == 1  # một sự cố (MR23)
+    assert record["alerts"] == 1  # một sự cố
     summary = run.summarize([record])
     assert summary["success_after_failures"]["detected"] == 1.0
 
@@ -124,7 +124,7 @@ def test_mr28_families_model_otp_rounds_preexisting_locks_and_shared_ips(pools):
 
 
 def test_the_corpus_runner_reproduces_the_login_door_for_locks_and_otp_failures(pools, monkeypatch):
-    """MR28: lần thử vào tài khoản đang bị khoá bị cửa `/login` từ chối (không chấm) và được đếm; hết khoá thì `blocked_retry` chấm. Ở chế độ
+    """Lần thử vào tài khoản đang bị khoá bị cửa `/login` từ chối (không chấm) và được đếm; hết khoá thì `blocked_retry` chấm. Ở chế độ
     `setup`, chỉ khoá dựng sẵn của kịch bản chặn ở cửa. Lần gửi sai OTP được đếm như `POST /login/verify-otp`."""
     import app.detection.pipeline as pipeline
     import app.detection.rate_counter as rate_counter

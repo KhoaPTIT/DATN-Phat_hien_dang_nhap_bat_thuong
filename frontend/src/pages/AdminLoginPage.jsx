@@ -5,7 +5,8 @@ import { apiClient } from "../services/api";
 import { setAdminToken } from "../services/auth";
 import "./AuthForm.css";
 
-// Đăng nhập quản trị, tách biệt khỏi /login. Token JWT lưu localStorage, dùng cho mọi route quản trị và WebSocket.
+// Đăng nhập quản trị, tách riêng khỏi trang /login của web app mẫu.
+// Token JWT lưu ở localStorage, dùng cho các API quản trị và WebSocket.
 export default function AdminLoginPage() {
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
@@ -36,7 +37,7 @@ export default function AdminLoginPage() {
   return (
     <main className="auth-page">
       <div className="auth-card">
-        <h1>🛡️ Đăng nhập quản trị</h1>
+        <h1>Đăng nhập quản trị</h1>
         <form onSubmit={handleSubmit}>
           <div className="auth-field">
             <label htmlFor="admin-username">Tên đăng nhập admin</label>

@@ -1,9 +1,9 @@
-"""MR14 — "Tương quan chiến dịch" tích hợp vào pipeline thật: alert của NHIỀU TÀI KHOẢN KHÁC NHAU chia sẻ hạ tầng
-(IP/ASN) trong 24h được gộp vào CÙNG một `Campaign`, khác chống trùng lặp CÙNG một tài khoản của MR13. Đo trên diện
-rộng (141 ATO thật của RBA): ml/rba/campaign_correlation_eval.py — file này chỉ kiểm chứng CƠ CHẾ.
+"""Tương quan chiến dịch tích hợp vào pipeline thật: alert của nhiều tài khoản khác nhau chia sẻ hạ tầng
+(IP/ASN) trong 24h được gộp vào cùng một `Campaign`, khác chống trùng lặp cùng một tài khoản. Đo trên diện
+rộng (141 ATO thật của RBA): ml/rba/campaign_correlation_eval.py, file này chỉ kiểm chứng cơ chế.
 
-Trước MR22 tài khoản MỚI có thể tự kích thêm alert `ml_anomaly` (tầng 3) nên các test này từng lọc theo loại cảnh báo;
-từ MR23 chỉ còn một loại (sự cố của hybrid risk engine), đếm thẳng mọi cảnh báo."""
+Trước đây tài khoản mới có thể tự kích thêm alert `ml_anomaly` (tầng 3) nên các test này từng lọc theo loại cảnh báo;
+từ chỉ còn một loại (sự cố của hybrid risk engine), đếm thẳng mọi cảnh báo."""
 
 import asyncio
 from datetime import datetime, timedelta, timezone
@@ -69,21 +69,21 @@ def test_a_third_different_account_joins_the_existing_campaign_instead_of_creati
 
 
 def test_the_same_account_repeating_from_the_same_ip_does_not_start_a_campaign(db_session):
-    """Đây là việc của MR13 (chống trùng lặp CÙNG một tài khoản) — MR14 chỉ quan tâm NHIỀU tài khoản khác nhau."""
+    """Đây là việc (chống trùng lặp cùng một tài khoản), chỉ quan tâm nhiều tài khoản khác nhau."""
     alice = _create_user(db_session, "alice")
     db_session.add(BlocklistEntry(kind="ip", value=GOOGLE_DNS, reason="test MR14", added_by="test"))
     db_session.commit()
 
-    # ⚠️ PHẢI trong DEDUP_WINDOW (15 phút, MR13) để MR13 gộp thành 1 alert — dùng timedelta(hours=i) từng cho kết quả
-    # ĐÚNG NHƯNG VÌ SAI LÝ DO: bug thật tự phát hiện ở MR15 khiến bộ lọc cửa sổ của MR13 vô hiệu hoàn toàn (so nhầm
-    # Alert.created_at thay vì LoginEvent.created_at — xem app/detection/pipeline.py), nên MỌI khoảng cách đều bị coi
-    # là "trong cửa sổ". Sau khi vá đúng, timedelta(hours=i) (2 giờ) giờ NGOÀI cửa sổ 15 phút — đúng ra phải tạo 3
-    # alert riêng, không phải 1. Đổi sang phút để test CÒN kiểm đúng điều nó nói (chống trùng lặp CÙNG một tài khoản).
+    # Phải trong DEDUP_WINDOW (15 phút) để gộp thành 1 alert, dùng timedelta(hours=i) từng cho kết quả
+    # Đúng nhưng vì sai lý DO: bug thật tự phát hiện khiến bộ lọc cửa sổ vô hiệu hoàn toàn (so nhầm
+    # Alert.created_at thay vì LoginEvent.created_at, xem app/detection/pipeline.py), nên mọi khoảng cách đều bị coi
+    # là "trong cửa sổ". Sau khi vá đúng, timedelta(hours=i) (2 giờ) giờ ngoài cửa sổ 15 phút, đúng ra phải tạo 3
+    # alert riêng, không phải 1. Đổi sang phút để test còn kiểm đúng điều nó nói (chống trùng lặp cùng một tài khoản).
     for i in range(3):
         _run(username="alice", user_id=alice.id, success=True, ip=GOOGLE_DNS, ts=BASE + timedelta(minutes=i))
 
     assert db_session.query(Campaign).count() == 0
-    alert = _hybrid_alerts(db_session)[0]  # MR13 gộp 3 lần (trong 15 phút) thành 1 alert hybrid_risk
+    alert = _hybrid_alerts(db_session)[0]  # Gộp 3 lần (trong 15 phút) thành 1 alert hybrid_risk
     assert len(_hybrid_alerts(db_session)) == 1 and alert.campaign_id is None
 
 

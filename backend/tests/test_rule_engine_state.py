@@ -1,4 +1,4 @@
-"""MR9 — kho cửa sổ thời gian: MỘT bộ test cho hai cài đặt (bộ nhớ và Redis) chứng minh cùng hợp đồng."""
+"""Kho cửa sổ thời gian: một bộ test cho hai cài đặt (bộ nhớ và Redis) chứng minh cùng hợp đồng."""
 
 import fakeredis
 import pytest
@@ -47,7 +47,7 @@ def test_log_drops_events_older_than_the_ttl(store):
     store.log_add("k", 10.0, 50.0)
     store.log_add("k", 100.0, 50.0)  # 0 và 10 cũ hơn 100 − 50 = 50 → bị bỏ
     assert store.log_count("k", -1.0) == 1 and store.log_recent("k", 10) == [100.0]
-    store.log_add("k", 150.0, 50.0)  # đúng bằng ts − ttl thì còn giữ (chỉ bỏ mốc NHỎ HƠN)
+    store.log_add("k", 150.0, 50.0)  # đúng bằng ts − ttl thì còn giữ (chỉ bỏ mốc nhỏ hơn)
     assert store.log_recent("k", 10) == [100.0, 150.0]
 
 

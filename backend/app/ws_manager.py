@@ -1,4 +1,4 @@
-"""Quản lý danh sách WebSocket admin đang kết nối + broadcast (nhiệm vụ 5.3)."""
+"""Quản lý danh sách WebSocket admin đang kết nối + broadcast."""
 
 from __future__ import annotations
 

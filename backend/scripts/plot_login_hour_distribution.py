@@ -1,4 +1,4 @@
-"""Vẽ biểu đồ phân bố giờ đăng nhập theo user — bước kiểm tra của nhiệm vụ 2.3.
+"""Vẽ biểu đồ phân bố giờ đăng nhập theo user, bước kiểm tra.
 
 Xác nhận dữ liệu giả lập có "thói quen" rõ ràng theo từng user, không rải
 đều ngẫu nhiên 0-23h. Lưu ảnh vào docs/figures/.

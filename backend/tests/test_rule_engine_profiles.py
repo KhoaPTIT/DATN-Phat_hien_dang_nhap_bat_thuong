@@ -1,4 +1,4 @@
-"""MR10 — hồ sơ cấu hình luật đã tinh chỉnh (app/detection/engine/profiles/): nạp được, chỉ ghi đè thứ tồn tại, tôn trọng các bậc thang bị loại."""
+"""Hồ sơ cấu hình luật đã tinh chỉnh (app/detection/engine/profiles/): nạp được, chỉ ghi đè thứ tồn tại, tôn trọng các bậc thang bị loại."""
 
 import json
 from pathlib import Path

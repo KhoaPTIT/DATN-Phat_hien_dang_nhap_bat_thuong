@@ -1,21 +1,21 @@
-"""MR31 — đánh giá trên log thật LANL, CÙNG cách chia với Tuor et al. 2018 (arXiv:1712.00557): ngày 1–12 phát triển (học), ngày 13–58 kiểm
-tra; hai mức: TỪNG SỰ KIỆN và USER-NGÀY (điểm của user-ngày = điểm cao nhất trong ngày, như bài báo). Không giám sát: nhãn red team chỉ dùng
+"""Đánh giá trên log thật LANL, cùng cách chia với Tuor et al. 2018 (arXiv:1712.00557): ngày 1–12 phát triển (học), ngày 13–58 kiểm
+tra; hai mức: từng sự kiện và USER-ngày (điểm của user-ngày = điểm cao nhất trong ngày, như bài báo). Không giám sát: nhãn red team chỉ dùng
 để đo.
 
-Chỉ số: AUC (có khoảng tin cậy 95% bootstrap theo ca dương), recall ở FPR 1%, và "AP" theo ĐÚNG định nghĩa của Tuor et al. — AVERAGE
-PERCENTILE: với mỗi ca red team, thứ hạng phần trăm của điểm nó trong mọi điểm CÙNG NGÀY, lấy trung bình (không phải average precision). Hai
+Chỉ số: AUC (có khoảng tin cậy 95% bootstrap theo ca dương), recall ở FPR 1%, và "AP" theo đúng định nghĩa của Tuor et al., AVERAGE
+PERCENTILE: với mỗi ca red team, thứ hạng phần trăm của điểm nó trong mọi điểm cùng ngày, lấy trung bình (không phải average precision). Hai
 phương án tập kiểm tra: mọi ngày, và bỏ cuối tuần/ngày lễ như bài báo (dữ liệu đã ẩn ngày tháng nên nhận ra từ số lần đăng nhập mỗi ngày:
 cuối tuần = hai "thứ" trong chu kỳ 7 ngày có trung bình thấp nhất; ngày lễ = ngày thường < 70% trung vị ngày thường).
 
 Các bộ chấm (điểm cao = bất thường hơn):
-  - `isolation_forest`: Isolation Forest học trên 1 triệu lần đăng nhập ngẫu nhiên của ngày 1–12 (không dùng nhãn) — cùng họ mô hình với
+  - `isolation_forest`: Isolation Forest học trên 1 triệu lần đăng nhập ngẫu nhiên của ngày 1–12 (không dùng nhãn), cùng họ mô hình với
     thành phần `bat_thuong` của `hybrid_cp2` và mô hình địa lý-thời gian của đồ án;
-  - `novelty_count`: số cờ "mới với tài khoản" (máy nguồn, máy đích, loại xác thực, kiểu đăng nhập) — baseline kiểu luật, không học;
-  - từng đặc trưng một (vd `new_dst_1h`: số máy đích MỚI trong 1 giờ — dấu hiệu di chuyển ngang).
+  - `novelty_count`: số cờ "mới với tài khoản" (máy nguồn, máy đích, loại xác thực, kiểu đăng nhập), baseline kiểu luật, không học;
+  - từng đặc trưng một (vd `new_dst_1h`: số máy đích mới trong 1 giờ, dấu hiệu di chuyển ngang).
 Số đo có trọng số lấy mẫu người dùng (`features.py`); bộ đo dùng chung với RBA (`ml/rba/metrics.py`).
 
     cd backend
-    venv\\Scripts\\python.exe -m ml.lanl.evaluate     # in bảng, ghi ml/artifacts/lanl/evaluation.json
+    venv\\Scripts\\python.exe -m ml.lanl.evaluate # in bảng, ghi ml/artifacts/lanl/evaluation.json
 """
 
 from __future__ import annotations
@@ -78,7 +78,7 @@ def _avg_percentile(scores: np.ndarray, weights: np.ndarray, positive: np.ndarra
 
 def _caught_in_daily_top(scores: np.ndarray, weights: np.ndarray, positive: np.ndarray, day: np.ndarray, budget: int) -> float:
     """Tỉ lệ (kỳ vọng) ca dương nằm trong `budget` user-ngày điểm cao nhất của ngày đó; thứ hạng có trọng số, các ca bằng điểm xếp ngẫu
-    nhiên (điểm nhị phân như `new_dst` hoà hàng nghìn ca — không được tính là "lọt top" chỉ vì không ai cao hơn)."""
+    nhiên (điểm nhị phân như `new_dst` hoà hàng nghìn ca, không được tính là "lọt top" chỉ vì không ai cao hơn)."""
     caught = []
     for d in np.unique(day[positive]):
         in_day = day == d

@@ -1,11 +1,11 @@
-"""Phương pháp ĐỐI CHỨNG "tầng 2" (Tuần 4, nhiệm vụ 4.2): luật cộng điểm tay — chỉ để tái lập phép so sánh tầng 2 với
+"""Phương pháp đối chứng "tầng 2": luật cộng điểm tay, chỉ để tái lập phép so sánh tầng 2 với
 ML ở `ml/evaluate.py` (số liệu đã đưa vào docs/ml-evaluation.md).
 
-Từ MR21 công thức này KHÔNG còn chạy trên luồng đăng nhập (`app/detection/scoring.py` đã xoá): các thành phần của nó là
+công thức này không còn chạy trên luồng đăng nhập (`app/detection/scoring.py` đã xoá): các thành phần của nó là
 luật v2 hoặc đặc trưng ML tương ứng (ánh xạ: docs/rule-unification.md). Giữ nguyên văn ở đây, cùng chỗ với các mô hình
 khác của phép so sánh (Isolation Forest, LOF, Autoencoder), để con số "tầng 2" trong báo cáo vẫn chạy lại được từ mã.
 
-Trọng số và ngưỡng lấy NGUYÊN VĂN checklist mục 4.2: lệch giờ +20, IP lạ +30, fail liên tiếp +40, đăng nhập thành công
+Trọng số và ngưỡng lấy nguyên văn checklist mục 4.2: lệch giờ +20, IP lạ +30, fail liên tiếp +40, đăng nhập thành công
 ngay sau chuỗi fail +50. Dưới 40 = bình thường, 40-70 = trung bình, trên 70 = cao.
 """
 
@@ -23,7 +23,7 @@ SUCCESS_AFTER_FAIL_STREAK_WEIGHT = 50
 LOW_RISK_MAX = 40  # < 40: bình thường
 MEDIUM_RISK_MAX = 70  # 40-70: trung bình, > 70: cao
 
-# ⚠️ Giả định (docs/api-contract.md mục 6) — không có trong checklist gốc.
+# Giả định (docs/api-contract.md mục 6), không có trong checklist gốc.
 UNUSUAL_HOUR_STDDEV_MULTIPLIER = 2.5
 MIN_STDDEV_HOURS = 0.5  # tránh stddev quá nhỏ khiến mọi lệch nhỏ đều bị tính bất thường
 
@@ -49,7 +49,7 @@ class RiskFactors:
 
 
 def is_unusual_hour(baseline, login_hour: float) -> bool:
-    """False khi đang ở chế độ học hoặc thiếu baseline — không đủ dữ liệu để kết luận."""
+    """False khi đang ở chế độ học hoặc thiếu baseline, không đủ dữ liệu để kết luận."""
     if baseline is None or is_in_learning_mode(baseline) or baseline.avg_login_hour is None:
         return False
 

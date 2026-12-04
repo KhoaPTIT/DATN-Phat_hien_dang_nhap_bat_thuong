@@ -1,6 +1,6 @@
 """Nhóm "Ngữ cảnh tài khoản": di chuyển bất khả thi, nhiều quốc gia cùng lúc, nhảy quốc gia, tài khoản ngủ đông, nhà mạng cực hiếm.
 
-Các luật này so lần đăng nhập với QUÁ KHỨ của tài khoản (`ctx.history`) hoặc của cả hệ thống (`ctx.stats`); lịch sử chỉ chứa các lần thử TRƯỚC lần đang chấm.
+Các luật này so lần đăng nhập với quá khứ của tài khoản (`ctx.history`) hoặc của cả hệ thống (`ctx.stats`); lịch sử chỉ chứa các lần thử trước lần đang chấm.
 """
 
 from __future__ import annotations
@@ -13,7 +13,7 @@ from app.utils.geo import haversine_distance
 
 CATEGORY = "Ngữ cảnh tài khoản"
 _DAY = 86_400
-IMPOSSIBLE_TRAVEL_SPEED_KMH = 900.0  # lấy nguyên văn từ checklist gốc mục 3.3 (luật tầng 1 Tuần 3)
+IMPOSSIBLE_TRAVEL_SPEED_KMH = 900.0  # tốc độ máy bay thương mại
 
 
 @rule(
@@ -27,10 +27,9 @@ IMPOSSIBLE_TRAVEL_SPEED_KMH = 900.0  # lấy nguyên văn từ checklist gốc m
     needs=("account", "geo", "history"),
     min_action="alert",
     notes=(
-        "Luật tầng 1 gốc (ngưỡng 900 km/h lấy nguyên văn từ checklist). Bỏ qua khi thiếu GeoIP ở một trong hai lần. VPN/proxy làm sai lệch vị trí. "
-        "Không chạy được trên RBA (không có toạ độ) nên trọng số hybrid chỉ là mặc định 5% — hành động tối thiểu `alert` (MR21, chốt ở "
-        "MR25: 0 lần thử hợp lệ bị ép trên bộ MR24, kể cả đi công tác bằng máy bay) giữ cho luật tự cảnh báo được như cảnh báo riêng của tầng 1. Từ MR25 "
-        "trọng số cũng đo được trên bộ MR24 (docs/rule-recalibration.md)."
+        "Ngưỡng 900 km/h (tốc độ máy bay). Bỏ qua khi thiếu GeoIP ở một trong hai lần; VPN/proxy làm sai lệch vị trí. "
+        "Không chạy được trên RBA (không có toạ độ) nên trọng số được đo trên bộ kịch bản có nhãn; hành động tối thiểu `alert` "
+        "(0 lần thử hợp lệ bị ép trên bộ kịch bản có nhãn, kể cả đi công tác bằng máy bay) để luật tự cảnh báo được (docs/rule-recalibration.md)."
     ),
 )
 def impossible_travel(ctx: RuleContext) -> Finding | None:
@@ -48,8 +47,8 @@ def impossible_travel(ctx: RuleContext) -> Finding | None:
         f"Cách {distance:.0f}km chỉ sau {elapsed_hours * 60:.1f} phút (~{speed:,.0f} km/h, ngưỡng {p.max_speed_kmh:.0f}).",
         {
             "distance_km": round(distance, 1), "elapsed_minutes": round(elapsed_hours * 60, 2), "speed_kmh": round(speed, 1),
-            # Hai đầu đường bay — frontend vẽ đường nối trên bản đồ. Từ MR23 bằng chứng được lưu trong cảnh báo nên cần đủ
-            # CẢ hai điểm (trước đó điểm hiện tại đi kèm payload WebSocket, mất khi tải lại trang).
+            # Hai đầu đường bay, frontend vẽ đường nối trên bản đồ. bằng chứng được lưu trong cảnh báo nên cần đủ
+            # Cả hai điểm (trước đó điểm hiện tại đi kèm payload WebSocket, mất khi tải lại trang).
             "previous_latitude": h.last_event_lat, "previous_longitude": h.last_event_lon,
             "latitude": a.latitude, "longitude": a.longitude,
         },
@@ -62,13 +61,16 @@ def impossible_travel(ctx: RuleContext) -> Finding | None:
     category=CATEGORY,
     severity="high",
     techniques=("T1078",),
-    description="Một tài khoản có đăng nhập THÀNH CÔNG từ hai quốc gia khác nhau trong vài phút — hai phiên song song không thể cùng một người. Bổ sung cho `impossible_travel` khi thiếu toạ độ.",
+    description=(
+        "Một tài khoản có đăng nhập thành công từ hai quốc gia khác nhau trong vài phút; hai phiên song song như vậy không thể là cùng một "
+        "người. Bổ sung cho luật di chuyển bất khả thi khi thiếu toạ độ."
+    ),
     params=(
         Param("window_s", 600, "độ dài cửa sổ", "giây", 10, _DAY),
         Param("min_countries", 2, "số quốc gia khác nhau tối thiểu", "nước", 2, 50),
     ),
     needs=("account", "country"),
-    notes="Người dùng thật dùng VPN trên một thiết bị và đăng nhập thiết bị khác không VPN sẽ khớp; cần đối chiếu thiết bị ở MR11.",
+    notes="Người dùng thật dùng VPN trên một thiết bị và đăng nhập thiết bị khác không VPN sẽ khớp; cần đối chiếu thiết bị.",
 )
 def multi_context_simultaneous(ctx: RuleContext) -> Finding | None:
     a, p = ctx.attempt, ctx.p
@@ -90,7 +92,10 @@ def multi_context_simultaneous(ctx: RuleContext) -> Finding | None:
     category=CATEGORY,
     severity="medium",
     techniques=("T1078", "T1090"),
-    description="Một tên đăng nhập bị thử (thành công hoặc thất bại) từ nhiều quốc gia khác nhau trong 24 giờ — proxy xoay vòng theo nước hoặc botnet toàn cầu.",
+    description=(
+        "Một tên đăng nhập bị thử (thành công hoặc thất bại) từ nhiều quốc gia khác nhau trong 24 giờ, dấu hiệu của proxy xoay vòng theo "
+        "nước hoặc botnet toàn cầu."
+    ),
     params=(
         Param("window_s", _DAY, "độ dài cửa sổ", "giây", 600, 7 * _DAY),
         Param("min_countries", 3, "số quốc gia khác nhau tối thiểu", "nước", 2, 50),
@@ -148,7 +153,10 @@ def dormant_account_login(ctx: RuleContext) -> Finding | None:
     category=CATEGORY,
     severity="medium",
     techniques=("T1078",),
-    description="Đăng nhập thành công từ một ASN mà tỉ lệ đăng nhập thành công của CẢ HỆ THỐNG từ ASN đó cực nhỏ (hoặc chưa từng có) — nhà mạng lạ so với mọi người dùng khác.",
+    description=(
+        "Đăng nhập thành công từ một ASN mà tỉ lệ đăng nhập thành công của cả hệ thống từ ASN đó cực nhỏ (hoặc chưa từng có), tức là nhà "
+        "mạng lạ so với mọi người dùng khác."
+    ),
     params=(
         Param("max_share", 2e-5, "tỉ lệ đăng nhập thành công của cả hệ thống từ ASN này (bằng hoặc thấp hơn thì báo)", "", 0.0, 0.01),
         Param("min_total", 20_000, "số đăng nhập thành công toàn hệ thống tối thiểu trước khi luật có hiệu lực (thống kê quá ít thì ASN nào cũng 'hiếm')", "lần", 100, 100_000_000),
@@ -156,9 +164,9 @@ def dormant_account_login(ctx: RuleContext) -> Finding | None:
     needs=("account", "asn", "global_stats"),
     default_mode="shadow",
     notes=(
-        "Thêm theo quyết định D3 ở CP2. Trên RBA, luật một đặc trưng `rare_asn` với ngưỡng ở phân vị 99 của đăng nhập hợp lệ bắt 65,8% trong 38 ATO tương lai (chẩn đoán MR7, chọn sau "
+        "Trên RBA, luật một đặc trưng `rare_asn` với ngưỡng ở phân vị 99 của đăng nhập hợp lệ bắt 65,8% trong 38 ATO tương lai (chẩn đoán, chọn sau "
         "khi đã thấy ATO) nhưng ATO của bộ dữ liệu tổng hợp đến từ nhà mạng hiếm một cách nhân tạo, nên đánh giá luật trên ATO của RBA mang tính vòng tròn; giá trị thật đo bằng kịch bản "
-        "mô phỏng ở MR18. Ngưỡng mặc định 2e-5 ≈ phân vị 99 của đăng nhập hợp lệ ở RBA; chỉnh ở MR10."
+        "mô phỏng. Ngưỡng mặc định 2e-5 ≈ phân vị 99 của đăng nhập hợp lệ ở RBA."
     ),
 )
 def rare_network_login(ctx: RuleContext) -> Finding | None:
@@ -168,7 +176,7 @@ def rare_network_login(ctx: RuleContext) -> Finding | None:
     total = stats.total_successes
     if total < p.min_total:
         return None
-    seen = stats.asn_successes(a.asn)  # chưa gồm lần này: thống kê được cập nhật SAU khi chấm
+    seen = stats.asn_successes(a.asn)  # chưa gồm lần này: thống kê được cập nhật sau khi chấm
     share = seen / total
     if share > p.max_share:
         return None

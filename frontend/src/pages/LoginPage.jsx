@@ -3,18 +3,16 @@ import { useState } from "react";
 import { apiClient } from "../services/api";
 import "./AuthForm.css";
 
-// Form đăng nhập người dùng (POST /login, docs/api-contract.md). Không có trang đích phía sau nên kết quả hiển thị tại chỗ.
-// Rủi ro trung bình: backend trả step_up_required=true (HTTP 200, mật khẩu đã đúng) -> chuyển sang bước OTP.
-// Rủi ro cao hoặc nguồn đang bị khoá: backend trả HTTP 423, đi qua nhánh lỗi chung.
+// Đăng nhập của web app mẫu: POST /login, rồi POST /login/verify-otp khi backend yêu cầu xác thực thêm.
+// Web app mẫu không có phiên phía máy chủ; "Đăng xuất" đưa giao diện về form đăng nhập.
 export default function LoginPage() {
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
-  const [success, setSuccess] = useState(false);
+  const [signedIn, setSignedIn] = useState(null); // tên tài khoản sau khi đăng nhập thành công
 
-  // Bước OTP giả lập, chỉ dùng khi step_up_required=true.
-  const [challenge, setChallenge] = useState(null); // { id, demoCode }
+  const [challenge, setChallenge] = useState(null); // { id, demoCode, message }
   const [otpCode, setOtpCode] = useState("");
   const [otpError, setOtpError] = useState(null);
   const [otpLoading, setOtpLoading] = useState(false);
@@ -25,27 +23,31 @@ export default function LoginPage() {
     setOtpError(null);
   }
 
+  function signOut() {
+    setSignedIn(null);
+    setPassword("");
+  }
+
   async function handleSubmit(event) {
     event.preventDefault();
     setLoading(true);
     setError(null);
-    setSuccess(false);
 
     try {
       const response = await apiClient.post("/login", { username, password });
       if (response.data.step_up_required) {
-        setChallenge({ id: response.data.challenge_id, demoCode: response.data.demo_otp_code });
+        setChallenge({ id: response.data.challenge_id, demoCode: response.data.demo_otp_code, message: response.data.message });
       } else if (response.data.success) {
-        setSuccess(true);
+        setSignedIn(username);
       } else {
         setError(response.data.message || "Đăng nhập thất bại.");
       }
     } catch (err) {
       if (err.response) {
-        // Gồm cả HTTP 423 (bị khoá tạm): hiển thị nguyên message của backend.
+        // Gồm cả trường hợp bị khoá (HTTP 423).
         setError(err.response.data?.message || "Đăng nhập thất bại.");
       } else {
-        setError("Không kết nối được tới máy chủ. Kiểm tra backend đã chạy chưa.");
+        setError("Không kết nối được tới máy chủ, vui lòng thử lại.");
       }
     } finally {
       setLoading(false);
@@ -61,7 +63,7 @@ export default function LoginPage() {
       const response = await apiClient.post("/login/verify-otp", { challenge_id: challenge.id, code: otpCode });
       if (response.data.success) {
         setChallenge(null);
-        setSuccess(true);
+        setSignedIn(username);
       } else {
         setOtpError(response.data.message || "Mã xác thực không đúng hoặc đã hết hạn.");
         setOtpCode("");
@@ -76,14 +78,27 @@ export default function LoginPage() {
   return (
     <main className="auth-page">
       <div className="auth-card">
-        <h1>Đăng nhập</h1>
+        <h1>{signedIn ? "Tài khoản" : "Đăng nhập"}</h1>
 
-        {challenge ? (
-          <form onSubmit={handleVerifyOtp}>
-            <p className="auth-otp-banner">
-              ⚠️ <strong>OTP giả lập (demo)</strong> — hệ thống thật sẽ gửi mã qua SMS/email, không bao giờ hiện trực
-              tiếp như thế này. Mã demo: <strong>{challenge.demoCode}</strong>
+        {signedIn ? (
+          <div className="auth-signed-in">
+            <p className="auth-success">Đăng nhập thành công.</p>
+            <p>
+              Tài khoản: <strong>{signedIn}</strong>
             </p>
+            <button type="button" className="auth-secondary auth-logout" onClick={signOut}>
+              Đăng xuất
+            </button>
+          </div>
+        ) : challenge ? (
+          <form onSubmit={handleVerifyOtp}>
+            {challenge.demoCode ? (
+              <p className="auth-otp-banner">
+                Cần xác thực thêm. Mã OTP demo: <strong>{challenge.demoCode}</strong>
+              </p>
+            ) : (
+              <p className="auth-otp-banner">{challenge.message || "Cần xác thực thêm, mã đã gửi tới kênh đã đăng ký."}</p>
+            )}
             <div className="auth-field">
               <label htmlFor="otp">Mã xác thực (6 số)</label>
               <input
@@ -143,13 +158,13 @@ export default function LoginPage() {
                 {error}
               </p>
             )}
-            {success && <p className="auth-success">Đăng nhập thành công.</p>}
 
             <button type="submit" disabled={loading}>
               {loading ? "Đang đăng nhập..." : "Đăng nhập"}
             </button>
           </form>
         )}
+
       </div>
     </main>
   );

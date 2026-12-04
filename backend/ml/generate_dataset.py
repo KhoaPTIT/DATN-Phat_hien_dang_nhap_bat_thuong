@@ -1,26 +1,26 @@
-"""Sinh tập dữ liệu HUẤN LUYỆN cho ML tầng 3 (nhiệm vụ 7.1) — RIÊNG khỏi
+"""Sinh tập dữ liệu huấn luyện cho ML tầng 3, riêng khỏi
 tập dữ liệu demo dashboard (user001-030, scripts/generate_labeled_anomalies.py)
 để không xáo trộn số liệu đã ghi trong docs các tuần trước. Dùng user101-140.
 
 So với bản Tuần 3, thêm:
-  - Đa dạng THIẾT BỊ: mỗi user có 1-2 thiết bị quen thuộc (User-Agent thật,
-    không phải chuỗi cố định) — cần thiết để đặc trưng is_new_device có ý
+  - Đa dạng thiết bị: mỗi user có 1-2 thiết bị quen thuộc (User-Agent thật,
+    không phải chuỗi cố định), cần thiết để đặc trưng is_new_device có ý
     nghĩa (backend/ml/features.py).
-  - 5 KIỂU bất thường thay vì 2: unusual_hour, unusual_location,
-    unusual_device (mới), rapid_fire (mới — nhiều lần đăng nhập dồn dập bất
-    thường so với thói quen), combined (mới — kết hợp 2 tín hiệu cùng lúc,
+  - 5 kiểu bất thường thay vì 2: unusual_hour, unusual_location,
+    unusual_device (mới), rapid_fire (mới, nhiều lần đăng nhập dồn dập bất
+    thường so với thói quen), combined (mới, kết hợp 2 tín hiệu cùng lúc,
     ca khó nhất, gần với tấn công thật hơn: kẻ tấn công vừa đổi vị trí vừa
     đổi thiết bị).
   - Nhiều user + nhiều bản ghi hơn (90 ngày, 30-140 user) để có đủ dữ liệu
     cho train/test split theo thời gian mà không quá ít mẫu.
 
 Nhãn ground-truth lưu ở backend/ml/data/labels.csv (tách biệt khỏi
-login_events — không cheat khi đánh giá).
+login_events, không cheat khi đánh giá).
 
-MR22: TÁI LẬP ĐƯỢC — cố định random seed (`--seed`, mặc định `DEFAULT_SEED`)
-VÀ mốc thời gian (`--reference-time`, mặc định `DEFAULT_REFERENCE_TIME`).
-Trước MR22 mỗi lần chạy sinh dữ liệu ngẫu nhiên khác và lấy mốc là giờ hiện
-tại (đặc trưng `day_of_week` phụ thuộc NGÀY tuyệt đối) nên số đo giữa hai lần
+Tái lập được, cố định random seed (`--seed`, mặc định `DEFAULT_SEED`)
+và mốc thời gian (`--reference-time`, mặc định `DEFAULT_REFERENCE_TIME`).
+Trước đây mỗi lần chạy sinh dữ liệu ngẫu nhiên khác và lấy mốc là giờ hiện
+tại (đặc trưng `day_of_week` phụ thuộc ngày tuyệt đối) nên số đo giữa hai lần
 chạy không so sánh được (docs/model-b-geo-time.md, mục so sánh "trước/sau").
 
 Chạy:
@@ -60,7 +60,7 @@ FAR_LOCATIONS = [
     ("NG", "Lagos", 6.52, 3.38),
 ]
 
-# User-Agent thật của vài trình duyệt/thiết bị phổ biến — dùng làm "thiết bị"
+# User-Agent thật của vài trình duyệt/thiết bị phổ biến, dùng làm "thiết bị"
 # để is_new_device có ý nghĩa thay vì luôn là 1 chuỗi cố định.
 DEVICE_POOL = [
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
@@ -136,7 +136,7 @@ def _make_single_anomaly(user: User, profile: dict, anomaly_type: str, now: date
         ev_country, ev_city, ev_lat, ev_lon = far
         ev_ip = random_ip()
     if "unusual_device" in signals:
-        # Thiết bị KHÔNG nằm trong danh sách quen thuộc của user.
+        # Thiết bị không nằm trong danh sách quen thuộc của user.
         unknown_pool = [d for d in DEVICE_POOL if d not in profile["devices"]]
         device_ua = random.choice(unknown_pool)
 
@@ -160,18 +160,18 @@ def _make_single_anomaly(user: User, profile: dict, anomaly_type: str, now: date
     return event, label
 
 
-DORMANT_GAP_DAYS = 35  # KHÔNG dùng 90 (ngưỡng của dormant_account_login, MR9) — tier-3 không có ngưỡng cứng, chỉ cần
-# lệch RÕ RỆT so với khoảng cách 2-3 ngày/lần thường thấy (30-55 lần/90 ngày) để mô hình học được, không cần khớp con
+DORMANT_GAP_DAYS = 35  # Không dùng 90 (ngưỡng của dormant_account_login), tier-3 không có ngưỡng cứng, chỉ cần
+# lệch rõ rệt so với khoảng cách 2-3 ngày/lần thường thấy (30-55 lần/90 ngày) để mô hình học được, không cần khớp con
 # số của một luật khác tầng hoàn toàn.
-DORMANT_REACTIVATION_PROBABILITY = 0.4  # MR18: không phải user nào cũng có kiểu bất thường này (mẫu tương tự SINGLE_ANOMALIES_PER_USER_RANGE)
+DORMANT_REACTIVATION_PROBABILITY = 0.4  # Không phải user nào cũng có kiểu bất thường này (mẫu tương tự SINGLE_ANOMALIES_PER_USER_RANGE)
 IMPOSSIBLE_TRAVEL_GEO_PROBABILITY = 0.4
 
 
 def _make_dormant_reactivation_anomaly(user: User, profile: dict, now: datetime) -> tuple[LoginEvent, str]:
-    """MR18 "mô hình B" — kiểu bất thường MỚI (không có ở Tuần 7): đăng nhập THÀNH CÔNG NGAY BÂY GIỜ (mới nhất trong
-    toàn bộ lịch sử user) sau khi bị lọc bỏ mọi sự kiện trong `DORMANT_GAP_DAYS` ngày gần nhất (xem main()) — tín hiệu
-    CHÍNH là `minutes_since_last_login`/`logins_last_24h` cực đoan (KHÔNG PHẢI is_new_location/is_new_device như 3
-    kiểu gốc), kèm vị trí MỚI (khác `unusual_location`: ở đó không có yêu cầu gì về thời gian kể từ lần trước)."""
+    """Kiểu bất thường mới (không có): đăng nhập thành công NGAY bây giờ (mới nhất trong
+    toàn bộ lịch sử user) sau khi bị lọc bỏ mọi sự kiện trong `DORMANT_GAP_DAYS` ngày gần nhất (xem main()), tín hiệu
+    chính là `minutes_since_last_login`/`logins_last_24h` cực đoan (không phải is_new_location/is_new_device như 3
+    kiểu gốc), kèm vị trí mới (khác `unusual_location`: ở đó không có yêu cầu gì về thời gian kể từ lần trước)."""
     country, _city, _lat, _lon = profile["home_location"]
     far = random.choice([loc for loc in FAR_LOCATIONS if loc[0] != country])
     ev_country, ev_city, ev_lat, ev_lon = far
@@ -185,9 +185,9 @@ def _make_dormant_reactivation_anomaly(user: User, profile: dict, now: datetime)
 
 
 def _make_impossible_travel_geo_anomaly(user: User, profile: dict, now: datetime) -> list[tuple[LoginEvent, str | None]]:
-    """MR18 "mô hình B" — kiểu bất thường MỚI: 1 lần đăng nhập THÀNH CÔNG bình thường (nhãn False — chỉ để có một mốc
-    "vừa mới đăng nhập" ngay trước đó) rồi NGAY SAU ĐÓ vài phút một lần THÀNH CÔNG khác từ vị trí RẤT XA — tín hiệu
-    CHÍNH là TỔ HỢP `minutes_since_last_login` cực nhỏ VÀ `distance_km_from_home` cực lớn CÙNG LÚC (khác
+    """Kiểu bất thường mới: 1 lần đăng nhập thành công bình thường (nhãn False, chỉ để có một mốc
+    "vừa mới đăng nhập" ngay trước đó) rồi NGAY sau đó vài phút một lần thành công khác từ vị trí rất XA, tín hiệu
+    chính là tổ hợp `minutes_since_last_login` cực nhỏ và `distance_km_from_home` cực lớn cùng lúc (khác
     `unusual_location` một mình: ở đó không có ràng buộc về thời gian kể từ lần trước, có thể xảy ra sau nhiều ngày)."""
     country, city, lat, lon = profile["home_location"]
     far = random.choice([loc for loc in FAR_LOCATIONS if loc[0] != country])
@@ -210,8 +210,8 @@ def _make_impossible_travel_geo_anomaly(user: User, profile: dict, now: datetime
 
 def _make_rapid_fire_burst(user: User, profile: dict, burst_size: int, now: datetime) -> list[tuple[LoginEvent, str | None]]:
     """1 lần đăng nhập bình thường rồi (burst_size - 1) lần dồn dập ngay sau
-    (vài chục giây - vài phút/lần) — bất thường về TỐC ĐỘ, không phải giờ/vị
-    trí/thiết bị. Chỉ các lần SAU lần đầu mới gắn nhãn bất thường (lần đầu
+    (vài chục giây - vài phút/lần), bất thường về tốc độ, không phải giờ/vị
+    trí/thiết bị. Chỉ các lần sau lần đầu mới gắn nhãn bất thường (lần đầu
     tự nó không có gì lạ, chỉ lạ khi có quá nhiều lần theo ngay sau).
     """
     country, city, lat, lon = profile["home_location"]
@@ -254,7 +254,7 @@ def main(reset: bool, seed: int = DEFAULT_SEED, reference_time: datetime = DEFAU
     Base.metadata.create_all(bind=engine)
     db = SessionLocal()
     labels: list[tuple[int, str, bool, str]] = []
-    random.seed(seed)  # MỌI nguồn ngẫu nhiên của bộ sinh (kể cả random_ip của scripts/generate_historical_data) đi qua module `random`
+    random.seed(seed)  # Mọi nguồn ngẫu nhiên của bộ sinh (kể cả random_ip của scripts/generate_historical_data) đi qua module `random`
     now = reference_time
 
     try:
@@ -276,7 +276,7 @@ def main(reset: bool, seed: int = DEFAULT_SEED, reference_time: datetime = DEFAU
 
             normal_events = make_normal_events(user, profile, random.randint(*NORMAL_LOGINS_PER_USER_RANGE), now)
 
-            # MR18 "mô hình B": lọc bỏ mọi sự kiện GẦN ĐÂY trước khi thêm tái kích hoạt "ngủ đông" — nếu không, sự
+            # Lọc bỏ mọi sự kiện gần đây trước khi thêm tái kích hoạt "ngủ đông", nếu không, sự
             # kiện bình thường ngẫu nhiên rơi vào đúng vài chục ngày gần nhất (hoàn toàn có thể, normal_events rải đều
             # trên 90 ngày) sẽ làm hỏng đúng tín hiệu "im lặng lâu ngày" mà kiểu bất thường này cần thể hiện.
             gets_dormant = random.random() < DORMANT_REACTIVATION_PROBABILITY

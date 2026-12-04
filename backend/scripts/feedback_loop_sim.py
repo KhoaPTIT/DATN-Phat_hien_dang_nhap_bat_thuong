@@ -1,33 +1,33 @@
-"""MR15 — "đánh giá bằng phản hồi mô phỏng: báo nhầm giảm bao nhiêu sau K vòng" (checklist). Chạy K vòng liên tiếp trên
-CHÍNH pipeline thật (rule engine + hybrid risk engine, model `hybrid_cp2` thật, SQLite cô lập — cùng hạ tầng
+""""Đánh giá bằng phản hồi mô phỏng: báo nhầm giảm bao nhiêu sau K vòng" (checklist). Chạy K vòng liên tiếp trên
+chính pipeline thật (rule engine + hybrid risk engine, model `hybrid_cp2` thật, SQLite cô lập, cùng hạ tầng
 `scripts/alert_intelligence_sim.py`):
 
-  - Một tài khoản "hay bị báo nhầm" — TÁI DÙNG ĐÚNG kịch bản đối chứng âm đã phát hiện báo nhầm thật ở MR13
-    (`docs/alert-intelligence-v2.md`): lịch sử quen thuộc + đăng nhập từ IP Việt Nam thật — ASN/quốc gia CỰC HIẾM so
-    với phân bố huấn luyện RBA khiến MỘT MÌNH mô hình ML vượt ngưỡng "alert", không rule nào khớp. Mỗi vòng: tài khoản
-    đăng nhập lại (vẫn đúng hành vi thường ngày), NẾU có alert thì mô phỏng quản trị viên bấm "Báo nhầm" (ĐÃ BIẾT chắc
-    đây là báo nhầm — không phải suy đoán, xem MR13), rồi tính lại `threshold_delta` (CHÍNH `compute_delta()` thật,
+  - Một tài khoản "hay bị báo nhầm", tái dùng đúng kịch bản đối chứng âm đã phát hiện báo nhầm thật
+    (`docs/alert-intelligence-v2.md`): lịch sử quen thuộc + đăng nhập từ IP Việt Nam thật, ASN/quốc gia cực hiếm so
+    với phân bố huấn luyện RBA khiến một mình mô hình ML vượt ngưỡng "alert", không rule nào khớp. Mỗi vòng: tài khoản
+    đăng nhập lại (vẫn đúng hành vi thường ngày), nếu có alert thì mô phỏng quản trị viên bấm "Báo nhầm" (đã biết chắc
+    đây là báo nhầm, không phải suy đoán, xem), rồi tính lại `threshold_delta` (chính `compute_delta()` thật,
     xem `_write_risk_profile`).
-  - Một tài khoản "kẻ tấn công thật" (IP trong blocklist), chạy trong DB RIÊNG hoàn toàn (lý do ở `_run_fp_user_rounds`)
-    — đối chứng: ngưỡng thích nghi của tài khoản KHÁC KHÔNG được làm mất khả năng bắt tấn công thật (blocklist_hit GHI ĐÈ, không phụ thuộc ActionBands — nhưng đo
+  - Một tài khoản "kẻ tấn công thật" (IP trong blocklist), chạy trong DB riêng hoàn toàn (lý do ở `_run_fp_user_rounds`)
+, đối chứng: ngưỡng thích nghi của tài khoản khác không được làm mất khả năng bắt tấn công thật (blocklist_hit GHI đè, không phụ thuộc ActionBands, nhưng đo
     trực tiếp thay vì chỉ tin vào thiết kế).
 
 Đo: tỉ lệ vòng có alert (báo nhầm) của tài khoản thứ nhất giảm dần thế nào qua K vòng, và tài khoản thứ hai có bị mất
-phát hiện không (KHÔNG được mất — nếu mất, đó là một phát hiện quan trọng, không phải bịa để có số đẹp).
+phát hiện không (không được mất, nếu mất, đó là một phát hiện quan trọng, không phải bịa để có số đẹp).
 
-⚠️ **Hai phát hiện phụ khi dựng script này (không phải giả thuyết — đo trực tiếp, không suy đoán)**, cả hai đều LẪN
-VÀO hiệu ứng của `threshold_delta` nếu không kiểm soát nên script phải xử lý riêng từng cái:
-  1. Điểm rủi ro TỰ GIẢM đáng kể chỉ sau ĐÚNG MỘT lần đăng nhập thành công bổ sung (đo trực tiếp: 32 → 22/100) — các
-     đặc trưng RBA nhạy với ĐỘ DÀY lịch sử TỔNG THỂ của tài khoản (`u_n_success` và tương tự), không chỉ độ quen với
-     riêng IP/ASN lần đó (đổi sang IP/ASN KHÁC mỗi vòng vẫn giảm tương tự). Xử lý: XOÁ LẠI lịch sử đăng nhập của tài
-     khoản hay báo nhầm về đúng baseline SAU mỗi vòng (`_reset_login_history`, giữ nguyên `UserRiskProfile`).
-  2. DÙ đã xoá lại lịch sử ở trên, điểm vẫn tự trôi nhẹ (32 → 30 → 30 → 29) nếu các vòng cách nhau NHIỀU NGÀY — đặc
-     trưng `u_age_days` ("tuổi" tài khoản = hiện tại trừ lần đăng nhập ĐẦU TIÊN còn lưu) tự tăng theo THỜI GIAN LỊCH
-     của kịch bản dù SỐ DÒNG lịch sử không đổi (mốc "đầu tiên" cố định, "hiện tại" mỗi vòng xa mốc đó hơn). Xử lý:
-     các vòng của tài khoản hay báo nhầm cách nhau vài GIÂY (không phải vài ngày) — đo lại thấy ổn định tuyệt đối.
+**Hai phát hiện phụ khi dựng script này (không phải giả thuyết, đo trực tiếp, không suy đoán)**, cả hai đều lẫn
+vào hiệu ứng của `threshold_delta` nếu không kiểm soát nên script phải xử lý riêng từng cái:
+  1. Điểm rủi ro tự giảm đáng kể chỉ sau đúng một lần đăng nhập thành công bổ sung (đo trực tiếp: 32 → 22/100), các
+     đặc trưng RBA nhạy với độ dày lịch sử tổng thể của tài khoản (`u_n_success` và tương tự), không chỉ độ quen với
+     riêng IP/ASN lần đó (đổi sang IP/ASN khác mỗi vòng vẫn giảm tương tự). Xử lý: xoá lại lịch sử đăng nhập của tài
+     khoản hay báo nhầm về đúng baseline sau mỗi vòng (`_reset_login_history`, giữ nguyên `UserRiskProfile`).
+  2. Dù đã xoá lại lịch sử ở trên, điểm vẫn tự trôi nhẹ (32 → 30 → 30 → 29) nếu các vòng cách nhau nhiều ngày, đặc
+     trưng `u_age_days` ("tuổi" tài khoản = hiện tại trừ lần đăng nhập đầu tiên còn lưu) tự tăng theo thời gian lịch
+     của kịch bản dù số dòng lịch sử không đổi (mốc "đầu tiên" cố định, "hiện tại" mỗi vòng xa mốc đó hơn). Xử lý:
+     các vòng của tài khoản hay báo nhầm cách nhau vài giây (không phải vài ngày), đo lại thấy ổn định tuyệt đối.
 
-Coi cả kịch bản là CÓ KIỂM SOÁT BIẾN NHIỄU để đo đúng một hiệu ứng, không phải mô phỏng hành vi đăng nhập tự nhiên của
-một tài khoản thật qua nhiều ngày — xem thêm ở mục "Giới hạn" trong báo cáo.
+Coi cả kịch bản là có kiểm soát biến nhiễu để đo đúng một hiệu ứng, không phải mô phỏng hành vi đăng nhập tự nhiên của
+một tài khoản thật qua nhiều ngày, xem thêm ở mục "Giới hạn" trong báo cáo.
 
 Chạy: cd backend && venv\\Scripts\\python.exe -m scripts.feedback_loop_sim
 """
@@ -51,8 +51,8 @@ from app.security import hash_password
 
 BASE = datetime(2026, 1, 1, 12, 0, 0, tzinfo=timezone.utc)
 CHROME_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
-HANOI_IP = "210.245.88.1"  # FPT Telecom, GeoIP thật -> VN/Hanoi — IP THẬT đã gây báo nhầm ở MR13 (alert_intelligence_sim.py)
-ATTACKER_IP = "8.8.8.8"  # Google, ASN 15169 — dùng làm IP trong blocklist (đối chứng: tấn công thật)
+HANOI_IP = "210.245.88.1"  # FPT Telecom, GeoIP thật -> VN/Hanoi, IP thật đã gây báo nhầm (alert_intelligence_sim.py)
+ATTACKER_IP = "8.8.8.8"  # Google, ASN 15169, dùng làm IP trong blocklist (đối chứng: tấn công thật)
 K_ROUNDS = 8
 REPORT_PATH = Path(__file__).resolve().parents[2] / "docs" / "feedback-loop.md"
 PAYLOAD_PATH = Path(__file__).resolve().parent.parent / "ml" / "artifacts" / "feedback_loop_sim.json"
@@ -78,7 +78,7 @@ class SimReport:
 
     @property
     def suppressed_from_round(self) -> int | None:
-        """Vòng ĐẦU TIÊN mà tài khoản hay báo nhầm không còn bị báo (và các vòng SAU đó cũng vậy) — None nếu chưa
+        """Vòng đầu tiên mà tài khoản hay báo nhầm không còn bị báo (và các vòng sau đó cũng vậy), None nếu chưa
         bao giờ ngừng trong K vòng đã chạy."""
         for i, r in enumerate(self.rounds):
             if not r.fp_user_alerted and all(not later.fp_user_alerted for later in self.rounds[i:]):
@@ -100,7 +100,7 @@ def _fresh_session_factory():
 
 
 def _wire(session_factory) -> None:
-    """Y hệt scripts/alert_intelligence_sim.py::_wire — xem docstring ở đó."""
+    """Y hệt scripts/alert_intelligence_sim.py::_wire, xem docstring ở đó."""
     import app.detection.pipeline as pipeline_module
     import app.detection.rate_counter as rate_counter_module
     from app.detection import hybrid_runtime, model_registry
@@ -169,9 +169,9 @@ def _add_blocklist(session_factory, ip: str) -> None:
 
 
 def _reset_login_history(session_factory, user_id: int, *, keep_n: int) -> None:
-    """Xoá mọi `LoginEvent` (và `Alert` gắn với chúng) của tài khoản VƯỢT QUÁ `keep_n` dòng ĐẦU TIÊN (theo id) — đưa
+    """Xoá mọi `LoginEvent` (và `Alert` gắn với chúng) của tài khoản vượt quá `keep_n` dòng đầu tiên (theo id), đưa
     lịch sử về đúng baseline gốc trước mỗi vòng, để cô lập hiệu ứng của `threshold_delta` khỏi hiệu ứng "quen dần tự
-    nhiên" (xem docstring module). KHÔNG đụng `UserRiskProfile` — bảng đó phải TIẾP TỤC tích luỹ bình thường."""
+    nhiên" (xem docstring module). Không đụng `UserRiskProfile`, bảng đó phải tiếp tục tích luỹ bình thường."""
     from app.models import Alert, LoginEvent
 
     db = session_factory()
@@ -188,10 +188,10 @@ def _reset_login_history(session_factory, user_id: int, *, keep_n: int) -> None:
 
 
 def _hybrid_alerts_for_user(session_factory, user_id: int) -> list:
-    """Toàn bộ alert `hybrid_risk` của tài khoản, theo id tăng dần. Dùng ĐẾM TRƯỚC/SAU mỗi vòng để biết có alert MỚI
-    hay không — KHÔNG so `Alert.created_at` (server_default=func.now(), giờ THẬT lúc script chạy) với mốc thời gian
-    GIẢ của kịch bản (`round_ts`) — cùng bẫy đã sửa ở MR13/14 (hai "đồng hồ" khác nhau), ở đây né hẳn bằng cách không
-    cần so thời gian: đếm là đủ vì chống trùng lặp CHỈ cập nhật hàng cũ (không tăng số hàng), không bao giờ xoá hàng."""
+    """Toàn bộ alert `hybrid_risk` của tài khoản, theo id tăng dần. Dùng đếm TRƯỚC/SAU mỗi vòng để biết có alert mới
+    hay không, không so `Alert.created_at` (server_default=func.now(), giờ thật lúc script chạy) với mốc thời gian
+    giả của kịch bản (`round_ts`), cùng bẫy đã sửa/14 (hai "đồng hồ" khác nhau), ở đây né hẳn bằng cách không
+    cần so thời gian: đếm là đủ vì chống trùng lặp chỉ cập nhật hàng cũ (không tăng số hàng), không bao giờ xoá hàng."""
     from app.models import Alert
 
     db = session_factory()
@@ -202,12 +202,12 @@ def _hybrid_alerts_for_user(session_factory, user_id: int) -> list:
 
 
 def _write_risk_profile(session_factory, user_id: int, *, feedback_count: int, false_positive_count: int) -> float:
-    """Ghi `UserRiskProfile` từ một tally ĐÃ BIẾT TRƯỚC (theo dõi ngay trong vòng lặp mô phỏng — xem `run_simulation`),
-    KHÔNG gọi lại `scripts.retrain_from_feedback.retrain()` (hàm đó ĐỌC LẠI `Alert.status` từ DB — ở kịch bản này lịch
-    sử `Alert` của tài khoản hay báo nhầm bị XOÁ mỗi vòng để cô lập hiệu ứng "quen dần tự nhiên" khỏi RBA, xem docstring
-    module, nên không còn gì để đọc lại). Vẫn dùng ĐÚNG `compute_delta()` — hàm tính thật, đã kiểm định riêng ở
+    """Ghi `UserRiskProfile` từ một tally đã biết trước (theo dõi ngay trong vòng lặp mô phỏng, xem `run_simulation`),
+    không gọi lại `scripts.retrain_from_feedback.retrain()` (hàm đó đọc lại `Alert.status` từ DB, ở kịch bản này lịch
+    sử `Alert` của tài khoản hay báo nhầm bị xoá mỗi vòng để cô lập hiệu ứng "quen dần tự nhiên" khỏi RBA, xem docstring
+    module, nên không còn gì để đọc lại). Vẫn dùng đúng `compute_delta()`, hàm tính thật, đã kiểm định riêng ở
     `tests/test_adaptive_threshold.py`; `retrain()` (đã kiểm ở `tests/test_retrain_from_feedback.py`) cũng chỉ là một
-    lớp mỏng gọi CHÍNH hàm này trên tally đọc từ DB — nên đây vẫn là mô phỏng ĐÚNG cơ chế thật, chỉ khác NGUỒN của
+    lớp mỏng gọi chính hàm này trên tally đọc từ DB, nên đây vẫn là mô phỏng đúng cơ chế thật, chỉ khác nguồn của
     tally (tự theo dõi thay vì đọc lại DB đã bị xoá vì lý do kiểm soát biến nhiễu nêu trên)."""
     from app.detection.adaptive_threshold import compute_delta
     from app.models import UserRiskProfile
@@ -235,46 +235,46 @@ SEED_HISTORY_COUNT = 10
 
 
 def _run_fp_user_rounds(k_rounds: int) -> list[tuple[bool, float, int]]:
-    """K vòng của tài khoản hay báo nhầm, trong DB RIÊNG hoàn toàn tách khỏi kịch bản kẻ tấn công (xem lý do ở
-    docstring module: hoạt động của MỘT tài khoản khác trong CÙNG DB cũng làm trôi nhẹ đặc trưng độ hiếm TOÀN CỤC của
-    tài khoản này — GlobalCounts, `ml/rba/features.py` — dù không đụng lịch sử CỦA CHÍNH tài khoản; tách DB loại hẳn
+    """K vòng của tài khoản hay báo nhầm, trong DB riêng hoàn toàn tách khỏi kịch bản kẻ tấn công (xem lý do ở
+    docstring module: hoạt động của một tài khoản khác trong cùng DB cũng làm trôi nhẹ đặc trưng độ hiếm toàn cục của
+    tài khoản này, GlobalCounts, `ml/rba/features.py`, dù không đụng lịch sử của chính tài khoản; tách DB loại hẳn
     nguồn nhiễu đó, không chỉ né hiệu ứng "quen dần" của riêng tài khoản). Trả `[(có bị báo?, threshold_delta sau vòng, số phản hồi tích luỹ), ...]`."""
     sf = _fresh_session_factory()
     _wire(sf)
     fp_user_id = _create_user(sf, "user_hay_bao_nham")
-    # Khớp CHÍNH XÁC tham số kịch bản benign_control đã ĐO ĐƯỢC báo nhầm thật ở MR13 (alert_intelligence_sim.py) —
+    # Khớp chính xác tham số kịch bản benign_control đã đo được báo nhầm thật (alert_intelligence_sim.py) -
     # điểm rủi ro ở ngay sát ngưỡng alert_at (31-32/100, xem docs/alert-intelligence-v2.md), đổi tham số dù nhỏ (số
-    # ngày lùi lại) cũng đủ kéo điểm qua/dưới ngưỡng — tự nó là một minh chứng cho việc hệ thống demo đang hiệu chỉnh
-    # SÁT MÉP cho dân số nhỏ này (đúng phát hiện PSI drift đã ghi ở MR12/13), không phải chọn tham số cho ra số đẹp.
+    # ngày lùi lại) cũng đủ kéo điểm qua/dưới ngưỡng, tự nó là một minh chứng cho việc hệ thống demo đang hiệu chỉnh
+    # Sát mép cho dân số nhỏ này (đúng phát hiện PSI drift đã ghi/13), không phải chọn tham số cho ra số đẹp.
     _seed_history(sf, fp_user_id, ip=HANOI_IP, country="VN", when=BASE - timedelta(days=10), count=SEED_HISTORY_COUNT)
 
     results = []
     feedback_count = 0
     false_positive_count = 0
     for k in range(1, k_rounds + 1):
-        # ⚠️ Vài GIÂY/vòng, KHÔNG PHẢI vài ngày — phát hiện phụ THỨ HAI khi dựng script (không phải giả thuyết): dù đã
+        # Vài GIÂY/vòng, không phải vài ngày, phát hiện phụ thứ hai khi dựng script (không phải giả thuyết): dù đã
         # xoá lại lịch sử đăng nhập về baseline mỗi vòng (xem trên), đặc trưng u_age_days ("tuổi" tài khoản = hiện tại
-        # trừ lần đăng nhập ĐẦU TIÊN còn lưu) vẫn tự tăng dần theo THỜI GIAN LỊCH thực của kịch bản dù SỐ DÒNG lịch sử
-        # không đổi (mốc "đầu tiên" cố định, "hiện tại" của mỗi vòng cách xa mốc đó hơn) — đo trực tiếp: cách nhau 1
+        # trừ lần đăng nhập đầu tiên còn lưu) vẫn tự tăng dần theo thời gian lịch thực của kịch bản dù số dòng lịch sử
+        # không đổi (mốc "đầu tiên" cố định, "hiện tại" của mỗi vòng cách xa mốc đó hơn), đo trực tiếp: cách nhau 1
         # NGÀY/vòng khiến điểm tự trôi 32 → 30 → 30 → 29 dù đã xoá lại lịch sử, cách nhau vài GIÂY/vòng thì ổn định
-        # tuyệt đối ở 32 suốt 8 vòng. Dùng giây để cô lập ĐÚNG hiệu ứng của threshold_delta khỏi hiệu ứng này.
+        # tuyệt đối ở 32 suốt 8 vòng. Dùng giây để cô lập đúng hiệu ứng của threshold_delta khỏi hiệu ứng này.
         round_ts = BASE + timedelta(seconds=k)
         alerts_before = len(_hybrid_alerts_for_user(sf, fp_user_id))
         _run_login(username="user_hay_bao_nham", user_id=fp_user_id, ip=HANOI_IP, ts=round_ts)
         alerted = len(_hybrid_alerts_for_user(sf, fp_user_id)) > alerts_before
         if alerted:
             feedback_count += 1
-            false_positive_count += 1  # ĐÃ BIẾT chắc đây là báo nhầm (kịch bản dựng có chủ đích, xem docstring module) — không phải suy đoán
+            false_positive_count += 1  # Đã biết chắc đây là báo nhầm (kịch bản dựng có chủ đích, xem docstring module), không phải suy đoán
         delta = _write_risk_profile(sf, fp_user_id, feedback_count=feedback_count, false_positive_count=false_positive_count)
-        # Đưa lịch sử đăng nhập về đúng baseline TRƯỚC vòng sau — cô lập hiệu ứng threshold_delta khỏi hiệu ứng "quen
-        # dần tự nhiên" của chính RBA (xem docstring module); UserRiskProfile KHÔNG bị đụng tới, tiếp tục tích luỹ.
+        # Đưa lịch sử đăng nhập về đúng baseline trước vòng sau, cô lập hiệu ứng threshold_delta khỏi hiệu ứng "quen
+        # dần tự nhiên" của chính RBA (xem docstring module); UserRiskProfile không bị đụng tới, tiếp tục tích luỹ.
         _reset_login_history(sf, fp_user_id, keep_n=SEED_HISTORY_COUNT)
         results.append((alerted, delta, feedback_count))
     return results
 
 
 def _run_attacker_rounds(k_rounds: int) -> list[tuple[bool, str | None]]:
-    """K vòng của tài khoản bị tấn công thật (IP trong blocklist), trong DB RIÊNG — đối chứng độc lập, không liên quan
+    """K vòng của tài khoản bị tấn công thật (IP trong blocklist), trong DB riêng, đối chứng độc lập, không liên quan
     gì đến ngưỡng thích nghi của tài khoản kia. Trả `[(có bị báo?, hành động), ...]`."""
     sf = _fresh_session_factory()
     _wire(sf)

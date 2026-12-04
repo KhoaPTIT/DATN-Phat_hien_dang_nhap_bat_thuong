@@ -1,9 +1,9 @@
-"""Nguồn danh tiếng cho các luật hạ tầng (MR9): danh sách Tor / datacenter / VPN công khai và blocklist do quản trị viên quản lý.
+"""Nguồn danh tiếng cho các luật hạ tầng: danh sách Tor / datacenter / VPN công khai và blocklist do quản trị viên quản lý.
 
 Danh sách tải bằng `python -m scripts.update_threat_feeds` vào `backend/threat_intel/` (ngoài git, xem docs/rule-catalog.md). Thiếu file thì
-danh sách đó RỖNG và `loaded[...]` = False: luật tương ứng báo "bỏ qua: chưa có danh sách" chứ không báo động sai và không sập.
+danh sách đó rỗng và `loaded[...]` = False: luật tương ứng báo "bỏ qua: chưa có danh sách" chứ không báo động sai và không sập.
 
-⚠️ Danh sách công khai KHÔNG đầy đủ và có thể báo nhầm (VPN doanh nghiệp, đám mây của chính khách hàng): chỉ là tín hiệu tham khảo, nên các luật
+Danh sách công khai không đầy đủ và có thể báo nhầm (VPN doanh nghiệp, đám mây của chính khách hàng): chỉ là tín hiệu tham khảo, nên các luật
 datacenter/VPN mặc định ở chế độ shadow.
 """
 
@@ -21,6 +21,18 @@ from app.detection.engine.types import LoginAttempt
 
 DEFAULT_DIR = Path(__file__).resolve().parents[3] / "threat_intel"
 TOR_FILE, DATACENTER_FILE, VPN_FILE = "tor_exit_ips.txt", "datacenter_cidrs.txt", "vpn_cidrs.txt"
+# Danh sách ASN của nhà cung cấp hosting/đám mây (X4BNet lists_vpn, input/datacenter/ASN.txt): chính là nguồn mà dải CIDR datacenter ở
+# trên được sinh ra. Dải CIDR là bản chiếu không đầy đủ và đổi theo từng lần tải (cùng ASN Zenlayer 21859 mà 98.98.104.104 có trong dải còn
+# 114.114.114.114 thì không, BUG-03), nên IP thuộc một ASN hosting cũng được coi là datacenter.
+DATACENTER_ASN_FILE = "datacenter_asns.txt"
+
+
+def parse_asn(value: str) -> int | None:
+    """'AS21859 # ghi chú' / '21859' -> 21859; dòng không hợp lệ -> None."""
+    token = value.split("#", 1)[0].strip().upper()
+    if token.startswith("AS"):
+        token = token[2:]
+    return int(token) if token.isdigit() else None
 
 
 class CidrSet:
@@ -66,11 +78,14 @@ class ThreatIntel:
     vpn: CidrSet = field(default_factory=CidrSet)
     loaded: dict[str, bool] = field(default_factory=lambda: {"tor": False, "datacenter": False, "vpn": False})
     fetched_at: datetime | None = None  # thời điểm tải bản mới nhất (từ sources.json), nếu có
+    datacenter_asns: frozenset[int] = frozenset()
 
     @classmethod
     def load(cls, directory: Path | str | None = None) -> "ThreatIntel":
         folder = Path(directory) if directory is not None else DEFAULT_DIR
         tor, datacenter, vpn = (_read_lines(folder / name) for name in (TOR_FILE, DATACENTER_FILE, VPN_FILE))
+        asn_lines = _read_lines(folder / DATACENTER_ASN_FILE)
+        datacenter_asns = frozenset(a for a in (parse_asn(line) for line in asn_lines or ()) if a is not None)
         fetched_at = None
         sources = folder / "sources.json"
         if sources.is_file():
@@ -83,15 +98,17 @@ class ThreatIntel:
             tor=frozenset(tor or ()),
             datacenter=CidrSet(datacenter or ()),
             vpn=CidrSet(vpn or ()),
-            loaded={"tor": tor is not None, "datacenter": datacenter is not None, "vpn": vpn is not None},
+            loaded={"tor": tor is not None, "datacenter": datacenter is not None or asn_lines is not None, "vpn": vpn is not None},
             fetched_at=fetched_at,
+            datacenter_asns=datacenter_asns,
         )
 
     def is_tor(self, ip: str) -> bool:
         return ip in self.tor
 
-    def in_datacenter(self, ip: str) -> bool:
-        return ip in self.datacenter
+    def in_datacenter(self, ip: str, asn: int | None = None) -> bool:
+        """IP nằm trong dải CIDR datacenter, hoặc thuộc ASN của nhà cung cấp hosting/đám mây (khi biết ASN)."""
+        return ip in self.datacenter or (asn is not None and asn in self.datacenter_asns)
 
     def in_vpn(self, ip: str) -> bool:
         return ip in self.vpn
@@ -99,7 +116,7 @@ class ThreatIntel:
     def status(self) -> dict:
         return {
             "loaded": dict(self.loaded),
-            "entries": {"tor": len(self.tor), "datacenter": len(self.datacenter), "vpn": len(self.vpn)},
+            "entries": {"tor": len(self.tor), "datacenter": len(self.datacenter), "datacenter_asns": len(self.datacenter_asns), "vpn": len(self.vpn)},
             "fetched_at": None if self.fetched_at is None else self.fetched_at.isoformat(),
         }
 
@@ -122,8 +139,8 @@ class BlockEntry:
 
 
 class Blocklist:
-    """Danh sách chặn do quản trị viên quản lý (IP, dải CIDR, ASN, tên đăng nhập), có thể có hạn dùng. MR12 lưu vào DB; ở đây giữ trong bộ nhớ.
-    Hạn dùng so với thời gian của SỰ KIỆN đang xét (replay cho cùng kết quả như lúc đó)."""
+    """Danh sách chặn do quản trị viên quản lý (IP, dải CIDR, ASN, tên đăng nhập), có thể có hạn dùng. lưu vào DB; ở đây giữ trong bộ nhớ.
+    Hạn dùng so với thời gian của sự kiện đang xét (replay cho cùng kết quả như lúc đó)."""
 
     def __init__(self) -> None:
         self._entries: dict[tuple[str, str], BlockEntry] = {}
@@ -153,7 +170,7 @@ class Blocklist:
         return self._entries.pop((kind, self._normalize(kind, value)), None) is not None
 
     def add_entry(self, entry: BlockEntry) -> None:
-        """Ghi thẳng một `BlockEntry` đã dựng sẵn (ví dụ từ hàng của bảng `blocklist` trong DB, MR12) — không tính lại
+        """Ghi thẳng một `BlockEntry` đã dựng sẵn (ví dụ từ hàng của bảng `blocklist` trong DB), không tính lại
         `expires_at` từ `ttl` như `add()`, vì DB đã lưu mốc tuyệt đối. Giá trị coi như đã chuẩn hoá (được ghi bởi `add()`
         ở lần tạo), nên không gọi lại `_normalize`."""
         self._entries[(entry.kind, entry.value)] = entry

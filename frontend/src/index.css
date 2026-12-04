@@ -1,7 +1,5 @@
 :root {
-  /* Bảng màu cho ứng dụng quản trị bảo mật — trung tính + 1 màu nhấn xanh
-     dương (tin cậy, chuyên nghiệp), tách biệt hẳn bảng màu mặc định của
-     Vite template (đã bỏ — không hợp cho dashboard dữ liệu). */
+  /* Bảng màu: nền trung tính, màu nhấn xanh dương. */
   --text: #334155;
   --text-h: #0f172a;
   --text-muted: #64748b;
@@ -117,4 +115,21 @@ button:disabled {
   background: var(--border);
   color: var(--text-muted);
   cursor: not-allowed;
+}
+
+/* Cột kết quả đăng nhập trong các bảng log */
+.result-ok {
+  color: var(--success);
+  font-weight: 500;
+}
+
+.result-fail {
+  color: var(--danger);
+  font-weight: 500;
+}
+
+/* Biểu đồ (Recharts) nhận focus khi bấm chuột: bỏ khung viền lúc đó, vẫn giữ khi di chuyển bằng bàn phím. */
+.recharts-wrapper:focus:not(:focus-visible),
+.recharts-surface:focus:not(:focus-visible) {
+  outline: none;
 }

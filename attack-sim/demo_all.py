@@ -64,20 +64,20 @@ def scenarios(base_url: str, delay: str) -> list[tuple[str, str, str, callable]]
          "cảnh báo 'Đoán và dò mật khẩu' (username_enumeration); IP nguồn bị KHOÁ — các lần cuối nhận 423; panel 'Khoá tạm & chặn' có IP",
          lambda: _script("credential_stuffing.py", *common)),
         ("Đoán trúng mật khẩu sau chuỗi sai", "5 lần sai rồi 1 lần đúng vào user012 từ IP 203.0.113.30",
-         "lần đúng KHÔNG vào được: phải nhập OTP (success_after_failures), hoặc bị khoá hẳn nếu mô hình học máy cũng thấy lạ — điểm ML phụ "
-         "thuộc giờ/thứ lúc chạy nên có lúc ra OTP, có lúc ra khoá",
+         "lần đúng KHÔNG vào được: phải nhập OTP (success_after_failures). Mật khẩu đúng nên tối đa là OTP, không khoá: chủ tài khoản "
+         "qua được bằng mã, kẻ chỉ có mật khẩu thì không",
          lambda: _script("success_after_fail.py", "--target", "user012", "--correct-password", PASSWORD, *common)),
         ("Di chuyển bất khả thi", "user013 đăng nhập ở TP.HCM rồi vài giây sau ở Brisbane (Úc)",
-         "cảnh báo 'Cách ~6.500 km chỉ sau 0 phút' (impossible_travel), lần thứ hai bị khoá, bản đồ vẽ đường nối",
+         "cảnh báo 'Cách ~6.500 km chỉ sau 0 phút' (impossible_travel), lần thứ hai phải nhập OTP, bản đồ vẽ đường nối",
          lambda: _script("impossible_travel.py", "--target", "user013", "--password", PASSWORD, *common)),
         ("Đăng nhập qua Tor", f"user014 đăng nhập ĐÚNG mật khẩu từ nút thoát Tor {tor_ip}",
-         "cảnh báo 'Danh tiếng hạ tầng' (tor_exit) — mật khẩu đúng vẫn bị khoá",
+         "cảnh báo 'Danh tiếng hạ tầng' (tor_exit) — Tor là bằng chứng mạnh nên mật khẩu đúng vẫn bị khoá",
          lambda: print(f"  user014 từ {tor_ip}: {_login(base_url, 'user014', PASSWORD, tor_ip)}")),
         ("Công cụ tự động (script)", "user015 bị thử mật khẩu bằng script python-httpx từ IP 203.0.113.50",
-         "cảnh báo 'Tự động hoá' (scripted_client) — khoá ngay lần thử đầu",
+         "cảnh báo 'Tự động hoá' (scripted_client) — chặn IP nguồn ngay lần thử đầu (sai mật khẩu nên chặn nguồn, user015 không bị khoá)",
          lambda: _script("brute_force.py", "--target", "user015", "--attempts", "2", "--tool-ua", "--source-ip", "203.0.113.50", *common)),
         ("Mật khẩu đúng nhưng qua datacenter + thiết bị lạ", f"user016 đăng nhập ĐÚNG mật khẩu từ máy chủ thuê {datacenter_ip}",
-         "phải nhập OTP (hoặc bị khoá nếu điểm vượt 70) — cảnh báo 'Danh tiếng hạ tầng': người có mật khẩu bị lộ thường giấu nguồn bằng VPN/VPS",
+         "phải nhập OTP — cảnh báo 'Danh tiếng hạ tầng': người có mật khẩu bị lộ thường giấu nguồn bằng VPN/VPS",
          lambda: print(f"  user016 từ {datacenter_ip}: {_login(base_url, 'user016', PASSWORD, datacenter_ip)}")),
     ]
 

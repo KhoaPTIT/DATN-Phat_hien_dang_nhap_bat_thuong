@@ -1,11 +1,11 @@
-# Data card — bộ dữ liệu RBA
+# Data card: bộ dữ liệu RBA
 
-**Login Data Set for Risk-Based Authentication** — dùng cho giai đoạn mở rộng AI (MR1–MR19, xem [`checklist.md`](checklist.md)).
+**Login Data Set for Risk-Based Authentication**: dùng cho giai đoạn mở rộng AI (–, xem [`checklist.md`](checklist.md)).
 
 ## 1. Nguồn, giấy phép, trích dẫn
 
 - Kaggle: `dasgroup/rba-dataset`.
-- Giấy phép **CC BY 4.0** — bắt buộc trích dẫn bài báo gốc trong mọi báo cáo/slide dùng bộ dữ liệu này:
+- Giấy phép **CC BY 4.0**, bắt buộc trích dẫn bài báo gốc trong mọi báo cáo/slide dùng bộ dữ liệu này:
 
   > Stephan Wiefling, Paul René Jørgensen, Sigurd Thunem, Luigi Lo Iacono.
   > *Pump Up Password Security! Evaluating and Enhancing Risk-Based Authentication on a Real-World Large-Scale Online Service.*
@@ -13,7 +13,7 @@
 
 - Mô hình baseline mà bộ dữ liệu được thiết kế để tái lập: Freeman et al., *Who Are You? A Statistical Approach to Measuring User Authenticity*, NDSS 2016 (doi:10.14722/ndss.2016.23240).
 
-## 2. Bản chất: dữ liệu TỔNG HỢP, không phải log thật
+## 2. Bản chất: dữ liệu tổng hợp, không phải log thật
 
 Theo README của bộ dữ liệu:
 
@@ -31,10 +31,10 @@ Quét toàn bộ file `rba-dataset.csv` (8,43 GiB giải nén, đọc theo chunk
 
 | Chỉ số | Giá trị |
 |---|---|
-| Số dòng | **31.269.264** (README ghi ">33 triệu"; `index` liên tục nên không mất dòng khi đọc — xem phát hiện MR2 bên dưới) |
+| Số dòng | **31.269.264** (README ghi ">33 triệu"; `index` liên tục nên không mất dòng khi đọc, xem phát hiện bên dưới) |
 | Số user (User ID khác nhau) | 4.304.857 |
 | Khoảng thời gian | 2020-02-03 12:43 → 2021-02-28 23:59 |
-| Đăng nhập thành công | 12.541.442 (40,1%) — phần lớn thất bại là lưu lượng tấn công |
+| Đăng nhập thành công | 12.541.442 (40,1%), phần lớn thất bại là lưu lượng tấn công |
 | `Is Attack IP` = true | 3.096.977 dòng (9,9%) nhưng chỉ **82.975 IP khác nhau** |
 | `Is Account Takeover` = true | **141 dòng / 138 user** (0,00045%) |
 | ATO: đăng nhập thành công | 140 / 141 |
@@ -45,11 +45,11 @@ Quét toàn bộ file `rba-dataset.csv` (8,43 GiB giải nén, đọc theo chunk
 | Loại thiết bị | mobile 19,64M · desktop 7,93M · bot 2,03M · unknown 0,87M · tablet 0,80M · rỗng 1.526 |
 | Quốc gia | 229 giá trị; NO 42,3%, US 27,8%, RU 5,4%, BR 3,8%, DE 2,9% |
 
-Các ca ATO xuất hiện theo cụm (ví dụ 6 ca từ Romania trong ~30 phút ngày 10/02/2020, cùng vài ASN) — cơ sở dữ liệu cho tính năng gom chiến dịch (MR14).
+Các ca ATO xuất hiện theo cụm (ví dụ 6 ca từ Romania trong ~30 phút ngày 10/02/2020, cùng vài ASN), cơ sở dữ liệu cho tính năng gom chiến dịch.
 
-### Phát hiện khi khảo sát toàn bộ Parquet (MR2)
+### Phát hiện khi khảo sát toàn bộ Parquet
 
-- **File nhất quán:** đúng 31.269.264 dòng, `index` liên tục 0…31.269.263, không lần nào thời gian đi lùi (file đã sắp theo thời gian). README ghi ">33 triệu" — chênh lệch không do mất dòng khi đọc; nguyên nhân chưa rõ.
+- **File nhất quán:** đúng 31.269.264 dòng, `index` liên tục 0…31.269.263, không lần nào thời gian đi lùi (file đã sắp theo thời gian). README ghi ">33 triệu", chênh lệch không do mất dòng khi đọc; nguyên nhân chưa rõ.
 - **45% dữ liệu là một "user" không có thật:** `-4324475583306591935` có 14.025.899 sự kiện, **0% thành công**, 2,05 triệu IP và 11.694 ASN khác nhau, 227 quốc gia → là "thùng chứa" các lần thử vào **tài khoản không tồn tại** (trong hệ thống của dự án tương ứng `user_id = NULL`). Chỉ 11,8% dòng của nó bị gắn `Is Attack IP`.
 - **Một client tự động thử lại liên tục:** `6998943612473066845` có 70.028 sự kiện, 0% thành công, chỉ 4 IP, 1 quốc gia, 1 thiết bị.
 - **Nhãn `Is Attack IP` nhất quán tuyệt đối theo IP:** 82.975 IP tấn công, không IP nào có nhãn lẫn → chia theo nhóm IP là hợp lệ.
@@ -77,19 +77,19 @@ Các ca ATO xuất hiện theo cụm (ví dụ 6 ca từ Romania trong ~30 phút
 
 ## 5. Artifact đã biết
 
-- 7.291.335 dòng (23,3%) có IP dạng `10.0.0.0/8` — giá trị nhân tạo do xung đột lúc sinh dữ liệu (README).
-- 1.457.824 dòng (4,66%) có ASN ≥ 500000 — nhân tạo (README).
-- Hai User ID khổng lồ (14 triệu và 70 nghìn sự kiện, đều 0% thành công) không phải người dùng thật — loại khỏi mẫu user nhưng vẫn ở trong Parquet đầy đủ để tính đặc trưng cấp IP/ASN (xem mục 3).
+- 7.291.335 dòng (23,3%) có IP dạng `10.0.0.0/8`, giá trị nhân tạo do xung đột lúc sinh dữ liệu (README).
+- 1.457.824 dòng (4,66%) có ASN ≥ 500000, nhân tạo (README).
+- Hai User ID khổng lồ (14 triệu và 70 nghìn sự kiện, đều 0% thành công) không phải người dùng thật, loại khỏi mẫu user nhưng vẫn ở trong Parquet đầy đủ để tính đặc trưng cấp IP/ASN (xem mục 3).
 - Lệch số dòng giữa README (>33M) và số đếm được (31,27M): đã đối chiếu, `index` liên tục, không mất dòng khi đọc.
 
 ## 6. Quy tắc sử dụng trong dự án
 
 1. Không tuyên bố "dữ liệu thật"; luôn dùng cách nói ở mục 2.
 2. Không dùng địa lý, giờ trong ngày, RTT, region/city từ RBA. Phần địa lý-thời gian (impossible travel, giờ, khoảng cách) huấn luyện và đánh giá trên **simulator của dự án** (`backend/ml/generate_dataset.py`).
-3. Nhãn `Is Attack IP` chia train/val/test **theo nhóm IP** (không cho cùng một IP tấn công xuất hiện ở cả tập huấn luyện và tập đánh giá) để mô hình không học thuộc blocklist — chi tiết ở mục 8.
+3. Nhãn `Is Attack IP` chia train/val/test **theo nhóm IP** (không cho cùng một IP tấn công xuất hiện ở cả tập huấn luyện và tập đánh giá) để mô hình không học thuộc blocklist, chi tiết ở mục 8.
 4. ATO chỉ có 141 mẫu: dùng để **đánh giá**, kèm khoảng tin cậy bootstrap; không bao giờ vào tập huấn luyện. Chỉ 38 ca nằm ở giai đoạn "tương lai" (09–11/2020) so với train/val; con số công bố chính phải dùng 38 ca này, số trên cả 141 ca là "nhìn lại" và lạc quan hơn.
 5. `Is Attack IP` không được làm đặc trưng đầu vào của ML; danh sách IP tấn công chỉ xuất hiện ở lớp rule (blocklist), mô phỏng theo thời gian.
-6. Kết quả trên RBA không suy ra được cho hệ thống khác — ghi rõ trong báo cáo.
+6. Kết quả trên RBA không suy ra được cho hệ thống khác: ghi rõ trong báo cáo.
 
 ## 7. Cách đọc dữ liệu
 
@@ -98,7 +98,7 @@ Các ca ATO xuất hiện theo cụm (ví dụ 6 ca từ Romania trong ~30 phút
 - Kiểm tra môi trường: `cd backend && venv\Scripts\python.exe -m ml.check_env`.
 - Dữ liệu mẫu/Parquet sinh ra nằm trong `backend/ml/data/rba/` (đã ignore, không commit).
 
-## 8. Pipeline dữ liệu (MR2)
+## 8. Pipeline dữ liệu
 
 ```bash
 cd backend
@@ -119,8 +119,8 @@ venv\Scripts\python.exe -m ml.rba.sample   # -> rba_sample.parquet (~30 giây) +
 | val | 199.114 | 84.812 | 1.996 | 393 | 6,3% | 78,7% |
 | test | 610.050 | 172.253 | 5.709 | 644 | 5,9% | 78,8% |
 | late | 544.002 | 166.425 | 7.137 | 585 | **8,1%** | 76,6% |
-| excluded | 112.274 | 46.500 | 112.274 | 7.957 | — | 59,6% |
-| ato | 141 | 138 | 77 | 57 | — | 99,3% |
+| excluded | 112.274 | 46.500 | 112.274 | 7.957 | - | 59,6% |
+| ato | 141 | 138 | 77 | 57 | - | 99,3% |
 
 - **Cột `weight`:** vì val/test chỉ giữ 15% IP tấn công, tỉ lệ tấn công thô ở đó (≈1%) thấp hơn tự nhiên chỉ do cách chia. Trọng số `1/(tỉ lệ nhóm IP)` cho dòng tấn công phục hồi tỉ lệ tự nhiên (≈5,9% ở cả train/val/test, khớp nhau). Mọi chỉ số phụ thuộc tỉ lệ (precision, PR-AUC, số cảnh báo/ngày) phải tính **có trọng số**; recall tại FPR cố định không phụ thuộc.
 - **ATO theo giai đoạn:** train 86 · val 17 · **test 38** · late 0.

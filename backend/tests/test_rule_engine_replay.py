@@ -1,4 +1,4 @@
-"""MR9 — bộ replay: số đo theo luật và theo nhãn, luật bị bỏ qua/lỗi, thứ tự thời gian, giới hạn, báo cáo, bộ chuyển đổi bảng login_events."""
+"""Bộ replay: số đo theo luật và theo nhãn, luật bị bỏ qua/lỗi, thứ tự thời gian, giới hạn, báo cáo, bộ chuyển đổi bảng login_events."""
 
 import json
 from datetime import datetime, timedelta, timezone

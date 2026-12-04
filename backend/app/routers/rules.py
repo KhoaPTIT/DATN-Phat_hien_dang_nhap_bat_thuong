@@ -1,12 +1,12 @@
-"""GET /rules — danh sách MỌI luật (`app/detection/engine/registry.py`) kèm trạng thái HIỆU LỰC hiện tại (mặc định của
-sổ đăng ký GHÉP với ghi đè quản trị viên, nếu có). PUT/DELETE /rules/{id} — checklist MR17 "chỉnh ngưỡng và bật/tắt
+"""GET /rules, danh sách mọi luật (`app/detection/engine/registry.py`) kèm trạng thái hiệu lực hiện tại (mặc định của
+sổ đăng ký ghép với ghi đè quản trị viên, nếu có). PUT/DELETE /rules/{id}, "chỉnh ngưỡng và bật/tắt
 rule từ giao diện admin".
 
-Trước MR17, luồng thật (`POST /login`) luôn chấm bằng MẶC ĐỊNH của sổ đăng ký — `RuleConfig` (JSON file) chỉ dùng cho
-hiệu chỉnh/replay ngoại tuyến (MR9-10), không có đường nào ghi đè luồng thật. Từ đây, ghi đè lưu ở bảng `rule_overrides`
-(DB, không phải file) — nhất quán với cách `blocklist`/`user_risk_profiles` đã lưu cấu hình có thể đổi lúc chạy.
+Trước đây, luồng thật (`POST /login`) luôn chấm bằng mặc định của sổ đăng ký, `RuleConfig` (JSON file) chỉ dùng cho
+hiệu chỉnh/replay ngoại tuyến, không có đường nào ghi đè luồng thật. Từ đây, ghi đè lưu ở bảng `rule_overrides`
+(DB, không phải file), nhất quán với cách `blocklist`/`user_risk_profiles` đã lưu cấu hình có thể đổi lúc chạy.
 
-Yêu cầu JWT admin hợp lệ (nhiệm vụ 5.1).
+Yêu cầu JWT admin hợp lệ.
 """
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -93,7 +93,7 @@ def update_rule(rule_id: str, payload: RuleUpdateRequest, db: Session = Depends(
 
 @router.delete("/rules/{rule_id}", response_model=RuleOut)
 def reset_rule(rule_id: str, db: Session = Depends(get_db), admin: dict = Depends(require_admin)):
-    """Khôi phục MẶC ĐỊNH của sổ đăng ký — xoá hẳn hàng ghi đè (khác `PUT` với `{}` — không đổi gì)."""
+    """Khôi phục mặc định của sổ đăng ký, xoá hẳn hàng ghi đè (khác `PUT` với `{}`, không đổi gì)."""
     if rule_id not in REGISTRY:
         raise HTTPException(status_code=404, detail="Không thấy luật")
     spec = REGISTRY[rule_id]

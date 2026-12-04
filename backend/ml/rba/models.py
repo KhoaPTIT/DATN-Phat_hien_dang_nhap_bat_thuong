@@ -1,11 +1,11 @@
-"""Mô hình cho bộ RBA (MR6): LightGBM có giám sát; kNN-distance và Autoencoder không giám sát.
+"""Mô hình cho bộ RBA: LightGBM có giám sát; kNN-distance và Autoencoder không giám sát.
 
-Mọi mô hình là một hàm `frame -> điểm` (càng cao càng đáng ngờ) để đi qua đúng khung đánh giá MR4.
+Mọi mô hình là một hàm `frame -> điểm` (càng cao càng đáng ngờ) để đi qua đúng khung đánh giá.
 
-Nguồn nhãn cho học có giám sát (KHÔNG BAO GIỜ dùng 141 ca ATO thật để học hay chọn mô hình):
-  - `Is Attack IP` (train, chia theo nhóm IP): lưu lượng tấn công hàng loạt — dò mật khẩu, nhồi thông tin đăng nhập.
-  - Kẻ tấn công MÔ PHỎNG (ml/rba/attackers.py, nạn nhân giai đoạn train): tấn công vào tài khoản có lịch sử với
-    mật khẩu đúng — kiểu tấn công mà nhãn IP không có. ATO thật chỉ dùng để đánh giá cuối cùng.
+Nguồn nhãn cho học có giám sát (không bao giờ dùng 141 ca ATO thật để học hay chọn mô hình):
+  - `Is Attack IP` (train, chia theo nhóm IP): lưu lượng tấn công hàng loạt, dò mật khẩu, nhồi thông tin đăng nhập.
+  - Kẻ tấn công mô phỏng (ml/rba/attackers.py, nạn nhân giai đoạn train): tấn công vào tài khoản có lịch sử với
+    mật khẩu đúng, kiểu tấn công mà nhãn IP không có. ATO thật chỉ dùng để đánh giá cuối cùng.
 Chọn siêu tham số / dừng sớm / hiệu chỉnh chỉ dùng phân vùng `val`; `test` và `late` chỉ để báo cáo.
 """
 
@@ -159,8 +159,8 @@ def _positive_weights(n_positive: int, negative_weight: float, prior: float) -> 
 
 
 def simulated_attacker_sets(df: pd.DataFrame, attackers: pd.DataFrame, prior: float = 0.02, negative_cap: int = 600_000, seed: int = RANDOM_STATE):
-    """Dương tính: kẻ tấn công mô phỏng của giai đoạn tương ứng. Âm tính: đăng nhập hợp lệ THÀNH CÔNG của tài khoản ĐÃ CÓ LỊCH SỬ
-    cùng giai đoạn (cùng loại dòng như lúc đánh giá — `cur_success` và "tài khoản mới" không thành lối tắt). `prior`: tỉ lệ tấn công giả định."""
+    """Dương tính: kẻ tấn công mô phỏng của giai đoạn tương ứng. Âm tính: đăng nhập hợp lệ thành công của tài khoản đã có lịch sử
+    cùng giai đoạn (cùng loại dòng như lúc đánh giá, `cur_success` và "tài khoản mới" không thành lối tắt). `prior`: tỉ lệ tấn công giả định."""
     out = []
     for partition in ("train", "val"):
         negatives = _split_rows(df, partition)
@@ -179,7 +179,7 @@ def simulated_attacker_sets(df: pd.DataFrame, attackers: pd.DataFrame, prior: fl
 
 def combined_sets(df: pd.DataFrame, attackers: pd.DataFrame, rho: float = 0.5, seed: int = RANDOM_STATE):
     """Một mô hình cho cả hai kiểu tấn công. Âm tính: mọi dòng không thuộc IP tấn công/ATO. Dương tính: dòng IP tấn công
-    (trọng số dân số) + kẻ tấn công mô phỏng với TỔNG trọng số = rho × tổng trọng số dương của IP tấn công."""
+    (trọng số dân số) + kẻ tấn công mô phỏng với tổng trọng số = rho × tổng trọng số dương của IP tấn công."""
     out = []
     for partition in ("train", "val"):
         rows = _split_rows(df, partition)
@@ -203,7 +203,7 @@ _COUNT_LIKE = [
 
 
 class FeaturePreprocessor:
-    """log1p cho đặc trưng đếm, điền giá trị thiếu bằng trung vị của tập học, chuẩn hoá — giống hệt Isolation Forest MR5."""
+    """log1p cho đặc trưng đếm, điền giá trị thiếu bằng trung vị của tập học, chuẩn hoá, giống hệt Isolation Forest."""
 
     def _log(self, x: np.ndarray) -> np.ndarray:
         x = x.copy()
@@ -231,7 +231,7 @@ def _legit_train_sample(df: pd.DataFrame, rows: int, seed: int) -> pd.DataFrame:
 
 
 class KnnDistanceScorer:
-    """Điểm = khoảng cách trung bình tới k láng giềng gần nhất trong một tập tham chiếu các đăng nhập BÌNH THƯỜNG (train).
+    """Điểm = khoảng cách trung bình tới k láng giềng gần nhất trong một tập tham chiếu các đăng nhập bình thường (train).
     Không dùng nhãn để học (nhãn chỉ để loại các dòng đã biết là tấn công khỏi tập tham chiếu). Cùng họ với LOF nhưng
     không chuẩn hoá theo mật độ cục bộ nên chạy được trên hàng triệu dòng bằng phép nhân ma trận (BLAS)."""
 

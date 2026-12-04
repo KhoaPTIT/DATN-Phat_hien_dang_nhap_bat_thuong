@@ -2,39 +2,59 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 
 import { apiClient } from "../services/api";
-import { actionLabel, alertTitle, evidenceGroupLabel, incidentAction } from "../services/risk";
+import { actionLabel, alertTitle, evidenceGroupLabel, familyLabel, incidentAction, ML_FAMILIES } from "../services/risk";
 import "./AlertListPanel.css";
 
 const PAGE_SIZE = 15;
-const EMPTY_FILTERS = { attack_family: "", rule_id: "", campaign_id: "", status: "" };
+const EMPTY_FILTERS = { attack_family: "", rule_id: "", status: "" };
 
 function buildParams(filters) {
   const params = { page: 1, page_size: PAGE_SIZE };
   if (filters.attack_family) params.attack_family = filters.attack_family;
   if (filters.rule_id) params.rule_id = filters.rule_id;
-  if (filters.campaign_id) params.campaign_id = filters.campaign_id;
   if (filters.status) params.status = filters.status;
   return params;
 }
 
-// Danh sách cảnh báo (GET /alerts), cập nhật tức thời qua WebSocket.
-// - "Đúng"/"Báo nhầm" (POST /alerts/{id}/feedback) chỉ ghi nhận phản hồi; ngưỡng thích nghi được tính lại định kỳ bởi
-//   backend/scripts/retrain_from_feedback.py.
-// - Khi đang lọc, không tự chèn cảnh báo mới từ WebSocket vì cảnh báo đó chưa chắc khớp bộ lọc.
-// - Một cảnh báo = một sự cố: lần thử mới của sự cố đang mở gửi lại cùng `id`, thay hàng cũ và đưa lên đầu.
+// Nhóm luật theo danh mục, giữ thứ tự của GET /rules.
+function groupRules(rules) {
+  const groups = new Map();
+  for (const rule of rules) {
+    if (!groups.has(rule.category)) groups.set(rule.category, []);
+    groups.get(rule.category).push(rule);
+  }
+  return [...groups.entries()];
+}
+
+// Danh sách cảnh báo (GET /alerts), cập nhật qua WebSocket.
+// - Nút "Đúng"/"Báo nhầm" chỉ ghi phản hồi; ngưỡng riêng của tài khoản được backend tính lại định kỳ.
+// - Đang lọc thì không tự chèn cảnh báo mới vì chưa chắc nó khớp bộ lọc.
+// - Cảnh báo của cùng một sự cố có cùng id: thay dòng cũ và đưa lên đầu.
 export default function AlertListPanel({ latestAlert }) {
   const [alerts, setAlerts] = useState(null);
   const [error, setError] = useState(null);
   const [submittingId, setSubmittingId] = useState(null);
   const [filters, setFilters] = useState(EMPTY_FILTERS);
+  const [rules, setRules] = useState([]);
   const hasActiveFilters = Object.values(filters).some((v) => v !== "");
+  const ruleGroups = groupRules(rules);
+
+  // Danh sách luật cho ô lọc (tên tiếng Việt, gửi đi mã luật). Không tải được thì ô lọc luật chỉ còn "tất cả".
+  useEffect(() => {
+    apiClient
+      .get("/rules")
+      .then((res) => setRules(res.data))
+      .catch(() => {});
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
     apiClient
       .get("/alerts", { params: buildParams(filters) })
       .then((res) => {
-        if (!cancelled) setAlerts(res.data.items);
+        if (cancelled) return;
+        setAlerts(res.data.items);
+        setError(null); // lỗi tạm thời không được dính lại sau lần tải thành công
       })
       .catch(() => {
         if (!cancelled) setError("Không tải được cảnh báo.");
@@ -71,14 +91,35 @@ export default function AlertListPanel({ latestAlert }) {
     <section className="dashboard-panel" aria-label="Danh sách cảnh báo">
       <h2>Cảnh báo</h2>
       <div className="alert-list__filters">
-        <input type="text" placeholder="Họ tấn công..." value={filters.attack_family} onChange={(e) => updateFilter("attack_family", e.target.value)} />
-        <input type="text" placeholder="Mã rule..." value={filters.rule_id} onChange={(e) => updateFilter("rule_id", e.target.value)} />
-        <input
-          type="number"
-          placeholder="ID chiến dịch..."
-          value={filters.campaign_id}
-          onChange={(e) => updateFilter("campaign_id", e.target.value)}
-        />
+        <select value={filters.attack_family} onChange={(e) => updateFilter("attack_family", e.target.value)}>
+          <option value="">Loại tấn công: tất cả</option>
+          <optgroup label="Theo luật">
+            {ruleGroups.map(([category]) => (
+              <option key={category} value={category}>
+                {category}
+              </option>
+            ))}
+          </optgroup>
+          <optgroup label="Theo mô hình học máy">
+            {ML_FAMILIES.map((family) => (
+              <option key={family} value={family}>
+                {familyLabel(family)}
+              </option>
+            ))}
+          </optgroup>
+        </select>
+        <select value={filters.rule_id} onChange={(e) => updateFilter("rule_id", e.target.value)}>
+          <option value="">Luật: tất cả</option>
+          {ruleGroups.map(([category, items]) => (
+            <optgroup key={category} label={category}>
+              {items.map((rule) => (
+                <option key={rule.id} value={rule.id}>
+                  {rule.title}
+                </option>
+              ))}
+            </optgroup>
+          ))}
+        </select>
         <select value={filters.status} onChange={(e) => updateFilter("status", e.target.value)}>
           <option value="">Trạng thái: tất cả</option>
           <option value="open">Chưa xử lý</option>
@@ -121,7 +162,7 @@ export default function AlertListPanel({ latestAlert }) {
                     <ul>
                       {evidence.map((c) => (
                         <li key={c.source}>
-                          {c.label} — {Math.round(c.weight * 100)}% <span className="alert-list__evidence-group">({evidenceGroupLabel(c.group)})</span>
+                          {c.label.replace(/[.\s]+$/, "")}: {Math.round(c.weight * 100)}% <span className="alert-list__evidence-group">({evidenceGroupLabel(c.group)})</span>
                         </li>
                       ))}
                     </ul>
@@ -131,10 +172,10 @@ export default function AlertListPanel({ latestAlert }) {
                   {alert.status === "open" ? (
                     <>
                       <button type="button" disabled={submittingId === alert.id} onClick={() => submitFeedback(alert.id, true)}>
-                        👍 Đúng
+                        Đúng
                       </button>
                       <button type="button" disabled={submittingId === alert.id} onClick={() => submitFeedback(alert.id, false)}>
-                        👎 Báo nhầm
+                        Báo nhầm
                       </button>
                     </>
                   ) : (

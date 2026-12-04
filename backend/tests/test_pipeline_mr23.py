@@ -1,6 +1,6 @@
-"""MR23 — một sự cố = một cảnh báo, một điểm rủi ro; pipeline 5 bước, mỗi khối một SAVEPOINT. Kiểm qua CHÍNH pipeline thật
+"""Một sự cố = một cảnh báo, một điểm rủi ro; pipeline 5 bước, mỗi khối một SAVEPOINT. Kiểm qua chính pipeline thật
 (`run_detection_pipeline`) với hồ sơ dự phòng (trọng số 5%, không mô hình ML) và tầng 3 tắt: mọi hành động đến từ luật
-xác định, không lẫn điểm mô hình — cùng hạ tầng với test_pipeline_mr21.py."""
+xác định, không lẫn điểm mô hình, cùng hạ tầng với test_pipeline_mr21.py."""
 
 import asyncio
 from datetime import datetime, timedelta, timezone
@@ -45,7 +45,7 @@ def _block(db, ip=BLOCKED_IP):
 
 
 def test_the_e2e_tc1_attack_is_exactly_one_alert_listing_all_its_evidence(db_session):
-    """Điều kiện "xong" của MR23 (E2E TC1: 5 lần sai rồi 1 lần đúng vào một tài khoản)."""
+    """Điều kiện "xong" (E2E TC1: 5 lần sai rồi 1 lần đúng vào một tài khoản)."""
     user = _user(db_session)
     for i in range(5):
         _login("alice", user.id, success=False, minutes=i * 0.5)
@@ -59,13 +59,13 @@ def test_the_e2e_tc1_attack_is_exactly_one_alert_listing_all_its_evidence(db_ses
     assert {"brute_force", "success_after_failures"} <= set(alert.explanation["evidence"])
     assert alert.explanation["evidence"]["success_after_failures"]["fails_before"] == 5
     assert alert.rule_id == "success_after_failures"  # luật đã ép hành động nặng nhất
-    assert "Sự cố gồm 2 lần thử" in alert.message
+    assert "Gồm 2 lần thử" in alert.message
     assert db_session.query(ResponseAction).filter(ResponseAction.action == "step_up").count() == 1
     AlertOut.model_validate(alert)  # API trả được nguyên cảnh báo (không còn `alert_type`)
 
 
 def test_an_attack_that_changes_technique_midway_stays_one_incident(db_session):
-    """Trước MR23 khoá gộp gồm cả họ tấn công: dò mật khẩu rồi đăng nhập từ IP trong blocklist ra HAI cảnh báo."""
+    """Trước đây khoá gộp gồm cả họ tấn công: dò mật khẩu rồi đăng nhập từ IP trong blocklist ra hai cảnh báo."""
     user = _user(db_session)
     _block(db_session)
     for i in range(5):
@@ -80,7 +80,7 @@ def test_an_attack_that_changes_technique_midway_stays_one_incident(db_session):
 
 
 def test_the_incident_window_slides_with_the_latest_attempt(db_session):
-    """Tấn công chậm (mỗi 10 phút một lần, kéo dài 1 giờ) vẫn là MỘT sự cố — trước MR23 cửa sổ tính từ lần ĐẦU TIÊN nên
+    """Tấn công chậm (mỗi 10 phút một lần, kéo dài 1 giờ) vẫn là một sự cố, trước đây cửa sổ tính từ lần đầu tiên nên
     cứ quá 15 phút lại mở cảnh báo mới. Nghỉ quá 15 phút thì là sự cố mới."""
     user = _user(db_session)
     _block(db_session)
@@ -108,13 +108,13 @@ def test_a_resolved_incident_is_not_reopened_by_a_new_attempt(db_session):
 
 def test_a_failure_after_the_alert_is_written_leaves_no_half_written_incident(db_session, monkeypatch):
     """SAVEPOINT của khối chấm điểm: lỗi ở bước phản ứng (sau khi cảnh báo đã được ghi) huỷ cả cảnh báo lẫn điểm của lần
-    thử, lần thử vẫn được ghi. Trước MR23 khối chỉ có try/except: SQLite giữ lại cảnh báo nửa vời, còn Postgres huỷ CẢ giao
-    dịch ở lần commit cuối — mất luôn lần thử."""
+    thử, lần thử vẫn được ghi. Trước đây khối chỉ có try/except: SQLite giữ lại cảnh báo nửa vời, còn Postgres huỷ cả giao
+    dịch ở lần commit cuối, mất luôn lần thử."""
 
     import app.detection.pipeline as pipeline_module
 
-    # ⚠️ KHÔNG dùng monkeypatch.undo() để "bỏ lỗi" giữa test: nó gỡ luôn các patch của fixture db_session/fake_redis
-    # (SessionLocal của pipeline, client Redis) và lần thử sau sẽ ghi vào Postgres/Redis DEV thật — đã xảy ra khi viết test này.
+    # Không dùng monkeypatch.undo() để "bỏ lỗi" giữa test: nó gỡ luôn các patch của fixture db_session/fake_redis
+    # (SessionLocal của pipeline, client Redis) và lần thử sau sẽ ghi vào Postgres/Redis DEV thật, đã xảy ra khi viết test này.
     broken = {"on": True}
     real_respond = pipeline_module._respond
 
@@ -167,7 +167,7 @@ def test_the_websocket_payload_has_the_same_fields_as_the_alerts_api(db_session)
 
 def test_a_late_or_back_dated_attempt_never_joins_an_incident_from_its_future(db_session):
     """Cửa sổ chặn cả hai phía. Thiếu chặn trên, một lần thử ghi lùi ngày (nạp lại, đồng thời) đã gộp vào cảnh báo xảy ra
-    sau nó nhiều tháng — tìm ra khi viết chính file test này."""
+    sau nó nhiều tháng, tìm ra khi viết chính file test này."""
     user = _user(db_session)
     _block(db_session)
     _login("alice", user.id, success=False, minutes=60 * 24 * 30, ip=BLOCKED_IP)  # sự cố một tháng sau

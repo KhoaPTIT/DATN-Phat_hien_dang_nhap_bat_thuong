@@ -1,4 +1,4 @@
-"""Chia train/val/test/late cho bộ RBA (MR2).
+"""Chia train/val/test/late cho bộ RBA.
 
 Hai trục độc lập, gộp thành cột `partition`:
 
@@ -11,7 +11,7 @@ Hai trục độc lập, gộp thành cột `partition`:
      tập kiểm tra khả năng chịu trôi phân phối (không có ATO).
 2. Nhóm IP tấn công (`ip_group`): mỗi IP trong danh sách tấn công thuộc đúng một
    nhóm train/val/test (băm ổn định theo IP). Một dòng tấn công chỉ vào tập huấn
-   luyện/đánh giá khi nhóm IP của nó khớp với giai đoạn thời gian — mô hình không
+   luyện/đánh giá khi nhóm IP của nó khớp với giai đoạn thời gian, mô hình không
    thể "học thuộc" IP tấn công ở train rồi được chấm điểm trên chính IP đó ở
    test (blocklist ngầm). "late" dùng chung nhóm IP với "test" (cả hai chỉ để
    đánh giá, không huấn luyện).

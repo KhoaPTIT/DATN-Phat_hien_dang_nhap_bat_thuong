@@ -1,4 +1,4 @@
-"""MR3 — đặc tả đặc trưng v2: ngữ nghĩa từng nhóm, tính tay trên các ca nhỏ."""
+"""Đặc tả đặc trưng v2: ngữ nghĩa từng nhóm, tính tay trên các ca nhỏ."""
 
 import math
 

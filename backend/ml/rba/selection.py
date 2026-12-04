@@ -1,27 +1,27 @@
-"""Chốt mô hình ở CP2 (MR8b):  python -m ml.rba.selection [search|train|all]
+"""Chốt mô hình ở CP2: python -m ml.rba.selection [search|train|all]
 
 Chủ dự án đã duyệt ba việc ở CP2 (docs/checklist.md, D1 và D2):
 
-  D1. `gbm_attacker_sim` chỉ dùng nhóm đặc trưng QUAN HỆ VỚI LỊCH SỬ TÀI KHOẢN (`novelty`, `freeman`, `rhythm`, `history`; 28 đặc trưng).
-      Không có tìm kiếm và không dựa vào kết quả huấn luyện: kiểm định dấu vân tay CÓ ĐIỀU KIỆN (ml/rba/audit.py `conditional`) cho thấy hạ
+  D1. `gbm_attacker_sim` chỉ dùng nhóm đặc trưng QUAN hệ với lịch sử tài khoản (`novelty`, `freeman`, `rhythm`, `history`; 28 đặc trưng).
+      Không có tìm kiếm và không dựa vào kết quả huấn luyện: kiểm định dấu vân tay có điều kiện (ml/rba/audit.py `conditional`) cho thấy hạ
       tầng IP và độ hiếm còn tách được đăng nhập giả khỏi đăng nhập hợp lệ dùng IP mới; hai nhóm đó vốn do `ip_tan_cong` và `bat_thuong` đảm nhiệm.
-  D2a. Isolation Forest (không nhãn): loại trừ lùi từng nhóm đặc trưng, đo trên 92 ca ATO QUÁ KHỨ (trước 09/2020) so với đăng nhập hợp lệ thành
-      công của val. 38 ca ATO tương lai KHÔNG tham gia chọn (chỉ để báo cáo cuối) — nhưng đã bị nhìn ở MR7, phải ghi rõ khi báo cáo.
+  D2a. Isolation Forest (không nhãn): loại trừ lùi từng nhóm đặc trưng, đo trên 92 ca ATO quá khứ (trước 09/2020) so với đăng nhập hợp lệ thành
+      công của val. 38 ca ATO tương lai không tham gia chọn (chỉ để báo cáo cuối), nhưng đã bị nhìn, phải ghi rõ khi báo cáo.
   D2b. `gbm_attack_ip`: cùng loại trừ lùi, đo bằng PR-AUC của nhãn IP tấn công trên val (không dùng ATO).
 
-Loại trừ lùi (`backward_select`): mỗi vòng thử bỏ MỘT nhóm còn lại; nhận nhóm cho điểm tốt nhất chỉ khi hiệu số so với cấu hình hiện tại
-DƯƠNG một cách có ý nghĩa (cận dưới một phía của bootstrap GHÉP CẶP trên cùng các cụm dương tính lấy lại mẫu > 0); dừng khi không còn nhóm nào
+Loại trừ lùi (`backward_select`): mỗi vòng thử bỏ một nhóm còn lại; nhận nhóm cho điểm tốt nhất chỉ khi hiệu số so với cấu hình hiện tại
+dương một cách có ý nghĩa (cận dưới một phía của bootstrap ghép cặp trên cùng các cụm dương tính lấy lại mẫu > 0); dừng khi không còn nhóm nào
 đạt hoặc hết số vòng tối đa (mặc định 2, mức 5%) để hạn chế chọn theo nhiễu của 92 ca.
 
-PHỦ QUYẾT THEO `late` (`late_guard`, thêm SAU KHI đã thấy kết quả MR8b — nói rõ để chủ dự án có thể đảo lại): thay đổi đặc trưng chọn trên val bị loại nếu
+Phủ quyết theo `late` (`late_guard`, thêm sau khi đã thấy kết quả nói rõ để chủ dự án có thể đảo lại): thay đổi đặc trưng chọn trên val bị loại nếu
 recall@FPR 1% ở `attack_ip/late` (12/2020–02/2021, giai đoạn phân phối trôi, không dùng để chọn) giảm có ý nghĩa (cận trên một phía của hiệu số ghép cặp < 0).
 Lý do: mục đích của `gbm_attack_ip` là chạy được nhiều tháng sau khi huấn luyện; cải thiện +0,007 PR-AUC trên một tháng val không đáng đổi lấy suy giảm khi trôi. Chỉ áp dụng
 được cho `gbm_attack_ip` (Isolation Forest không có ATO ở `late`; `gbm_attacker_sim` không qua tìm kiếm).
 
-⚠️ ATO của bộ RBA tổng hợp đến từ nhà mạng/quốc gia cực hiếm (dấu hiệu nhân tạo, docs/ml-holdout-ablation.md mục 5.1): chọn nhóm đặc trưng để bắt
-ATO của bộ dữ liệu này thiên về nhóm phát hiện độ hiếm — kết quả chọn là đúng cho dữ liệu này, chưa chắc đúng ngoài đời.
+ATO của bộ RBA tổng hợp đến từ nhà mạng/quốc gia cực hiếm (dấu hiệu nhân tạo, docs/ml-holdout-ablation.md mục 5.1): chọn nhóm đặc trưng để bắt
+ATO của bộ dữ liệu này thiên về nhóm phát hiện độ hiếm, kết quả chọn là đúng cho dữ liệu này, chưa chắc đúng ngoài đời.
 
-Mô hình cuối lưu cùng thư mục với mô hình MR6 nhưng có hậu tố `_cp2` (`hybrid_cp2`, `gbm_attack_ip_cp2`, `gbm_attacker_sim_cp2`, `isolation_forest_cp2`)
+Mô hình cuối lưu cùng thư mục với mô hình nhưng có hậu tố `_cp2` (`hybrid_cp2`, `gbm_attack_ip_cp2`, `gbm_attacker_sim_cp2`, `isolation_forest_cp2`)
 để so trước/sau trong cùng một bảng (`python -m ml.rba.report ...`).
 """
 
@@ -51,7 +51,7 @@ ALL_GROUPS = tuple(FEATURE_GROUPS)
 ALPHA = 0.05
 MAX_ROUNDS = 2
 N_BOOT = 300
-FOREST_KWARGS = dict(n_estimators=100, max_samples=1024, sample_rows=200_000)  # như ablation MR7: nhẹ để thử nhiều cấu hình
+FOREST_KWARGS = dict(n_estimators=100, max_samples=1024, sample_rows=200_000)  # như ablation nhẹ để thử nhiều cấu hình
 
 METRICS: dict[str, Callable] = {
     "roc_auc": M.roc_auc,
@@ -84,7 +84,7 @@ def _metric_value(metric: str, scores: np.ndarray, y: np.ndarray, weight: np.nda
 def paired_bootstrap(
     y: np.ndarray, score_a: np.ndarray, score_b: np.ndarray, weight: np.ndarray, cluster: np.ndarray, metric: str, n_boot: int = N_BOOT, seed: int = 0
 ) -> np.ndarray:
-    """Các giá trị `metric(b) − metric(a)` qua `n_boot` lần lấy lại mẫu CÙNG các cụm dương tính cho cả hai mô hình (ghép cặp: mô hình
+    """Các giá trị `metric(b) − metric(a)` qua `n_boot` lần lấy lại mẫu cùng các cụm dương tính cho cả hai mô hình (ghép cặp: mô hình
     tốt hơn ở ca khó nào thì được ghi nhận ở đúng ca đó, nên hiệu số ổn định hơn hai khoảng tin cậy riêng lẻ). Như `metrics.evaluate`, chỉ lấy
     mẫu lại phía dương tính; tham chiếu âm tính cố định."""
     y = np.asarray(y, dtype=bool)
@@ -166,7 +166,7 @@ def backward_select(
 
 
 def past_ato_task(df: pd.DataFrame) -> Task:
-    """Tập chọn ngoài cho Isolation Forest: ATO QUÁ KHỨ (trước `VAL_END`, không warm-up) so với đăng nhập hợp lệ thành công của val. ATO tương lai
+    """Tập chọn ngoài cho Isolation Forest: ATO quá khứ (trước `VAL_END`, không warm-up) so với đăng nhập hợp lệ thành công của val. ATO tương lai
     (09–11/2020) không có ở đây. Âm tính lấy ở val (Isolation Forest học từ train nên âm tính val là ngoài mẫu)."""
     frame = df[~df["in_warmup"]]
     ato = frame[frame["is_ato"] & (frame["ts"] < splits.VAL_END)]
@@ -219,16 +219,16 @@ def late_guard(df: pd.DataFrame, old_scorer, new_scorer, n_boot: int = N_BOOT, a
 
 
 def train_final(df: pd.DataFrame, trainval: pd.DataFrame, forest_groups: Sequence[str], attack_ip_groups: Sequence[str], log=print, rounds: int = 1500, forest_kwargs: dict | None = None) -> dict:
-    """Huấn luyện ba thành phần với đặc trưng đã chốt, dựng hybrid (hiệu chỉnh lại trên val), lưu với hậu tố `_cp2` cạnh mô hình MR6."""
+    """Huấn luyện ba thành phần với đặc trưng đã chốt, dựng hybrid (hiệu chỉnh lại trên val), lưu với hậu tố `_cp2` cạnh mô hình."""
     out = models.ARTIFACT_DIR
     out.mkdir(parents=True, exist_ok=True)
     started = time.time()
 
     ip_features = groups_features(attack_ip_groups)
-    baseline_ip = models.GbmScorer.load("gbm_attack_ip")  # bản MR6, 50 đặc trưng (python -m ml.rba.train)
+    baseline_ip = models.GbmScorer.load("gbm_attack_ip")  # bản trước, 50 đặc trưng (python -m ml.rba.train)
     guard = None
     if ip_features == list(FEATURE_NAMES):
-        gbm_ip = baseline_ip  # cuộc chọn không bỏ nhóm nào: giữ nguyên bản MR6
+        gbm_ip = baseline_ip  # cuộc chọn không bỏ nhóm nào: giữ nguyên bản trước
         log(f"  [{time.time() - started:4.0f}s] gbm_attack_ip: giữ bản MR6 (không bỏ nhóm nào)")
     else:
         ip_train, ip_val = models.attack_ip_sets(df)

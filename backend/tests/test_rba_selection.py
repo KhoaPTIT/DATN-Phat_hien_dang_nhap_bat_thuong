@@ -1,4 +1,4 @@
-"""MR8b — chốt mô hình ở CP2: loại trừ lùi có kiểm định ghép cặp, tập chọn ATO quá khứ, đặc trưng quan hệ với lịch sử, huấn luyện mô hình cuối."""
+"""Chốt mô hình ở CP2: loại trừ lùi có kiểm định ghép cặp, tập chọn ATO quá khứ, đặc trưng quan hệ với lịch sử, huấn luyện mô hình cuối."""
 
 import numpy as np
 import pandas as pd
@@ -150,7 +150,7 @@ def test_attack_ip_selection_scores_on_validation_and_can_only_drop_groups(world
 
 
 def _save_mr6_baseline(world, directory):
-    """Bản MR6 của gbm_attack_ip (50 đặc trưng) mà `train_final` nạp làm đối chứng và làm phương án dự phòng khi bị phủ quyết."""
+    """Bản của gbm_attack_ip (50 đặc trưng) mà `train_final` nạp làm đối chứng và làm phương án dự phòng khi bị phủ quyết."""
     ip_train, ip_val = Mo.attack_ip_sets(world)
     Mo.train_gbm("gbm_attack_ip", FEATURE_NAMES, ip_train, ip_val, params={"num_threads": 2, "num_leaves": 15, "min_data_in_leaf": 20}, rounds=40, early_stopping=10).save(directory)
 

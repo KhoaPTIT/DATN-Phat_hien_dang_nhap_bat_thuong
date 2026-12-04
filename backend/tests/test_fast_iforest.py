@@ -1,4 +1,4 @@
-"""MR20 — ml/fast_iforest.py: bộ chấm Isolation Forest nhanh phải cho kết quả TRÙNG TỪNG BIT với sklearn, và tự rơi về
+"""Ml/fast_iforest.py: bộ chấm Isolation Forest nhanh phải cho kết quả trùng từng BIT với sklearn, và tự rơi về
 sklearn (trả None) khi không chứng minh được điều đó."""
 
 import os

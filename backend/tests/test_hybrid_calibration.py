@@ -1,4 +1,4 @@
-"""MR11 — kiểu dữ liệu của hồ sơ hybrid risk engine: hiệu chỉnh đơn điệu, trọng số luật, ngưỡng hành động, round-trip JSON."""
+"""Kiểu dữ liệu của hồ sơ hybrid risk engine: hiệu chỉnh đơn điệu, trọng số luật, ngưỡng hành động, round-trip JSON."""
 
 import json
 
@@ -88,7 +88,7 @@ def test_rule_weights_round_trips():
 
 
 def test_a_profile_from_before_mr21_with_an_override_list_still_loads():
-    """MR21 bỏ `override_rule_ids` (thay bằng `min_action` của luật) — hồ sơ cũ còn khoá đó vẫn phải nạp được, khoá bị bỏ qua."""
+    """ Bỏ `override_rule_ids` (thay bằng `min_action` của luật), hồ sơ cũ còn khoá đó vẫn phải nạp được, khoá bị bỏ qua."""
     legacy = {"weights": {"brute_force": {"weight": 0.1, "calibrated": True, "n": 5, "ci95": None}}, "override_rule_ids": ["blocklist_hit"], "default_weight": 0.05}
     weights = RuleWeights.from_dict(legacy)
     assert weights.weight_of("brute_force") == 0.1 and "override_rule_ids" not in weights.to_dict()
@@ -124,7 +124,7 @@ def test_bands_round_trip_through_json():
     assert ActionBands.from_dict(json.loads(json.dumps(bands.to_dict()))) == bands
 
 
-# ------------------------------------------------------------------------------------------------ MR22: nguồn ml_geo
+# ------------------------------------------------------------------------------------------------ nguồn ml_geo
 
 RBA_BANDS = ActionBands(32, 58, 70)  # ngưỡng của hồ sơ rba_calibrated.json
 
@@ -150,7 +150,7 @@ def test_geo_probability_survives_extreme_margins():
 
 
 def test_the_geo_cap_means_the_geo_model_plus_one_more_alert_worthy_signal_reaches_step_up():
-    """Định nghĩa của trần: noisy-OR(trần, alert_at) = step_up_at — một mình chỉ cảnh báo, thêm một tín hiệu độc lập đủ
+    """Định nghĩa của trần: noisy-OR(trần, alert_at) = step_up_at, một mình chỉ cảnh báo, thêm một tín hiệu độc lập đủ
     cảnh báo thì mới yêu cầu xác thực thêm."""
     cap = geo_cap(RBA_BANDS)
     assert cap == pytest.approx(1 - 0.42 / 0.68)  # 0,382 với ngưỡng 32/58
@@ -199,7 +199,7 @@ def test_a_profile_without_bands_is_rejected():
         HybridProfile.from_dict({"rule_weights": {}})
 
 
-# ------------------------------------------------------------------------------------------------ MR26: độ lệch miền
+# ------------------------------------------------------------------------------------------------ độ lệch miền
 
 
 def test_domain_shift_round_trips_and_old_profiles_without_it_still_load():

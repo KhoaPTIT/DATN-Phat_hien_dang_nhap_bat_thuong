@@ -1,12 +1,12 @@
-"""Rule engine v2 (MR9): sổ đăng ký luật, kho cửa sổ thời gian, nguồn danh tiếng, bộ máy chấm và bộ replay.
+"""Rule engine v2: sổ đăng ký luật, kho cửa sổ thời gian, nguồn danh tiếng, bộ máy chấm và bộ replay.
 
 Dùng:
 
     from app.detection.engine import LoginAttempt, RuleEngine
 
-    engine = RuleEngine()                       # mặc định của sổ đăng ký; RuleConfig.from_file(...) để ghi đè
+    engine = RuleEngine() # mặc định của sổ đăng ký; RuleConfig.from_file(...) để ghi đè
     result = engine.evaluate(LoginAttempt(ts=..., username="alice", success=False, ip="1.2.3.4"))
-    for hit in result.enforced:                 # luật ở chế độ shadow nằm ở result.shadowed
+    for hit in result.enforced: # luật ở chế độ shadow nằm ở result.shadowed
         print(hit.rule_id, hit.severity, hit.message)
 
 Danh mục luật (tự sinh từ sổ đăng ký): docs/rule-catalog.md.

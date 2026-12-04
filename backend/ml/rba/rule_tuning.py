@@ -1,22 +1,22 @@
-"""Tinh chỉnh ngưỡng luật trên train RBA, báo cáo trên test (MR10).
+"""Tinh chỉnh ngưỡng luật trên train RBA, báo cáo trên test.
 
     cd backend
-    venv\\Scripts\\python.exe -m ml.rba.rule_tuning collect     # MỘT lượt replay toàn bộ RBA (~30 phút): mức "bậc thang" của mọi luật cho mọi dòng của mẫu ML
-    venv\\Scripts\\python.exe -m ml.rba.rule_tuning tune        # chọn bậc trên train, đo trên val/test/late -> docs/rule-tuning.md + hồ sơ cấu hình luật
+    venv\\Scripts\\python.exe -m ml.rba.rule_tuning collect # một lượt replay toàn bộ RBA (~30 phút): mức "bậc thang" của mọi luật cho mọi dòng của mẫu ML
+    venv\\Scripts\\python.exe -m ml.rba.rule_tuning tune # chọn bậc trên train, đo trên val/test/late -> docs/rule-tuning.md + hồ sơ cấu hình luật
 
-THIẾT KẾ (tại sao không chạy lại engine cho từng bộ ngưỡng):
+thiết kế (tại sao không chạy lại engine cho từng bộ ngưỡng):
 
-  Mỗi luật có một "bậc thang" (`Ladder`): dãy bộ tham số xếp từ LỎNG đến CHẶT sao cho các lần khớp lồng nhau (khớp ở bậc chặt ⇒ khớp ở mọi bậc lỏng hơn). Engine chạy MỘT lần trên toàn bộ
+  Mỗi luật có một "bậc thang" (`Ladder`): dãy bộ tham số xếp từ lỏng đến chặt sao cho các lần khớp lồng nhau (khớp ở bậc chặt ⇒ khớp ở mọi bậc lỏng hơn). Engine chạy một lần trên toàn bộ
   luồng RBA; với mỗi dòng thuộc mẫu ML, `collect_levels` hỏi cùng hàm luật ở từng bậc (`RuleEngine.probe`) và ghi lại số bậc mà luật còn khớp. Sau đó chọn bậc là phép tính trên mảng, không
-  cần chạy lại engine. Các dòng KHÔNG thuộc mẫu chỉ đi qua `RuleEngine.observe` (cập nhật trạng thái, không chạy luật): 91% số dòng, gồm 45% là lần thử vào tên không tồn tại.
+  cần chạy lại engine. Các dòng không thuộc mẫu chỉ đi qua `RuleEngine.observe` (cập nhật trạng thái, không chạy luật): 91% số dòng, gồm 45% là lần thử vào tên không tồn tại.
 
-  Đánh giá trên ĐÚNG các dòng, trọng số và định nghĩa dương/âm của khung đánh giá ML (`eval_tasks`): tài khoản có thật trong mẫu phân tầng, trọng số dân số `pop_weight`, dòng tấn công theo
+  Đánh giá trên đúng các dòng, trọng số và định nghĩa dương/âm của khung đánh giá ML (`eval_tasks`): tài khoản có thật trong mẫu phân tầng, trọng số dân số `pop_weight`, dòng tấn công theo
   nhóm IP của giai đoạn. Nhờ đó số của luật và số của mô hình so được trực tiếp, và bảng chồng lấn (rule_overlap.py) dùng cùng dòng.
 
-  Chọn bậc: CHỈ trên phân vùng train — bậc LỎNG NHẤT có tỉ lệ khớp trên dòng bình thường ≤ ngân sách (mặc định 5 lần khớp trên 10.000 đăng nhập hợp lệ thành công, đặt trước khi xem kết quả);
+  Chọn bậc: chỉ trên phân vùng train, bậc lỏng nhất có tỉ lệ khớp trên dòng bình thường ≤ ngân sách (mặc định 5 lần khớp trên 10.000 đăng nhập hợp lệ thành công, đặt trước khi xem kết quả);
   recall không tham gia chọn (lỏng hơn thì recall không giảm) nên nhãn tấn công/ATO không chọn ngưỡng, chỉ định nghĩa "dòng bình thường". val/test/late/ATO chỉ để báo cáo.
 
-GIỚI HẠN đã biết: quét MỘT chiều cho mỗi luật (các tham số còn lại giữ nguyên mặc định; luật hai điều kiện quét dọc một tia tỉ lệ), số tên khác nhau tối đa 200 (`indexes.CAP`), dòng không nhãn coi là
+Giới hạn đã biết: quét một chiều cho mỗi luật (các tham số còn lại giữ nguyên mặc định; luật hai điều kiện quét dọc một tia tỉ lệ), số tên khác nhau tối đa 200 (`indexes.CAP`), dòng không nhãn coi là
 bình thường nên số khớp trên chúng là cận trên của báo nhầm, và kết quả chỉ nói về RBA (tổng hợp).
 """
 
@@ -66,7 +66,7 @@ _NO_SPRAY_ASN = {"asn_min_users": 1_000_000}
 
 @dataclass(frozen=True)
 class Ladder:
-    """Dãy bộ tham số của MỘT luật (hoặc một phạm vi của luật) từ lỏng đến chặt. `fixed` áp cho mọi bậc (tắt phạm vi còn lại); `default_rung` (từ 1) là bậc trùng với mặc định của luật."""
+    """Dãy bộ tham số của một luật (hoặc một phạm vi của luật) từ lỏng đến chặt. `fixed` áp cho mọi bậc (tắt phạm vi còn lại); `default_rung` (từ 1) là bậc trùng với mặc định của luật."""
 
     name: str
     rule_id: str
@@ -132,7 +132,7 @@ LADDERS: tuple[Ladder, ...] = (
     Ladder("scripted_client", "scripted_client", ({},), default_rung=1, note="không có tham số quét được (danh sách chuỗi công cụ cố định)"),
 )
 
-# Bậc thang KHÔNG đưa vào hồ sơ cấu hình dù chọn được bậc, kèm lý do. Quyết định này được đưa ra SAU khi thấy chúng không giữ được ngoài train (docs/rule-tuning.md mục 1 nói rõ điều đó và
+# Bậc thang không đưa vào hồ sơ cấu hình dù chọn được bậc, kèm lý do. Quyết định này được đưa ra sau khi thấy chúng không giữ được ngoài train (docs/rule-tuning.md mục 1 nói rõ điều đó và
 # đưa số liệu); lý do là cơ chế chứ không phải kết quả test: số tuyệt đối theo nhà mạng phụ thuộc lưu lượng, còn số ngày ngủ đông tăng theo tuổi của log.
 PROFILE_EXCLUDED = {
     "credential_stuffing/asn": "số lần sai và số tên tuyệt đối của một nhà mạng phụ thuộc lưu lượng của nó, mà lưu lượng thay đổi theo thời gian; cần điều kiện tương đối (tỉ lệ sai) chứ không phải ngưỡng tuyệt đối",
@@ -215,7 +215,7 @@ def save_levels(levels: np.ndarray, sample_row_ids: np.ndarray, ladders: Sequenc
 
 
 def load_frame(levels_path: Path = LEVELS_PARQUET, ladders: Sequence[Ladder] = LADDERS) -> pd.DataFrame:
-    """Bảng mô hình (chỉ các cột cần), trọng số dân số và mức bậc thang của từng dòng — cùng dòng với khung đánh giá ML."""
+    """Bảng mô hình (chỉ các cột cần), trọng số dân số và mức bậc thang của từng dòng, cùng dòng với khung đánh giá ML."""
     columns = ["row_id", "ts", "user_id", "stratum", "forced", "partition", "weight", "is_attack_ip", "is_ato", "in_warmup", "cur_success", "u_n_success"]
     df = pq.read_table(MODEL_TABLE_PARQUET, columns=columns).to_pandas()
     df = df.merge(pq.read_table(SAMPLE_PARQUET, columns=["row_id", "ip"]).to_pandas(), on="row_id", how="left")
@@ -228,7 +228,7 @@ def load_frame(levels_path: Path = LEVELS_PARQUET, ladders: Sequence[Ladder] = L
 
 
 class Part:
-    """Các mảng của MỘT phân vùng (đã bỏ dòng warm-up) và phép đo tỉ lệ khớp / recall có trọng số dân số, đúng định nghĩa của `eval_tasks.attack_ip/<phân vùng>`."""
+    """Các mảng của một phân vùng (đã bỏ dòng warm-up) và phép đo tỉ lệ khớp / recall có trọng số dân số, đúng định nghĩa của `eval_tasks.attack_ip/<phân vùng>`."""
 
     def __init__(self, frame: pd.DataFrame, part: str):
         mask = ((frame["partition"] == part) & ~frame["in_warmup"]).to_numpy()
@@ -306,7 +306,7 @@ def rung_rows(frame: pd.DataFrame, ladder: Ladder, parts: Mapping[str, Part], at
 
 
 def select_rung(rows: Sequence[RungRow], budget: float, parts: Sequence[str] = ("train",)) -> int | None:
-    """Bậc LỎNG NHẤT có fa10k ≤ ngân sách ở MỌI phân vùng trong `parts` (mặc định chỉ train — quy trình đặt trước; `("train", "val")` là quy trình sửa, xem docs/rule-tuning.md mục 1);
+    """Bậc lỏng nhất có fa10k ≤ ngân sách ở mọi phân vùng trong `parts` (mặc định chỉ train, quy trình đặt trước; `("train", "val")` là quy trình sửa, xem docs/rule-tuning.md mục 1);
     None nếu ngay cả bậc chặt nhất vượt ngân sách (luật không dùng được ở ngân sách này)."""
     for row in rows:
         if all(row.by_part[part]["fa10k"] <= budget for part in parts):

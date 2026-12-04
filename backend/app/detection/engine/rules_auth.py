@@ -1,9 +1,7 @@
 """Nhóm "Đoán và dò mật khẩu": dò một tài khoản, nhồi thông tin đăng nhập, rải mật khẩu chậm, dò phân tán, dò danh sách tài khoản, thành công sau chuỗi sai.
 
-Hai luật đầu (`brute_force`, `credential_stuffing`) là luật tầng 1 gốc (Tuần 3) với NGƯỠNG MẶC ĐỊNH GIỮ NGUYÊN, được nâng cấp:
-`credential_stuffing` thêm phạm vi ASN, nới ngưỡng khi thấy xoay User-Agent và loại trừ khi tỉ lệ thành công cao (cổng NAT của cơ quan).
-Từ MR21 tầng 1 (và điểm cộng tay của tầng 2) bị xoá, chỉ còn các luật ở đây: luật xác định mang `min_action` để vẫn tự cảnh
-báo được dù trọng số hiệu chỉnh trên RBA thấp (xem docstring `app/detection/hybrid/combine.py`).
+`credential_stuffing` có phạm vi ASN, nới ngưỡng khi thấy xoay User-Agent và loại trừ khi tỉ lệ thành công cao (cổng NAT của cơ quan).
+Luật xác định mang `min_action` để vẫn tự cảnh báo được dù trọng số hiệu chỉnh trên RBA thấp (xem `app/detection/hybrid/combine.py`).
 """
 
 from __future__ import annotations
@@ -24,18 +22,18 @@ CATEGORY = "Đoán và dò mật khẩu"
     category=CATEGORY,
     severity="high",
     techniques=("T1110.001",),
-    description="Nhiều lần đăng nhập sai vào CÙNG một tên đăng nhập trong thời gian ngắn (đoán mật khẩu), từ bất kỳ IP nào.",
+    description="Nhiều lần đăng nhập sai vào cùng một tên đăng nhập trong thời gian ngắn (đoán mật khẩu), từ bất kỳ IP nào.",
     params=(
         Param("threshold", 5, "số lần sai tối thiểu để báo", "lần", 2, 1000),
         Param("window_s", 300, "độ dài cửa sổ", "giây", 10, _DAY),
     ),
     min_action="alert",
     notes=(
-        "Ngưỡng và cửa sổ là luật tầng 1 gốc (docs/api-contract.md mục 6, giả định chưa đối chiếu). Khớp ở MỖI lần sai từ lần thứ `threshold` trở đi; "
-        "gộp cảnh báo trùng là việc của MR13. Hành động tối thiểu `alert` (MR21, chốt ở MR25): chỉ hiện cho quản trị, không cản người dùng. Cái giá "
-        "đo trên bộ đánh giá MR24: 1,85% lần thử hợp lệ — toàn bộ là chính chủ quên mật khẩu (sai 5–6 lần), ca mà số lần sai một mình KHÔNG phân "
+        "Ngưỡng và cửa sổ theo docs/api-contract.md mục 6 (giả định chưa đối chiếu với dữ liệu thật). Khớp ở mỗi lần sai từ lần thứ `threshold` "
+        "trở đi; cảnh báo trùng được gộp thành một sự cố. Hành động tối thiểu `alert`: chỉ hiện cho quản trị, không cản người dùng. Cái giá "
+        "đo trên bộ kịch bản có nhãn: 1,85% lần thử hợp lệ, toàn bộ là chính chủ quên mật khẩu (sai 5–6 lần), ca mà số lần sai một mình không phân "
         "biệt được với dò mật khẩu ngắn (5–12 lần). Bỏ mức ép thì 30% biến thể dò mật khẩu từ IP dân cư Việt Nam bằng trình duyệt thường không còn "
-        "được luật tự cảnh báo — và \"nhập sai 5 lần\" không còn ra cảnh báo nào (docs/rule-recalibration.md)."
+        "được luật tự cảnh báo, và \"nhập sai 5 lần\" không còn ra cảnh báo nào (docs/rule-recalibration.md)."
     ),
 )
 def brute_force(ctx: RuleContext) -> Finding | None:
@@ -58,9 +56,9 @@ def brute_force(ctx: RuleContext) -> Finding | None:
     severity="high",
     techniques=("T1110.004",),
     description=(
-        "Một IP (hoặc một nhà mạng/ASN) thử nhiều tên đăng nhập KHÁC NHAU với nhiều lần sai trong thời gian ngắn — dùng danh sách tài khoản/mật khẩu bị lộ. "
-        "So với luật gốc: thêm phạm vi ASN (botnet xoay IP trong cùng nhà mạng), nới ngưỡng một nửa khi thấy xoay User-Agent, và bỏ qua khi tỉ lệ "
-        "thành công cao (nhiều người dùng thật sau cùng một cổng NAT)."
+        "Một IP (hoặc một nhà mạng/ASN) thử nhiều tên đăng nhập khác nhau với nhiều lần sai trong thời gian ngắn, thường dùng danh sách "
+        "tài khoản/mật khẩu bị lộ. Luật xét cả phạm vi nhà mạng (botnet xoay IP trong cùng nhà mạng), nới ngưỡng một nửa khi thấy xoay "
+        "User-Agent, và bỏ qua khi tỉ lệ thành công cao (nhiều người dùng thật sau cùng một cổng NAT)."
     ),
     params=(
         Param("window_s", 300, "độ dài cửa sổ", "giây", 10, _DAY),
@@ -75,8 +73,8 @@ def brute_force(ctx: RuleContext) -> Finding | None:
     needs=(),
     min_action="alert",
     notes=(
-        "Phạm vi ASN chỉ chạy khi biết ASN (GeoLite2-ASN). Ngưỡng IP (10 lần, 5 tên, 5 phút) là luật gốc. Hành động tối thiểu `alert` (MR21, chốt ở MR25: 0 lần "
-        "thử hợp lệ bị ép trên bộ MR24, kể cả 5–15 đồng nghiệp sau một NAT văn phòng — điều kiện tỉ lệ thành công loại họ ra) — CHỈ ở phạm vi IP (MR27): trên RBA, "
+        "Phạm vi ASN chỉ chạy khi biết ASN (GeoLite2-ASN). Ngưỡng IP (10 lần, 5 tên, 5 phút) là luật gốc. Hành động tối thiểu `alert` (chốt: 0 lần "
+        "thử hợp lệ bị ép trên bộ kịch bản có nhãn, kể cả 5–15 đồng nghiệp sau một NAT văn phòng, điều kiện tỉ lệ thành công loại họ ra), chỉ ở phạm vi IP: trên RBA, "
         "phạm vi ASN khớp 684 lần trên 10.000 đăng nhập hợp lệ (phạm vi IP: 0,7) vì một nhà mạng gom rất nhiều người dùng thật; phạm vi ASN vẫn là bằng chứng có trọng số."
     ),
 )
@@ -108,7 +106,7 @@ def credential_stuffing(ctx: RuleContext) -> Finding | None:
         return Finding(
             f"ASN {a.asn} thử {asn_users} tài khoản khác nhau, {asn_fails} lần sai/{window_text(p.window_s)} (ngưỡng {p.asn_min_users} TK / {p.asn_min_fails} lần).",
             {"scope": "asn", "asn": a.asn, "fails": asn_fails, "distinct_users": asn_users, "successes": asn_oks},
-            forces=False,  # MR27: cả một nhà mạng — bằng chứng, không ép cảnh báo (xem notes)
+            forces=False,  # Cả một nhà mạng, bằng chứng, không ép cảnh báo (xem notes)
         )
     return None
 
@@ -120,8 +118,9 @@ def credential_stuffing(ctx: RuleContext) -> Finding | None:
     severity="high",
     techniques=("T1110.003",),
     description=(
-        "Một IP (hoặc ASN) thử NHIỀU tài khoản nhưng mỗi tài khoản chỉ vài lần, trải dài hàng giờ — một hai mật khẩu phổ biến rải khắp danh sách để "
-        "né ngưỡng theo tài khoản và theo thời gian ngắn. Không báo khi tốc độ đã đủ nhanh để `credential_stuffing` xử lý."
+        "Một IP (hoặc ASN) thử nhiều tài khoản nhưng mỗi tài khoản chỉ vài lần, trải dài hàng giờ: một hai mật khẩu phổ biến được rải khắp "
+        "danh sách để né ngưỡng theo tài khoản và theo thời gian ngắn. Không báo khi tốc độ đã đủ nhanh để luật nhồi thông tin đăng nhập "
+        "xử lý."
     ),
     params=(
         Param("window_s", _DAY, "độ dài cửa sổ", "giây", 600, _DAY),
@@ -134,9 +133,9 @@ def credential_stuffing(ctx: RuleContext) -> Finding | None:
     ),
     min_action="alert",
     notes=(
-        "Đếm tài khoản khác nhau bị chặn ở 200 (K.CAP) nên tỉ lệ lần sai/tài khoản là cận trên; IP tấn công khổng lồ do `credential_stuffing` bắt. MR27: thêm điều "
-        "kiện tỉ lệ thành công (0,2, đặt trước khi đo) — NAT văn phòng lớn có vài chục người gõ sai mỗi ngày nhưng phần lớn lần thử thành công, IP rải mật khẩu thì gần "
-        "như không bao giờ; hành động tối thiểu `alert` chỉ ở phạm vi IP (phạm vi ASN không ép — như `credential_stuffing`). Số đo RBA và bộ MR24: "
+        "Đếm tài khoản khác nhau bị chặn ở 200 (K.CAP) nên tỉ lệ lần sai/tài khoản là cận trên; IP tấn công khổng lồ do `credential_stuffing` bắt. thêm điều "
+        "kiện tỉ lệ thành công (0,2, đặt trước khi đo), NAT văn phòng lớn có vài chục người gõ sai mỗi ngày nhưng phần lớn lần thử thành công, IP rải mật khẩu thì gần "
+        "như không bao giờ; hành động tối thiểu `alert` chỉ ở phạm vi IP (phạm vi ASN không ép, như `credential_stuffing`). Số đo RBA và bộ kịch bản có nhãn: "
         "docs/behavior-expansion-1.md."
     ),
 )
@@ -168,7 +167,7 @@ def password_spray_slow(ctx: RuleContext) -> Finding | None:
             return Finding(
                 f"ASN {a.asn} thử {asn_users} tài khoản trong {window_text(p.window_s)}, mỗi tài khoản ≤ {p.max_fails_per_user:g} lần: rải mật khẩu qua nhiều IP.",
                 {"scope": "asn", "asn": a.asn, "distinct_users": asn_users, "fails": asn_fails, "fails_last_hour": asn_hourly},
-                forces=False,  # MR27: phạm vi nhà mạng — bằng chứng, không ép cảnh báo
+                forces=False,  # Phạm vi nhà mạng, bằng chứng, không ép cảnh báo
             )
     return None
 
@@ -179,7 +178,7 @@ def password_spray_slow(ctx: RuleContext) -> Finding | None:
     category=CATEGORY,
     severity="high",
     techniques=("T1110.001", "T1090"),
-    description="Một tài khoản bị đoán mật khẩu từ NHIỀU IP khác nhau (mỗi IP chỉ vài lần nên không chạm ngưỡng theo IP), thường qua proxy hoặc botnet.",
+    description="Một tài khoản bị đoán mật khẩu từ nhiều IP khác nhau (mỗi IP chỉ vài lần nên không chạm ngưỡng theo IP), thường qua proxy hoặc botnet.",
     params=(
         Param("window_s", 3600, "độ dài cửa sổ", "giây", 60, _DAY),
         Param("min_fails", 8, "số lần sai tối thiểu vào tài khoản", "lần", 2, 100_000),
@@ -209,7 +208,7 @@ def distributed_bruteforce(ctx: RuleContext) -> Finding | None:
     category=CATEGORY,
     severity="medium",
     techniques=("T1589",),
-    description="Một IP thử nhiều tên đăng nhập KHÔNG tồn tại — dò xem tài khoản nào có thật trước khi đoán mật khẩu.",
+    description="Một IP thử nhiều tên đăng nhập không tồn tại, dò xem tài khoản nào có thật trước khi đoán mật khẩu.",
     params=(
         Param("window_s", 600, "độ dài cửa sổ", "giây", 10, _DAY),
         Param("min_usernames", 8, "số tên không tồn tại khác nhau tối thiểu từ một IP", "tên", 2, 100_000),
@@ -235,7 +234,7 @@ def username_enumeration(ctx: RuleContext) -> Finding | None:
     category=CATEGORY,
     severity="high",
     techniques=("T1110.001",),
-    description="Đăng nhập THÀNH CÔNG vào một tài khoản ngay sau nhiều lần sai gần đây (từ bất kỳ IP nào) — dấu hiệu kẻ tấn công đã đoán trúng mật khẩu.",
+    description="Đăng nhập thành công vào một tài khoản ngay sau nhiều lần sai gần đây (từ bất kỳ IP nào), dấu hiệu kẻ tấn công đã đoán trúng mật khẩu.",
     params=(
         Param("window_s", 600, "độ dài cửa sổ nhìn lại", "giây", 10, _DAY),
         Param("min_fails", 5, "số lần sai tối thiểu trước đó vào tài khoản", "lần", 2, 100_000),
@@ -243,9 +242,9 @@ def username_enumeration(ctx: RuleContext) -> Finding | None:
     needs=("account",),
     min_action="step_up",
     notes=(
-        "Người dùng thật cũng gõ sai vài lần rồi đúng; ngưỡng 5 (cao hơn mức 3 của điểm rủi ro tầng 2 cũ) để giảm báo nhầm — cần đo trên log thật. "
-        "Hành động tối thiểu `step_up` (MR21, chốt ở MR25): người dùng thật gõ sai nhiều lần chỉ phải xác thực thêm, kẻ đã đoán trúng mật khẩu "
-        "thì bị chặn ở bước đó — thay cho điểm \"thành công sau chuỗi sai +50\" của tầng 2. Cái giá đo trên bộ MR24: 20/30 biến thể \"quên mật "
+        "Người dùng thật cũng gõ sai vài lần rồi đúng; ngưỡng 5 (cao hơn mức 3 của điểm rủi ro tầng 2 cũ) để giảm báo nhầm, cần đo trên log thật. "
+        "Hành động tối thiểu `step_up`: người dùng thật gõ sai nhiều lần chỉ phải xác thực thêm, kẻ đã đoán trúng mật khẩu "
+        "thì bị chặn ở bước đó, thay cho điểm \"thành công sau chuỗi sai +50\" của tầng 2. Cái giá đo trên bộ kịch bản có nhãn: 20/30 biến thể \"quên mật "
         "khẩu\" phải xác thực thêm (1,5% lần thử hợp lệ); bỏ mức ép thì chỉ 27% biến thể \"đoán trúng mật khẩu\" còn bị luật chặn."
     ),
 )
@@ -264,7 +263,7 @@ def success_after_failures(ctx: RuleContext) -> Finding | None:
     )
 
 
-# ------------------------------------------------------------------------------------------------ MR28: ba hành vi mới
+# Ba hành vi mới
 
 
 @rule(
@@ -274,20 +273,20 @@ def success_after_failures(ctx: RuleContext) -> Finding | None:
     severity="high",
     techniques=("T1110",),
     description=(
-        "Một tài khoản nhập SAI mã xác thực thêm (OTP) nhiều lần, qua nhiều lượt đăng nhập — người đang có mật khẩu đúng nhưng không có mã: "
-        "mật khẩu gần như chắc chắn đã lộ."
+        "Một tài khoản nhập sai mã xác thực thêm (OTP) nhiều lần, qua nhiều lượt đăng nhập. Người này có mật khẩu đúng nhưng không có mã, "
+        "nên mật khẩu gần như chắc chắn đã lộ."
     ),
     params=(
         Param("window_s", _DAY, "độ dài cửa sổ", "giây", 600, _DAY),
-        Param("min_failures", 10, "số lần nhập sai mã tối thiểu (mỗi mã cho 5 lần — 10 là hết lượt hai mã)", "lần", 1, 100_000),
+        Param("min_failures", 10, "số lần nhập sai mã tối thiểu (mỗi mã cho 5 lần, 10 là hết lượt hai mã)", "lần", 1, 100_000),
     ),
     needs=("account",),
     min_action="lock",
     notes=(
-        "MR28. Lần nhập sai mã ghi từ `POST /login/verify-otp` (trước MR28 chỉ tăng bộ đếm của từng mã, không ai đọc); mã hết lượt buộc đăng nhập lại "
-        "để lấy mã mới, nên luật chấm ở lần đăng nhập KẾ TIẾP và ép khoá — mỗi mã cho 5 lần đoán, sau hai mã là khoá 30 phút: đoán 6 chữ số trở thành "
+        "Lần nhập sai mã được ghi từ `POST /login/verify-otp`; mã hết lượt buộc đăng nhập lại "
+        "để lấy mã mới, nên luật chấm ở lần đăng nhập kế tiếp và ép khoá, mỗi mã cho 5 lần đoán, sau hai mã là khoá 30 phút: đoán 6 chữ số trở thành "
         "bất khả thi. Ngưỡng 10 đặt trước khi đo: một mã hết lượt có thể là chính chủ đọc nhầm mã cũ, hai mã liên tiếp thì gần như chắc là kẻ có mật "
-        "khẩu. Không đo được trên RBA (không có bước OTP); số đo trên bộ MR24: docs/behavior-expansion-2.md."
+        "khẩu. Không đo được trên RBA (không có bước OTP); số đo trên bộ kịch bản có nhãn: docs/behavior-expansion-2.md."
     ),
 )
 def otp_guessing(ctx: RuleContext) -> Finding | None:
@@ -298,7 +297,7 @@ def otp_guessing(ctx: RuleContext) -> Finding | None:
     if failures < p.min_failures:
         return None
     return Finding(
-        f"Tài khoản '{a.username}' nhập sai mã OTP {failures} lần/{window_text(p.window_s)} — người thử có mật khẩu đúng nhưng không có mã "
+        f"Tài khoản '{a.username}' nhập sai mã OTP {failures} lần/{window_text(p.window_s)}: người thử có mật khẩu đúng nhưng không có mã "
         f"(mật khẩu có thể đã lộ, ngưỡng {p.min_failures}).",
         {"username": a.username, "otp_failures": failures, "window_s": p.window_s},
     )
@@ -311,7 +310,7 @@ def otp_guessing(ctx: RuleContext) -> Finding | None:
     severity="medium",
     techniques=("T1110",),
     description=(
-        "Nhiều lần thử vào một tài khoản (hoặc từ một IP) trong lúc nó đang bị khoá — bị từ chối ngay ở cửa nhưng vẫn tiếp tục: kẻ tấn công kiên "
+        "Nhiều lần thử vào một tài khoản (hoặc từ một IP) trong lúc nó đang bị khoá, bị từ chối ngay ở cửa nhưng vẫn tiếp tục: kẻ tấn công kiên "
         "trì (người thật thường thử lại vài lần rồi chờ)."
     ),
     params=(
@@ -320,10 +319,10 @@ def otp_guessing(ctx: RuleContext) -> Finding | None:
     ),
     min_action="step_up",
     notes=(
-        "MR28. Lần thử bị từ chối vì khoá KHÔNG qua pipeline (`POST /login` trả 423 ngay, trước cả bước kiểm tra mật khẩu) — chỉ được ghi vào bộ đếm, "
-        "nên luật chấm ở lần thử ĐẦU TIÊN sau khi khoá hết hạn. Ép xác thực thêm chứ không khoá lại: chủ tài khoản có mã OTP qua được, kẻ chỉ có mật "
+        "Lần thử bị từ chối vì khoá không qua pipeline (`POST /login` trả 423 ngay, trước cả bước kiểm tra mật khẩu), chỉ được ghi vào bộ đếm, "
+        "nên luật chấm ở lần thử đầu tiên sau khi khoá hết hạn. Ép xác thực thêm chứ không khoá lại: chủ tài khoản có mã OTP qua được, kẻ chỉ có mật "
         "khẩu thì không; khoá lại sẽ cho kẻ tấn công cách giữ chủ tài khoản bị khoá mãi. Ngưỡng 10 đặt trước khi đo. Không đo được trên RBA (không có "
-        "khoá); số đo trên bộ MR24: docs/behavior-expansion-2.md."
+        "khoá); số đo trên bộ kịch bản có nhãn: docs/behavior-expansion-2.md."
     ),
 )
 def blocked_retry(ctx: RuleContext) -> Finding | None:
@@ -351,8 +350,8 @@ def blocked_retry(ctx: RuleContext) -> Finding | None:
     severity="high",
     techniques=("T1078", "T1110.004"),
     description=(
-        "Một IP đăng nhập THÀNH CÔNG vào nhiều tài khoản khác nhau trong thời gian ngắn, mỗi tài khoản đều từ IP VÀ thiết bị chưa từng dùng — kẻ đã "
-        "có danh sách mật khẩu đúng (sau nhồi thông tin) đang vào từng tài khoản."
+        "Một IP đăng nhập thành công vào nhiều tài khoản khác nhau trong thời gian ngắn, tài khoản nào cũng từ IP và thiết bị chưa từng "
+        "dùng: dấu hiệu kẻ đã có danh sách mật khẩu đúng (sau nhồi thông tin) đang vào từng tài khoản."
     ),
     params=(
         Param("window_s", 3600, "độ dài cửa sổ", "giây", 60, _DAY),
@@ -360,8 +359,8 @@ def blocked_retry(ctx: RuleContext) -> Finding | None:
     ),
     needs=("account",),
     notes=(
-        "MR28. NAT văn phòng (IP quen với từng người) và wifi hội nghị (thiết bị của chính mình) không tính; chỉ báo khi CHÍNH lần thử này cũng lạ cả "
-        "IP lẫn thiết bị. Giới hạn đã biết: phòng máy đào tạo (IP và máy đều lạ với mọi người) trông giống hệt — cần danh sách mạng nội bộ đáng tin. "
+        "NAT văn phòng (IP quen với từng người) và wifi hội nghị (thiết bị của chính mình) không tính; chỉ báo khi chính lần thử này cũng lạ cả "
+        "IP lẫn thiết bị. Giới hạn đã biết: phòng máy đào tạo (IP và máy đều lạ với mọi người) trông giống hệt, cần danh sách mạng nội bộ đáng tin. "
         "Ngưỡng 5 tài khoản/giờ đặt trước khi đo; số đo: docs/behavior-expansion-2.md."
     ),
 )

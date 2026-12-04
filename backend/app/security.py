@@ -1,8 +1,8 @@
-"""Hash mật khẩu (bcrypt) + JWT cho admin/WebSocket (nhiệm vụ 5.1).
+"""Hash mật khẩu (bcrypt) + JWT cho admin/WebSocket.
 
 Mật khẩu: không bao giờ lưu/so sánh plain text.
 
-MR32: `check_password` chạy bcrypt cả khi tài khoản KHÔNG tồn tại (so với một hash giả cùng độ khó) — trước đó `/login` và
+`check_password` chạy bcrypt cả khi tài khoản không tồn tại (so với một hash giả cùng độ khó), trước đó `/login` và
 `/admin/login` trả lời trong vài ms cho tên không tồn tại và ~230 ms cho tên có thật, nên thời gian phản hồi để lộ tài khoản nào
 có thật dù thông báo lỗi giống hệt nhau. JWT bắt buộc có `exp`/`iat`/`sub`.
 """
@@ -51,7 +51,7 @@ def create_admin_access_token(admin_id: int, username: str) -> str:
 
 def decode_admin_access_token(token: str) -> dict | None:
     """Trả payload nếu token hợp lệ (chữ ký đúng + chưa hết hạn + role=admin),
-    None nếu bất kỳ điều kiện nào sai — KHÔNG raise, để gọi được cả từ
+    None nếu bất kỳ điều kiện nào sai, không raise, để gọi được cả từ
     middleware HTTP lẫn WebSocket handshake mà không phải try/except lặp lại.
     """
     settings = get_settings()

@@ -1,4 +1,4 @@
-"""MR1 — tìm file zip RBA: biến môi trường được ưu tiên, không thấy thì trả None."""
+"""Tìm file zip RBA: biến môi trường được ưu tiên, không thấy thì trả None."""
 
 from ml.rba import paths
 

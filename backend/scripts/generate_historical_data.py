@@ -1,8 +1,8 @@
-"""Sinh dữ liệu đăng nhập lịch sử giả lập ban đầu (nhiệm vụ 2.3).
+"""Sinh dữ liệu đăng nhập lịch sử giả lập ban đầu.
 
 Tạo ~20 user mẫu, mỗi user có một khung giờ đăng nhập "quen thuộc" riêng
 (không random đều 0-23h) và một vị trí/IP chủ yếu cố định, trải dài trên
-nhiều ngày — để baseline hành vi ở Tuần 4 có ý nghĩa thật.
+nhiều ngày, để baseline hành vi có ý nghĩa thật.
 
 Insert trực tiếp vào DB (nhanh hơn qua API, và checklist cho phép cả hai
 cách). Tất cả bản ghi được gắn is_synthetic=True để tách khỏi dữ liệu demo

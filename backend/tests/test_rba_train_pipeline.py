@@ -1,4 +1,4 @@
-"""MR6 — chạy thử toàn bộ quy trình huấn luyện trên dữ liệu tổng hợp nhỏ (bắt lỗi ghép nối trước khi chạy dữ liệu thật)."""
+"""Chạy thử toàn bộ quy trình huấn luyện trên dữ liệu tổng hợp nhỏ (bắt lỗi ghép nối trước khi chạy dữ liệu thật)."""
 
 import json
 

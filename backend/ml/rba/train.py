@@ -1,4 +1,4 @@
-"""Huấn luyện và lưu mọi mô hình của MR6:  python -m ml.rba.train
+"""Huấn luyện và lưu mọi mô hình: python -m ml.rba.train
 
 Thứ tự: (1) LightGBM nhãn IP tấn công, (2) LightGBM kẻ tấn công mô phỏng, (3) LightGBM gộp hai nguồn dương tính
 (chọn tỉ trọng rho trên val), (4) biến thể chỉ dùng đặc trưng toàn cục (để đo giá trị của cá nhân hoá), (5) kNN-distance,
@@ -39,7 +39,7 @@ def selection_tasks(df: pd.DataFrame, trainval: pd.DataFrame) -> dict[str, eval_
 
 
 def selection_score(scorer, tasks: dict[str, eval_tasks.Task]) -> dict:
-    """Chỉ số dùng để CHỌN mô hình (chỉ trên val): trung bình của AP bài IP tấn công và recall@FPR 1% của 3 kiểu kẻ tấn công."""
+    """Chỉ số dùng để chọn mô hình (chỉ trên val): trung bình của AP bài IP tấn công và recall@FPR 1% của 3 kiểu kẻ tấn công."""
     scores = eval_tasks.score_all_tasks(scorer, tasks)
     per_task = {name: eval_tasks.point_metrics(task, scores[name]) for name, task in tasks.items()}
     ap = per_task["attack_ip/val"]["pr_auc"]
@@ -53,7 +53,7 @@ def _val_reference(df: pd.DataFrame, success_only: bool) -> pd.DataFrame:
 
 
 def build_hybrid(df: pd.DataFrame, components: list[tuple[str, object, object]]) -> En.HybridMinTail:
-    """components: (tên, mô hình, cổng hoặc None). Hiệu chỉnh trên đăng nhập hợp lệ của val QUA CỔNG của chính nó."""
+    """components: (tên, mô hình, cổng hoặc None). Hiệu chỉnh trên đăng nhập hợp lệ của val QUA cổng của chính nó."""
     built = []
     for name, scorer, gate in components:
         reference = _val_reference(df, success_only=False)

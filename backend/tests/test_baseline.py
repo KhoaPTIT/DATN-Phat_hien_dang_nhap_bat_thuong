@@ -1,4 +1,4 @@
-"""Kiểm tra nhiệm vụ 4.1 — baseline hành vi user & chế độ học."""
+"""Kiểm tra nhiệm vụ 4.1, baseline hành vi user & chế độ học."""
 
 from datetime import datetime, timedelta, timezone
 
@@ -85,8 +85,8 @@ def test_update_baseline_computes_avg_and_stddev(db_session):
 
 
 def test_update_baseline_survives_a_concurrent_first_login(db_session, monkeypatch):
-    """MR20: hai lần đăng nhập thành công ĐẦU TIÊN của cùng tài khoản đến đồng thời — request này vừa thấy "chưa có
-    baseline" thì request kia đã ghi xong. Trước MR20: trùng khoá chính, request lỗi 500 (đo thật: 9/10 request đồng thời
+    """Hai lần đăng nhập thành công đầu tiên của cùng tài khoản đến đồng thời, request này vừa thấy "chưa có
+    baseline" thì request kia đã ghi xong. Trước đây: trùng khoá chính, request lỗi 500 (đo thật: 9/10 request đồng thời
     vào một tài khoản mới). Giờ phải dùng lại dòng của request kia và cộng tiếp, không lỗi."""
     from sqlalchemy import false
 

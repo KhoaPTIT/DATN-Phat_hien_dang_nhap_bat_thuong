@@ -1,13 +1,13 @@
-"""Nạp mô hình hybrid theo phiên bản đang active trong `model_registry`, chấm điểm luồng thật, fallback an toàn (MR12).
+"""Nạp mô hình hybrid theo phiên bản đang active trong `model_registry`, chấm điểm luồng thật, fallback an toàn.
 
 `HybridEngine.evaluate(features, hits)` là điểm vào duy nhất mà `app/detection/pipeline.py` gọi: luôn trả về một
-`RiskResult` (không bao giờ raise), kể cả khi mô hình ML chưa nạp được (`ml_probability=None` — bộ gộp `combine_risk`
-(MR11) đã coi đây là "không có bằng chứng đó", không phải "chắc chắn không", nên chỉ luật + danh tiếng vẫn hoạt động).
+`RiskResult` (không bao giờ raise), kể cả khi mô hình ML chưa nạp được (`ml_probability=None`, bộ gộp `combine_risk`
+ đã coi đây là "không có bằng chứng đó", không phải "chắc chắn không", nên chỉ luật + danh tiếng vẫn hoạt động).
 
-Nạp MỘT LẦN khi tiến trình khởi động (`app/main.py`, qua `get_engine()` singleton) — không nạp lại cho mỗi lần đăng nhập.
-Nạp lỗi ở BẤT KỲ bước nào (thiếu hàng `model_registry`, thiếu file .joblib/.json, `feature_signature` lệch với bản đã
-train) đều bị NUỐT và ghi log; khi đó dùng HỒ SƠ DỰ PHÒNG cứng (`_FALLBACK_PROFILE`, không có thành phần ML) để luật vẫn
-được chấm điểm — "an toàn" ở đây nghĩa là KHÔNG BAO GIỜ tắt hẳn việc phát hiện chỉ vì mô hình lỗi."""
+Nạp một lần khi tiến trình khởi động (`app/main.py`, qua `get_engine()` singleton), không nạp lại cho mỗi lần đăng nhập.
+Nạp lỗi ở bất kỳ bước nào (thiếu hàng `model_registry`, thiếu file .joblib/.json, `feature_signature` lệch với bản đã
+train) đều bị nuốt và ghi log; khi đó dùng hồ sơ dự phòng cứng (`_FALLBACK_PROFILE`, không có thành phần ML) để luật vẫn
+được chấm điểm, "an toàn" ở đây nghĩa là không bao giờ tắt hẳn việc phát hiện chỉ vì mô hình lỗi."""
 
 from __future__ import annotations
 
@@ -25,16 +25,16 @@ from ml.rba.features import feature_signature
 
 logger = logging.getLogger("hybrid_runtime")
 
-# Hồ sơ dự phòng khi chưa nạp được hồ sơ đã hiệu chỉnh (MR11) từ đĩa: bands rộng rãi, chỉ luật ghi đè + trọng số mặc
-# định — vẫn cho điểm/hành động hợp lý (không phải "tắt hẳn"), chỉ là CHƯA hiệu chỉnh trên dữ liệu.
+# Hồ sơ dự phòng khi chưa nạp được hồ sơ đã hiệu chỉnh từ đĩa: bands rộng rãi, chỉ luật ghi đè + trọng số mặc
+# định, vẫn cho điểm/hành động hợp lý (không phải "tắt hẳn"), chỉ là chưa hiệu chỉnh trên dữ liệu.
 _FALLBACK_PROFILE = HybridProfile(RuleWeights(), ActionBands(alert_at=40, step_up_at=65, lock_at=85), ml_calibration=None)
 
 
 @dataclass(frozen=True)
 class MlAssessment:
-    """Kết quả MỘT lần chạy mô hình cho một lần thử: xác suất đã hiệu chỉnh và tên thành phần `HybridMinTail` dẫn đầu.
+    """Kết quả một lần chạy mô hình cho một lần thử: xác suất đã hiệu chỉnh và tên thành phần `HybridMinTail` dẫn đầu.
     `None` ở từng trường nghĩa là không có bằng chứng đó (thiếu đặc trưng, mô hình chưa nạp, scorer không hỗ trợ, lỗi).
-    `raw`: điểm thô (−log10 xác suất đuôi so với RBA) TRƯỚC khi trừ độ lệch miền (MR26) — để theo dõi sức khoẻ mô hình."""
+    `raw`: điểm thô (−log10 xác suất đuôi so với RBA) trước khi trừ độ lệch miền, để theo dõi sức khoẻ mô hình."""
 
     probability: float | None
     component: str | None
@@ -69,7 +69,7 @@ class HybridEngine:
         return self.scorer is not None and self.profile.ml_calibration is not None
 
     def load(self, db: Session) -> None:
-        """Nạp phiên bản đang active trong `model_registry`. Không raise — lỗi bất kỳ bước nào thì giữ nguyên trạng thái
+        """Nạp phiên bản đang active trong `model_registry`. Không raise, lỗi bất kỳ bước nào thì giữ nguyên trạng thái
         trước đó (hoặc hồ sơ dự phòng nếu chưa từng nạp được gì)."""
         try:
             entry = get_active(db)
@@ -91,7 +91,7 @@ class HybridEngine:
             logger.exception("lỗi khi nạp mô hình hybrid — dùng hồ sơ dự phòng (chỉ luật + danh tiếng)")
 
     def ml_assessment(self, features: dict[str, float] | None) -> MlAssessment:
-        """Chạy mô hình MỘT lần, trả cả xác suất đã hiệu chỉnh lẫn thành phần dẫn đầu (MR13 dùng để gợi ý họ tấn công).
+        """Chạy mô hình một lần, trả cả xác suất đã hiệu chỉnh lẫn thành phần dẫn đầu ( dùng để gợi ý họ tấn công).
         Scorer không có `score_with_trigger` (hàm/lambda trần trong test) vẫn cho xác suất, thành phần là `None`.
         Không bao giờ raise: lỗi thì trả `NO_ML`."""
         if features is None or not self.ml_available:
@@ -112,9 +112,9 @@ class HybridEngine:
             return NO_ML
 
     def ml_geo_probability(self, margin: float | None, slope: float | None) -> float | None:
-        """MR22 — biên độ của mô hình địa lý-thời gian (tầng 3, `ml_model.predict()["margin"]`) -> xác suất nguồn `ml_geo`
-        (`calibration.geo_probability`). Neo theo ngưỡng của NHÓM (`self.profile.bands`), không theo ngưỡng đã nới riêng
-        của một tài khoản (MR15) — để việc nới ngưỡng vẫn giảm được cảnh báo do nguồn này gây ra. `None` khi không chấm
+        """Biên độ của mô hình địa lý-thời gian (tầng 3, `ml_model.predict()["margin"]`) -> xác suất nguồn `ml_geo`
+        (`calibration.geo_probability`). Neo theo ngưỡng của nhóm (`self.profile.bands`), không theo ngưỡng đã nới riêng
+        của một tài khoản, để việc nới ngưỡng vẫn giảm được cảnh báo do nguồn này gây ra. `None` khi không chấm
         (cold-start, chưa có mô hình/độ dốc). Không raise."""
         if margin is None or slope is None:
             return None
@@ -129,7 +129,7 @@ class HybridEngine:
         return self.ml_assessment(features).probability
 
     def ml_component(self, features: dict[str, float] | None) -> str | None:
-        """Tên thành phần của `HybridMinTail` (hybrid_cp2) có xác suất đuôi nhỏ nhất — `None` nếu thiếu đặc trưng, mô
+        """Tên thành phần của `HybridMinTail` (hybrid_cp2) có xác suất đuôi nhỏ nhất, `None` nếu thiếu đặc trưng, mô
         hình chưa sẵn sàng, scorer không hỗ trợ hoặc lỗi."""
         return self.ml_assessment(features).component
 
@@ -142,17 +142,19 @@ class HybridEngine:
         ml: MlAssessment | None = None,
         ml_geo: float | None = None,
         ml_geo_label: str | None = None,
+        password_ok: bool | None = None,
     ) -> RiskResult:
-        """Điểm 0-100 + hành động cho MỘT lần thử — không bao giờ raise (mọi lỗi rơi về `combine_risk` với `ml_probability=None`).
+        """Điểm 0-100 + hành động cho một lần thử, không bao giờ raise (mọi lỗi rơi về `combine_risk` với `ml_probability=None`).
 
-        `bands`: ngưỡng đã NỚI LỎNG riêng cho tài khoản đang chấm (MR15, `app/detection/adaptive_threshold.py` +
-        `UserRiskProfile`) — `None` (mặc định) thì dùng thẳng ngưỡng NHÓM (`self.profile.bands`, hồ sơ hybrid đang
-        active). Không ảnh hưởng `weights`/`ml_calibration` — MR15 chỉ chỉnh NGƯỠNG HÀNH ĐỘNG, không chỉnh lại cách
-        tính điểm 0-100 (điểm hiển thị cho mọi người xem vẫn nhất quán; chỉ NGƯỠNG QUYẾT ĐỊNH hành động khác nhau).
+        `bands`: ngưỡng đã nới lỏng riêng cho tài khoản đang chấm (`app/detection/adaptive_threshold.py` +
+        `UserRiskProfile`), `None` (mặc định) thì dùng thẳng ngưỡng nhóm (`self.profile.bands`, hồ sơ hybrid đang
+        active). Không ảnh hưởng `weights`/`ml_calibration`, chỉ chỉnh ngưỡng hành động, không chỉnh lại cách
+        tính điểm 0-100 (điểm hiển thị cho mọi người xem vẫn nhất quán; chỉ ngưỡng quyết định hành động khác nhau).
 
         `ml`: kết quả `ml_assessment` đã tính sẵn cho chính lần thử này (pipeline cần thành phần dẫn đầu nên tính trước
-        rồi truyền vào, tránh chạy mô hình lần thứ hai). `None` thì tự tính. `ml_geo` (MR22): xác suất của nguồn địa
-        lý-thời gian (`ml_geo_probability`), `None` nếu không chấm; `ml_geo_label`: nhãn hiển thị của nguồn đó."""
+        rồi truyền vào, tránh chạy mô hình lần thứ hai). `None` thì tự tính. `ml_geo`: xác suất của nguồn địa
+        lý-thời gian (`ml_geo_probability`), `None` nếu không chấm; `ml_geo_label`: nhãn hiển thị của nguồn đó.
+        `password_ok`: lần thử nhập đúng (`True`) hay sai (`False`) mật khẩu, `None` không áp chính sách (`combine_risk`)."""
         effective_bands = bands if bands is not None else self.profile.bands
         try:
             ml_probability = (ml if ml is not None else self.ml_assessment(features)).probability
@@ -161,7 +163,7 @@ class HybridEngine:
         try:
             return combine_risk(
                 ml_probability=ml_probability, hits=hits, weights=self.profile.weights, bands=effective_bands,
-                ml_geo_probability=ml_geo, ml_geo_label=ml_geo_label,
+                ml_geo_probability=ml_geo, ml_geo_label=ml_geo_label, password_ok=password_ok,
             )
         except Exception:  # noqa: BLE001 — combine_risk là hàm thuần không nên lỗi, nhưng "không bao giờ raise" là bất biến của cả pipeline
             logger.exception("lỗi khi gộp điểm hybrid — coi như không có bằng chứng nào")
@@ -172,7 +174,7 @@ _engine: HybridEngine | None = None
 
 
 def get_engine() -> HybridEngine:
-    """Singleton trong tiến trình — nạp lần đầu gọi (nếu `app/main.py` chưa gọi `load_at_startup` trước)."""
+    """Singleton trong tiến trình, nạp lần đầu gọi (nếu `app/main.py` chưa gọi `load_at_startup` trước)."""
     global _engine
     if _engine is None:
         _engine = HybridEngine()

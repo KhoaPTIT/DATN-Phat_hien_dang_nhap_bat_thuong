@@ -1,4 +1,4 @@
-"""MR12 — app/detection/rule_engine_runtime.py: lịch sử tài khoản/thống kê ASN dựng từ DB (MR20: dạng tổng hợp, thống
+"""App/detection/rule_engine_runtime.py: lịch sử tài khoản/thống kê ASN dựng từ DB (dạng tổng hợp, thống
 kê dùng chung với đặc trưng RBA), blocklist DB-backed có cache TTL (xoá giữa các test qua conftest.py), engine dùng
 fakeredis (qua monkeypatch của rate_counter, không phải Redis thật)."""
 
@@ -58,14 +58,14 @@ def test_builds_last_event_last_success_and_known_countries_devices_strictly_bef
     history = DbAccountHistory(db_session, current.created_at).get(str(user.id))
     assert history.n_success == 1 and history.known_countries == ("VN",)
     assert history.last_event_ts == (BASE + timedelta(minutes=10)).timestamp()  # dòng phút 10 (thất bại) vẫn là "lần gần nhất"
-    assert history.last_event_lat is None  # toạ độ của LẦN GẦN NHẤT (phút 10), không có lat/lon
+    assert history.last_event_lat is None  # toạ độ của lần gần nhất (phút 10), không có lat/lon
     assert history.last_success_ts == BASE.timestamp()
 
 
 def test_get_never_includes_the_row_at_or_after_before(db_session):
     user = _user(db_session)
     at_before = BASE + timedelta(minutes=30)
-    _event(db_session, minutes=30, user_id=user.id)  # created_at == before: KHÔNG được tính
+    _event(db_session, minutes=30, user_id=user.id)  # created_at == before: không được tính
     assert DbAccountHistory(db_session, at_before).get(str(user.id)) is None
 
 
@@ -80,7 +80,7 @@ def test_known_devices_uses_the_shared_ua_hash_function(db_session):
 
 
 def test_preloaded_history_is_returned_without_touching_the_db(db_session):
-    """MR20: pipeline truyền lịch sử đã dựng trong `LoginContext` — `get()` phải trả đúng bản đó, kể cả `None`
+    """Pipeline truyền lịch sử đã dựng trong `LoginContext`, `get()` phải trả đúng bản đó, kể cả `None`
     (tài khoản chưa có lịch sử), không truy vấn lại."""
     from app.detection.engine.types import AccountHistory
 
@@ -104,7 +104,7 @@ def test_counts_only_successful_real_account_logins_strictly_before_by_asn(db_se
 
 
 def test_shares_the_feature_global_counts_and_uses_counts_given_by_the_context(db_session):
-    """Luật nhà mạng hiếm và đặc trưng RBA đọc CÙNG một bộ đếm toàn cục (trước MR20 là hai bộ riêng, bộ của luật quét
+    """Luật nhà mạng hiếm và đặc trưng RBA đọc cùng một bộ đếm toàn cục (trước đây là hai bộ riêng, bộ của luật quét
     toàn bảng ở mỗi lần đăng nhập); bản đếm truyền sẵn từ ngữ cảnh thì dùng thẳng."""
     from app.detection.login_context import shared_global_counts
     from ml.rba.features import GlobalCounts
@@ -136,7 +136,7 @@ def test_refresh_blocklist_matches_an_unexpired_entry_and_ignores_an_expired_one
     live = LoginAttempt(ts=BASE.timestamp(), username="x", success=False, ip="6.6.6.6")
     expired = LoginAttempt(ts=BASE.timestamp(), username="x", success=False, ip="7.7.7.7")
     assert blocklist.match(live) is not None and blocklist.match(live).reason == "botnet"
-    assert blocklist.match(expired) is None  # hết hạn TRƯỚC mốc BASE
+    assert blocklist.match(expired) is None  # hết hạn trước mốc BASE
 
 
 def test_refresh_blocklist_is_cached_until_invalidated(db_session):
@@ -171,12 +171,12 @@ def test_build_rule_engine_uses_the_current_rate_counter_redis_client_not_a_stal
     for i in range(5):
         result = engine.evaluate(LoginAttempt(ts=(BASE + timedelta(seconds=i)).timestamp(), username="brute", success=False, ip="1.1.1.1"))
     assert any(h.rule_id == "brute_force" for h in result.hits)
-    assert redis_client.keys("rule:*")  # đã ghi vào ĐÚNG client bị monkeypatch, không phải Redis thật
+    assert redis_client.keys("rule:*")  # đã ghi vào đúng client bị monkeypatch, không phải Redis thật
 
 
 def test_build_rule_engine_never_lets_the_calling_labels_leak_and_skips_reputation_rules_without_lists(db_session, redis_client):
     load_threat_intel_at_startup()
     engine = build_rule_engine(db_session, before=BASE + timedelta(days=1))
     result = engine.evaluate(LoginAttempt(ts=BASE.timestamp(), username="x", success=False, ip="8.8.8.8"))
-    # threat_intel thật của repo có thể đã tải (backend/threat_intel/); chỉ kiểm KHÔNG lỗi và không sập, không khẳng định nội dung danh sách.
+    # threat_intel thật của repo có thể đã tải (backend/threat_intel/); chỉ kiểm không lỗi và không sập, không khẳng định nội dung danh sách.
     assert result.errors == {}

@@ -1,4 +1,4 @@
-"""MR11 — hiệu chỉnh hybrid risk engine trên RBA: khớp theo luật, cầu nối với combine_risk, trọng số, ngưỡng, chuyển miền."""
+"""Hiệu chỉnh hybrid risk engine trên RBA: khớp theo luật, cầu nối với combine_risk, trọng số, ngưỡng, chuyển miền."""
 
 import json
 
@@ -201,7 +201,7 @@ def test_render_covers_every_section_and_the_document_reads_the_payload_not_the_
 
 
 def test_render_uses_the_ml_only_matched_budget_bands_not_the_deployed_ones_in_section_3():
-    """Bảo vệ khỏi lỗi đã sửa: cột "Chỉ ML" ở mục 3 phải nêu ngưỡng RIÊNG (ml_only_bands), khác ngưỡng triển khai thật."""
+    """Bảo vệ khỏi lỗi đã sửa: cột "Chỉ ML" ở mục 3 phải nêu ngưỡng riêng (ml_only_bands), khác ngưỡng triển khai thật."""
     payload = fake_payload()
     text = HC.render(payload)
     assert "`alert_at`=18" in text and "`step_up_at`=60" in text and "`lock_at`=95" in text  # ba số của ml_only_bands, không phải bands (22/55/90)
@@ -222,7 +222,7 @@ def test_run_writes_the_profile_document_and_json(tmp_path, monkeypatch):
     assert (tmp_path / "doc.md").read_text(encoding="utf-8").startswith("# Hybrid risk engine")
 
 
-# ------------------------------------------------------------------------------------------------ trên dữ liệu RBA thật (nếu đã chạy MR10 collect + có hybrid_cp2)
+# ------------------------------------------------------------------------------------------------ trên dữ liệu RBA thật (nếu đã chạy collect + có hybrid_cp2)
 
 
 _HYBRID_JOBLIB = models.ARTIFACT_DIR / "hybrid_cp2.joblib"

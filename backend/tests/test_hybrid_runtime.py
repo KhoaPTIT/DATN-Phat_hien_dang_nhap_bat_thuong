@@ -1,4 +1,4 @@
-"""MR12 — app/detection/hybrid_runtime.py: nạp theo model_registry, fallback an toàn khi thiếu/lỗi/lệch feature_signature,
+"""App/detection/hybrid_runtime.py: nạp theo model_registry, fallback an toàn khi thiếu/lỗi/lệch feature_signature,
 không bao giờ raise ra ngoài evaluate()."""
 
 import joblib
@@ -11,7 +11,7 @@ from app.models import ModelRegistryEntry
 
 
 def _scorer_half(frame):
-    """joblib/pickle cần một hàm ĐẶT TÊN, nạp lại được từ module — không dùng lambda (không pickle được)."""
+    """joblib/pickle cần một hàm đặt tên, nạp lại được từ module, không dùng lambda (không pickle được)."""
     return [0.5] * len(frame)
 
 
@@ -98,8 +98,8 @@ def test_evaluate_uses_the_group_default_bands_when_no_override_is_given(engine)
 
 
 def test_evaluate_uses_a_per_user_bands_override_when_given(engine):
-    """MR15: cùng điểm 60 như test ở trên, nhưng ngưỡng riêng của tài khoản (đã nới lỏng) đẩy step_up_at lên 65 -> 60
-    giờ chỉ còn 'alert', không phải 'step_up' nữa — chứng minh override THỰC SỰ đổi được hành động, không bị bỏ qua."""
+    """Cùng điểm 60 như test ở trên, nhưng ngưỡng riêng của tài khoản (đã nới lỏng) đẩy step_up_at lên 65 -> 60
+    giờ chỉ còn 'alert', không phải 'step_up' nữa, chứng minh override thực sự đổi được hành động, không bị bỏ qua."""
     engine.scorer = lambda frame: [3.0] * len(frame)
     engine.profile = HybridProfile(RuleWeights(), ActionBands(alert_at=10, step_up_at=50, lock_at=90), MonotonicCalibrator((0.0, 5.0), (0.0, 1.0)))
     looser_bands = ActionBands(alert_at=20, step_up_at=65, lock_at=90)
@@ -108,7 +108,7 @@ def test_evaluate_uses_a_per_user_bands_override_when_given(engine):
 
 
 def test_evaluate_falls_back_to_no_evidence_when_combining_the_real_hits_blows_up(engine, monkeypatch):
-    """Mô phỏng combine_risk lỗi KHI CÓ bằng chứng thật (`hits` khác rỗng) — evaluate() phải bắt lỗi đó và rơi về gọi
+    """Mô phỏng combine_risk lỗi khi có bằng chứng thật (`hits` khác rỗng), evaluate() phải bắt lỗi đó và rơi về gọi
     lại combine_risk thật với hits=() (đường dự phòng), không raise ra ngoài."""
     real_combine_risk = hybrid_runtime.combine_risk
 
@@ -127,16 +127,16 @@ def test_singleton_get_engine_returns_the_same_instance():
     assert a is b
 
 
-# --------------------------------------------------------------------------------------- ml_geo (MR22)
+# --------------------------------------------------------------------------------------- ml_geo
 
 
 def test_ml_geo_probability_is_none_when_there_is_nothing_to_score(engine):
     assert engine.ml_geo_probability(None, 48.0) is None  # tầng 3 chưa nạp được
-    assert engine.ml_geo_probability(0.05, None) is None  # mô hình train trước MR22: không có độ dốc
+    assert engine.ml_geo_probability(0.05, None) is None  # mô hình train trước đây: không có độ dốc
 
 
 def test_ml_geo_probability_anchors_on_the_group_bands(engine):
-    """Neo theo ngưỡng NHÓM của hồ sơ, không theo ngưỡng đã nới riêng của tài khoản (MR15) — nới ngưỡng vẫn phải giảm
+    """Neo theo ngưỡng nhóm của hồ sơ, không theo ngưỡng đã nới riêng của tài khoản, nới ngưỡng vẫn phải giảm
     được cảnh báo do nguồn này gây ra."""
     engine.profile = HybridProfile(RuleWeights(), ActionBands(alert_at=32, step_up_at=58, lock_at=70), None)
     assert engine.ml_geo_probability(0.0, 48.0) == pytest.approx(0.32)
@@ -153,7 +153,7 @@ def test_evaluate_passes_the_geo_source_and_its_label_through(engine):
     assert [(c.source, c.label) for c in result.contributions] == [("ml_geo", "mô hình địa lý-thời gian: vị trí mới ↑")]
 
 
-# --------------------------------------------------------------------------------------- ml_component (MR13)
+# --------------------------------------------------------------------------------------- ml_component
 
 
 def test_ml_component_returns_none_without_features_or_without_ml(engine):
@@ -162,8 +162,8 @@ def test_ml_component_returns_none_without_features_or_without_ml(engine):
 
 
 def test_ml_component_swallows_errors_from_a_scorer_without_triggered_by(engine):
-    """`ml_probability` chấp nhận MỌI callable làm scorer (chỉ cần gọi được); `ml_component` cần thêm `.triggered_by()`
-    (chỉ `HybridMinTail` thật có) — scorer giả trong các test khác của file này (hàm/lambda trần) không có, phải rơi
+    """`ml_probability` chấp nhận mọi callable làm scorer (chỉ cần gọi được); `ml_component` cần thêm `.triggered_by()`
+    (chỉ `HybridMinTail` thật có), scorer giả trong các test khác của file này (hàm/lambda trần) không có, phải rơi
     về `None` chứ không được raise."""
     engine.scorer = lambda frame: [3.0] * len(frame)
     engine.profile = HybridProfile(RuleWeights(), ActionBands(10, 50, 90), MonotonicCalibrator((0.0, 5.0), (0.0, 1.0)))
@@ -171,7 +171,7 @@ def test_ml_component_swallows_errors_from_a_scorer_without_triggered_by(engine)
 
 
 def test_ml_component_against_the_real_trained_model_returns_a_known_component_name(db_session, engine):
-    """Nạp `hybrid_cp2` THẬT (không giả lập) — `triggered_by` phải trả đúng tên một trong ba thành phần của
+    """Nạp `hybrid_cp2` thật (không giả lập), `triggered_by` phải trả đúng tên một trong ba thành phần của
     `HybridMinTail` (ml/rba/ensemble.py), khớp `ML_COMPONENT_FAMILY` mà app/detection/alert_intelligence.py dùng."""
     from ml.rba.explain import COMPONENT_LABELS
     from ml.rba.features import FEATURE_NAMES
@@ -186,8 +186,8 @@ def test_ml_component_against_the_real_trained_model_returns_a_known_component_n
 
 
 def test_loading_the_real_model_accelerates_its_isolation_forest_without_changing_the_assessment(db_session, engine):
-    """MR20: nạp hybrid_cp2 thật thì thành phần Isolation Forest được gắn bộ chấm nhanh; một lần ml_assessment phải cho
-    ĐÚNG xác suất và thành phần như hai lần gọi riêng qua sklearn trước đây (điểm trùng từng bit nên xác suất trùng)."""
+    """Nạp hybrid_cp2 thật thì thành phần Isolation Forest được gắn bộ chấm nhanh; một lần ml_assessment phải cho
+    đúng xác suất và thành phần như hai lần gọi riêng qua sklearn trước đây (điểm trùng từng bit nên xác suất trùng)."""
     import numpy as np
 
     from ml.rba.features import FEATURE_NAMES
@@ -211,7 +211,7 @@ def test_loading_the_real_model_accelerates_its_isolation_forest_without_changin
 
 
 def test_the_domain_shift_is_subtracted_only_for_successful_logins(engine):
-    """MR26: điểm thô trừ độ lệch miền của nhóm theo kết quả đăng nhập rồi mới qua đường hiệu chỉnh; `raw` giữ nguyên điểm gốc."""
+    """Điểm thô trừ độ lệch miền của nhóm theo kết quả đăng nhập rồi mới qua đường hiệu chỉnh; `raw` giữ nguyên điểm gốc."""
     from app.detection.hybrid import MlDomainShift
 
     engine.scorer = lambda frame: [3.0] * len(frame)

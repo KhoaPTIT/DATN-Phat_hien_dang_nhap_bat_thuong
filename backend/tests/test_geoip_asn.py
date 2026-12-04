@@ -1,4 +1,4 @@
-"""MR1 — lookup_asn(): không bao giờ raise, thiếu DB thì trả None/mock."""
+"""Lookup_asn(): không bao giờ raise, thiếu DB thì trả None/mock."""
 
 import geoip2.errors
 import pytest

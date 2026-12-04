@@ -1,14 +1,12 @@
-"""WebSocket /ws/alerts — đẩy cảnh báo real-time cho dashboard admin
-(nhiệm vụ 5.1 xác thực + 5.3 real-time).
+"""WebSocket /ws/alerts: đẩy cảnh báo real-time cho dashboard quản trị.
 
-Xác thực bằng JWT admin KHI HANDSHAKE — không có token hoặc token không
-hợp lệ thì đóng kết nối ngay lập tức, không nhận được dữ liệu (đúng yêu cầu
-checklist mục 5.1).
-
-MR32: token đi trong header `Sec-WebSocket-Protocol: bearer, <jwt>` (trình duyệt: `new WebSocket(url, ["bearer", token])`) thay vì
-query `?token=` — uvicorn ghi cả đường dẫn kèm query string vào access log, nên token quản trị (dùng được 60 phút cho MỌI route quản
-trị) từng nằm nguyên văn trong log máy chủ. Máy chủ chọn lại subprotocol "bearer" khi chấp nhận (trình duyệt đòi phải có).
+Xác thực bằng JWT admin lúc bắt tay; không có token hoặc token không hợp lệ thì đóng kết nối ngay. Token đi trong
+`Sec-WebSocket-Protocol: bearer, <jwt>` (trình duyệt: `new WebSocket(url, ["bearer", token])`), không đặt trong query string vì
+uvicorn ghi đường dẫn kèm query vào access log. Kết nối bị đóng khi JWT hết hạn.
 """
+
+import asyncio
+import time
 
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect, status
 
@@ -30,15 +28,22 @@ def _bearer_token(websocket: WebSocket) -> str | None:
 @router.websocket("/ws/alerts")
 async def ws_alerts(websocket: WebSocket):
     token = _bearer_token(websocket)
-    if token is None or decode_admin_access_token(token) is None:
+    claims = decode_admin_access_token(token) if token is not None else None
+    if claims is None:
         await websocket.close(code=status.WS_1008_POLICY_VIOLATION)
         return
 
     await ws_manager.connect(websocket, subprotocol=SUBPROTOCOL)
     try:
         while True:
-            # Client không cần gửi gì lên — chỉ dùng receive() để phát hiện
-            # khi nào client ngắt kết nối (đóng tab, mất mạng...).
-            await websocket.receive_text()
+            # Client không cần gửi gì lên, chỉ dùng receive() để phát hiện
+            # khi nào client ngắt kết nối (đóng tab, mất mạng...). Chờ không quá thời điểm token hết hạn.
+            remaining = float(claims["exp"]) - time.time()
+            if remaining <= 0:
+                raise TimeoutError
+            await asyncio.wait_for(websocket.receive_text(), timeout=remaining)
     except WebSocketDisconnect:
         ws_manager.disconnect(websocket)
+    except TimeoutError:
+        ws_manager.disconnect(websocket)
+        await websocket.close(code=status.WS_1008_POLICY_VIOLATION, reason="token expired")

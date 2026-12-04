@@ -13,6 +13,26 @@
   gap: 0.6rem;
 }
 
+.dashboard-page__controls {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.dashboard-page__window {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.8rem;
+  color: var(--text-muted);
+}
+
+.dashboard-page__window select {
+  font-size: 0.8rem;
+  padding: 0.2rem 0.4rem;
+}
+
 .ws-status {
   display: inline-flex;
   align-items: center;
@@ -51,27 +71,19 @@
   box-shadow: var(--shadow-sm);
 }
 
-/* Hàng đầu: bản đồ giám sát chiếm cả chiều ngang; sau đó biểu đồ + cảnh báo, rồi bảng log rộng hết hàng. */
 .dashboard-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  grid-template-rows: 600px;
-  grid-auto-rows: 380px;
+  grid-template-rows: repeat(2, 380px);
   gap: 1.25rem;
-  padding: 0.5rem 1.25rem 1.25rem;
+  padding: 0.5rem 1.25rem 1.5rem;
 }
 
-.dashboard-panel--map,
-.dashboard-panel--wide {
-  grid-column: 1 / -1;
-}
-
-/* Màn hình hẹp: xếp dọc 1 cột thay vì vỡ layout. */
+/* Màn hình hẹp: xếp 1 cột */
 @media (max-width: 900px) {
   .dashboard-grid {
     grid-template-columns: 1fr;
-    grid-template-rows: 640px;
-    grid-auto-rows: 340px;
+    grid-template-rows: repeat(4, 340px);
   }
 
   .dashboard-page__header {
@@ -133,4 +145,125 @@
   to {
     transform: rotate(360deg);
   }
+}
+
+/* Biểu đồ điểm rủi ro */
+.risk-chart__wrap {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.risk-chart__legend,
+.map-panel__legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem 0.9rem;
+  font-size: 0.75rem;
+  color: var(--text-muted);
+}
+
+.risk-chart__legend {
+  padding: 0.5rem 1rem 0;
+}
+
+.risk-chart__toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  cursor: pointer;
+}
+
+.risk-chart__dot--link {
+  cursor: pointer;
+}
+
+.risk-chart__tooltip-hint {
+  margin-top: 0.25rem;
+  color: var(--text-muted);
+  font-size: 0.72rem;
+}
+
+.risk-chart__zoom {
+  margin-left: auto;
+  font-style: italic;
+}
+
+.risk-chart__legend i,
+.map-panel__legend i {
+  display: inline-block;
+  width: 0.6rem;
+  height: 0.6rem;
+  border-radius: 50%;
+  margin-right: 0.3rem;
+  vertical-align: -0.05rem;
+}
+
+.risk-chart__plot {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+}
+
+.risk-chart__empty,
+.map-panel__empty {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(90%, 26rem);
+  margin: 0;
+  padding: 0.5rem 0.75rem;
+  background: rgba(255, 255, 255, 0.92);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: var(--text-muted);
+  font-size: 0.8rem;
+  text-align: center;
+  pointer-events: none;
+}
+
+.risk-chart__empty {
+  top: 40%;
+}
+
+.risk-chart__tooltip {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 0.45rem 0.6rem;
+  font-size: 0.78rem;
+  line-height: 1.45;
+  color: var(--text);
+  box-shadow: var(--shadow);
+}
+
+/* Chú giải và thông báo nằm trên bản đồ (z-index cao hơn các lớp của Leaflet) */
+.map-panel__body {
+  position: relative;
+  isolation: isolate; /* giữ các lớp của bản đồ bên dưới thanh menu khi cuộn trang */
+}
+
+.map-panel__legend {
+  position: absolute;
+  left: 0.5rem;
+  bottom: 1.4rem;
+  z-index: 500;
+  max-width: calc(100% - 1rem);
+  padding: 0.3rem 0.55rem;
+  background: rgba(255, 255, 255, 0.9);
+  border-radius: 6px;
+  box-shadow: var(--shadow-sm);
+  color: var(--text);
+}
+
+.map-panel__legend-line {
+  width: 1rem !important;
+  height: 3px !important;
+  border-radius: 0 !important;
+  background: red;
+}
+
+.map-panel__empty {
+  top: 0.75rem;
+  z-index: 500;
 }

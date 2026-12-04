@@ -1,4 +1,4 @@
-"""MR6 — công cụ kiểm định dấu vân tay của kẻ tấn công mô phỏng: phải bắt được lối tắt và không báo động giả."""
+"""Công cụ kiểm định dấu vân tay của kẻ tấn công mô phỏng: phải bắt được lối tắt và không báo động giả."""
 
 import numpy as np
 import pandas as pd
@@ -26,8 +26,8 @@ def make_world(seed=0, n_legit=6000, per_type=300):
         block["user_id"] = 100_000 + len(blocks) * per_type + np.arange(per_type)
         blocks.append(block)
     attackers = pd.concat(blocks, ignore_index=True)
-    attackers.loc[attackers["attacker_type"] == "naive", "rare_asn"] += 3.0  # tín hiệu tấn công thật (độ hiếm — họ `rarity`)
-    attackers.loc[attackers["attacker_type"] == "vpn", "ip_attempts_1h"] += 3.0  # dấu vân tay hạ tầng — họ `infra_ip`
+    attackers.loc[attackers["attacker_type"] == "naive", "rare_asn"] += 3.0  # tín hiệu tấn công thật (độ hiếm, họ `rarity`)
+    attackers.loc[attackers["attacker_type"] == "vpn", "ip_attempts_1h"] += 3.0  # dấu vân tay hạ tầng, họ `infra_ip`
     return legit, attackers  # "targeted" hoàn toàn giống người thật
 
 
@@ -41,7 +41,7 @@ def test_audit_flags_the_group_that_leaks_and_stays_quiet_on_indistinguishable_a
     assert auc.loc["vpn", "all"] > 0.9
     assert result["top"]["vpn"][0][0] == "ip_attempts_1h"  # cột `top` chỉ đúng đặc trưng rò rỉ
 
-    for group in Au.GROUPS:  # kẻ tấn công không phân biệt được: AUC ≈ 0,5 và recall ≈ FPR mục tiêu ở MỌI nhóm
+    for group in Au.GROUPS:  # kẻ tấn công không phân biệt được: AUC ≈ 0,5 và recall ≈ FPR mục tiêu ở mọi nhóm
         assert 0.38 < auc.loc["targeted", group] < 0.62, group
         assert recall.loc["targeted", group] < 0.08, group
     for group in set(Au.GROUPS) - {"infra_ip"}:  # nhóm không bị thay đổi thì vẫn ≈ 0,5 ở kiểu có rò rỉ
@@ -70,7 +70,7 @@ def test_markdown_renderers_cover_every_group_and_the_top_features():
 
 
 def test_conditional_audit_finds_a_fingerprint_that_only_shows_among_new_ip_logins():
-    """Kẻ tấn công luôn dùng IP mới; đăng nhập hợp lệ chỉ 40% dùng IP mới và có lịch sử IP KHÁC hẳn — trộn hai nhóm hợp lệ thì trông giống kẻ tấn công."""
+    """Kẻ tấn công luôn dùng IP mới; đăng nhập hợp lệ chỉ 40% dùng IP mới và có lịch sử IP khác hẳn, trộn hai nhóm hợp lệ thì trông giống kẻ tấn công."""
     legit, attackers = make_world(seed=5, n_legit=8000, per_type=400)
     rng = np.random.default_rng(5)
     legit["new_ip"] = (rng.random(len(legit)) < 0.4).astype("float32")
