@@ -1,0 +1,7 @@
+name = "datn-login"
+pages_build_output_dir = "./dist"
+compatibility_date = "2026-12-04"
+
+[[kv_namespaces]]
+binding = "DATN_TUNNEL"
+id = "5fc7ed0d21eb439b91a6f3856a4cf05a"

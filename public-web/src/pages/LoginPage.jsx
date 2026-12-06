@@ -1,55 +1,132 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { apiClient } from "../services/api";
 import { plainDashes } from "../services/text";
 import "./AuthForm.css";
 
-// Đăng nhập của web app mẫu (bản công khai): POST /login, rồi POST /login/verify-otp khi backend yêu cầu xác thực thêm.
-// Web app mẫu không có phiên phía máy chủ; "Đăng xuất" đưa giao diện về form đăng nhập.
+// Form đăng nhập của web app mẫu. Web app mẫu không có trang nào phía sau, nên kết quả hiện ngay trên form.
+// POST /login: step_up_required=true nghĩa là mật khẩu đúng nhưng phải nhập thêm mã OTP gửi qua email.
+// POST /login/verify-otp và /login/resend-otp đều cần challenge_id kèm challenge_token của phiên vừa qua mật khẩu.
+// HTTP 423: tài khoản hoặc IP đang bị khoá. HTTP 429: gửi mã quá nhanh/quá nhiều, chờ theo resend_after_seconds.
+
+const DEFAULT_RESEND_SECONDS = 60;
+const CONNECTION_ERROR = "Không kết nối được tới máy chủ. Vui lòng thử lại sau.";
+
+function serverMessage(data) {
+  return typeof data?.message === "string" && data.message ? plainDashes(data.message) : null;
+}
+
+function waitSeconds(data) {
+  const value = Number(data?.resend_after_seconds);
+  return Number.isFinite(value) && value > 0 ? Math.ceil(value) : DEFAULT_RESEND_SECONDS;
+}
+
+// Thông báo về việc gửi mã. Không bao giờ hiện mã OTP, kể cả khi backend chạy chế độ gửi mô phỏng.
+function deliveryNotice(data) {
+  if (data.otp_delivery_failed) {
+    return { text: serverMessage(data) || "Không gửi được mã xác thực. Vui lòng gửi lại mã sau ít phút.", failed: true };
+  }
+  if (data.otp_sent_to) {
+    return { text: `Mã xác thực đã được gửi đến email ${data.otp_sent_to}.`, failed: false };
+  }
+  const message = serverMessage(data);
+  if (!message || data.demo_otp_code) {
+    return { text: "Cần xác thực thêm. Mã xác thực đã được gửi tới email đã đăng ký.", failed: false };
+  }
+  return { text: message, failed: false };
+}
+
+function errorMessage(err, fallback) {
+  if (!err.response) return CONNECTION_ERROR;
+  if (err.response.status >= 500) return serverMessage(err.response.data) || CONNECTION_ERROR;
+  return serverMessage(err.response.data) || fallback;
+}
+
 export default function LoginPage() {
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
-  const [signedIn, setSignedIn] = useState(null); // tên tài khoản sau khi đăng nhập thành công
+  const [success, setSuccess] = useState(false);
 
-  const [challenge, setChallenge] = useState(null); // { id, demoCode, message }
+  // Bước nhập OTP (chỉ dùng khi step_up_required=true).
+  const [challenge, setChallenge] = useState(null); // { id, token, notice, failed }
   const [otpCode, setOtpCode] = useState("");
   const [otpError, setOtpError] = useState(null);
   const [otpLoading, setOtpLoading] = useState(false);
+  const [resendLoading, setResendLoading] = useState(false);
+
+  // Thời điểm (ms) được gửi lại mã / được đăng nhập lại sau HTTP 429, và đồng hồ để đếm ngược.
+  const [resendUntil, setResendUntil] = useState(0);
+  const [loginUntil, setLoginUntil] = useState(0);
+  const [now, setNow] = useState(() => Date.now());
+
+  // Chặn hai request OTP chạy cùng lúc (xác thực và gửi lại), và bỏ kết quả của phiên đã huỷ.
+  const otpBusy = useRef(false);
+  const flowId = useRef(0);
+
+  useEffect(() => {
+    if (Math.max(resendUntil, loginUntil) <= now) return undefined;
+    const timer = setTimeout(() => setNow(Date.now()), 500);
+    return () => clearTimeout(timer);
+  }, [resendUntil, loginUntil, now]);
+
+  const resendIn = Math.max(0, Math.ceil((resendUntil - now) / 1000));
+  const loginIn = Math.max(0, Math.ceil((loginUntil - now) / 1000));
+
+  function startCountdown(setUntil, seconds) {
+    const current = Date.now();
+    setNow(current);
+    setUntil(current + seconds * 1000);
+  }
+
+  function applyChallenge(data) {
+    const notice = deliveryNotice(data);
+    setChallenge({ id: data.challenge_id, token: data.challenge_token, notice: notice.text, failed: notice.failed });
+    startCountdown(setResendUntil, waitSeconds(data));
+  }
 
   function resetToCredentials() {
+    flowId.current += 1;
+    otpBusy.current = false;
     setChallenge(null);
     setOtpCode("");
     setOtpError(null);
-  }
-
-  function signOut() {
-    setSignedIn(null);
-    setPassword("");
+    setOtpLoading(false);
+    setResendLoading(false);
+    setResendUntil(0);
   }
 
   async function handleSubmit(event) {
     event.preventDefault();
+    if (loading || loginIn > 0) return;
     setLoading(true);
     setError(null);
+    setSuccess(false);
+    const flow = ++flowId.current;
 
     try {
       const response = await apiClient.post("/login", { username, password });
-      if (response.data.step_up_required) {
-        // Mã OTP demo chỉ có với tài khoản thử nghiệm được proxy công khai cho phép (GATEWAY_DEMO_OTP_USERS); tài khoản khác chỉ nhận thông báo.
-        setChallenge({ id: response.data.challenge_id, demoCode: response.data.demo_otp_code, message: plainDashes(response.data.message) });
+      if (flow !== flowId.current) return;
+      if (response.data.step_up_required && response.data.challenge_id && response.data.challenge_token) {
+        setOtpCode("");
+        setOtpError(null);
+        applyChallenge(response.data);
       } else if (response.data.success) {
-        setSignedIn(username);
+        setSuccess(true);
       } else {
-        setError(plainDashes(response.data.message) || "Đăng nhập thất bại.");
+        setError(serverMessage(response.data) || "Đăng nhập thất bại.");
       }
     } catch (err) {
-      if (err.response) {
-        // Gồm cả trường hợp bị khoá (HTTP 423).
-        setError(err.response.status === 401 ? "Sai tên đăng nhập hoặc mật khẩu." : plainDashes(err.response.data?.message) || "Đăng nhập thất bại.");
+      if (flow !== flowId.current) return;
+      if (err.response?.status === 401) {
+        setError("Sai tên đăng nhập hoặc mật khẩu.");
+      } else if (err.response?.status === 429) {
+        startCountdown(setLoginUntil, waitSeconds(err.response.data));
+        setError(serverMessage(err.response.data) || "Đã gửi quá nhiều mã xác thực. Vui lòng thử lại sau.");
       } else {
-        setError("Không kết nối được tới máy chủ. Vui lòng thử lại sau.");
+        // Gồm cả trường hợp bị khoá (HTTP 423).
+        setError(errorMessage(err, "Đăng nhập thất bại."));
       }
     } finally {
       setLoading(false);
@@ -58,48 +135,91 @@ export default function LoginPage() {
 
   async function handleVerifyOtp(event) {
     event.preventDefault();
+    if (!challenge || otpBusy.current) return;
+    otpBusy.current = true;
     setOtpLoading(true);
     setOtpError(null);
+    const flow = flowId.current;
 
     try {
-      const response = await apiClient.post("/login/verify-otp", { challenge_id: challenge.id, code: otpCode });
+      const response = await apiClient.post("/login/verify-otp", {
+        challenge_id: challenge.id,
+        challenge_token: challenge.token,
+        code: otpCode.trim(),
+      });
+      if (flow !== flowId.current) return;
       if (response.data.success) {
-        setChallenge(null);
-        setSignedIn(username);
+        resetToCredentials();
+        setSuccess(true);
       } else {
-        setOtpError(plainDashes(response.data.message) || "Mã xác thực không đúng hoặc đã hết hạn.");
+        setOtpError(serverMessage(response.data) || "Mã xác thực không đúng hoặc đã hết hạn.");
         setOtpCode("");
       }
     } catch (err) {
-      setOtpError(plainDashes(err.response?.data?.message) || "Không kết nối được tới máy chủ.");
+      if (flow !== flowId.current) return;
+      setOtpError(errorMessage(err, "Mã xác thực không đúng hoặc đã hết hạn."));
     } finally {
-      setOtpLoading(false);
+      if (flow === flowId.current) {
+        otpBusy.current = false;
+        setOtpLoading(false);
+      }
     }
   }
+
+  async function handleResend() {
+    if (!challenge || otpBusy.current || resendIn > 0) return;
+    otpBusy.current = true;
+    setResendLoading(true);
+    setOtpError(null);
+    const flow = flowId.current;
+
+    try {
+      const response = await apiClient.post("/login/resend-otp", {
+        challenge_id: challenge.id,
+        challenge_token: challenge.token,
+      });
+      if (flow !== flowId.current) return;
+      if (response.data.step_up_required && response.data.challenge_id && response.data.challenge_token) {
+        applyChallenge(response.data);
+        setOtpCode("");
+      } else {
+        setOtpError(serverMessage(response.data) || "Phiên xác thực không còn hiệu lực. Vui lòng đăng nhập lại.");
+      }
+    } catch (err) {
+      if (flow !== flowId.current) return;
+      const data = err.response?.data;
+      if (err.response?.status === 429) {
+        startCountdown(setResendUntil, waitSeconds(data));
+        if (data?.challenge_id && data?.challenge_token) {
+          setChallenge((current) => current && { ...current, id: data.challenge_id, token: data.challenge_token });
+        }
+        setOtpError(serverMessage(data) || "Vui lòng chờ trước khi yêu cầu mã mới.");
+      } else {
+        setOtpError(errorMessage(err, "Không gửi lại được mã xác thực."));
+      }
+    } finally {
+      if (flow === flowId.current) {
+        otpBusy.current = false;
+        setResendLoading(false);
+      }
+    }
+  }
+
+  const otpPending = otpLoading || resendLoading;
 
   return (
     <main className="auth-page">
       <div className="auth-card">
-        <h1>{signedIn ? "Tài khoản" : "Đăng nhập"}</h1>
+        <h1>Đăng nhập</h1>
 
-        {signedIn ? (
-          <div className="auth-signed-in">
-            <p className="auth-success">Đăng nhập thành công.</p>
-            <p>
-              Tài khoản: <strong>{signedIn}</strong>
-            </p>
-            <button type="button" className="auth-secondary auth-logout" onClick={signOut}>
-              Đăng xuất
-            </button>
-          </div>
-        ) : challenge ? (
+        {challenge ? (
           <form onSubmit={handleVerifyOtp}>
-            {challenge.demoCode ? (
-              <p className="auth-otp-banner">
-                Cần xác thực thêm. Mã OTP demo (tài khoản thử nghiệm): <strong>{challenge.demoCode}</strong>
+            {challenge.failed ? (
+              <p className="auth-error" role="alert">
+                {challenge.notice}
               </p>
             ) : (
-              <p className="auth-otp-banner">{challenge.message || "Cần xác thực thêm, mã đã gửi tới kênh đã đăng ký."}</p>
+              <p className="auth-otp-banner">{challenge.notice}</p>
             )}
             <div className="auth-field">
               <label htmlFor="otp">Mã xác thực (6 số)</label>
@@ -122,8 +242,11 @@ export default function LoginPage() {
               </p>
             )}
 
-            <button type="submit" disabled={otpLoading}>
+            <button type="submit" disabled={otpPending}>
               {otpLoading ? "Đang xác thực..." : "Xác thực"}
+            </button>
+            <button type="button" className="auth-secondary" onClick={handleResend} disabled={otpPending || resendIn > 0}>
+              {resendLoading ? "Đang gửi lại mã..." : resendIn > 0 ? `Gửi lại mã (${resendIn} giây)` : "Gửi lại mã"}
             </button>
             <button type="button" className="auth-secondary" onClick={resetToCredentials}>
               Huỷ, đăng nhập lại
@@ -160,9 +283,10 @@ export default function LoginPage() {
                 {error}
               </p>
             )}
+            {success && <p className="auth-success">Đăng nhập thành công.</p>}
 
-            <button type="submit" disabled={loading}>
-              {loading ? "Đang đăng nhập..." : "Đăng nhập"}
+            <button type="submit" disabled={loading || loginIn > 0}>
+              {loading ? "Đang đăng nhập..." : loginIn > 0 ? `Đăng nhập (${loginIn} giây)` : "Đăng nhập"}
             </button>
           </form>
         )}
