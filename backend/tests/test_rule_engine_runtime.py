@@ -1,6 +1,4 @@
-"""App/detection/rule_engine_runtime.py: lịch sử tài khoản/thống kê ASN dựng từ DB (dạng tổng hợp, thống
-kê dùng chung với đặc trưng RBA), blocklist DB-backed có cache TTL (xoá giữa các test qua conftest.py), engine dùng
-fakeredis (qua monkeypatch của rate_counter, không phải Redis thật)."""
+"""Lịch sử tài khoản và thống kê ASN dựng từ DB, blocklist có cache TTL và engine chạy trên fakeredis."""
 
 from datetime import datetime, timedelta, timezone
 
@@ -38,9 +36,6 @@ def _user(db, username="alice"):
     return u
 
 
-# ------------------------------------------------------------------------------------------------ DbAccountHistory
-
-
 def test_returns_none_for_a_user_with_no_prior_history_or_an_unknown_key(db_session):
     user = _user(db_session)
     history = DbAccountHistory(db_session, BASE + timedelta(days=1))
@@ -52,12 +47,12 @@ def test_returns_none_for_a_user_with_no_prior_history_or_an_unknown_key(db_sess
 def test_builds_last_event_last_success_and_known_countries_devices_strictly_before(db_session):
     user = _user(db_session)
     _event(db_session, minutes=0, user_id=user.id, success=True, country="VN", ua="UA-A", lat=21.0, lon=105.0)
-    _event(db_session, minutes=10, user_id=user.id, success=False, country="US")  # thất bại: không vào known_countries, vẫn là last_event
+    _event(db_session, minutes=10, user_id=user.id, success=False, country="US")  # thất bại: không vào known_countries nhưng vẫn là last_event
     current = _event(db_session, minutes=20, user_id=user.id)
 
     history = DbAccountHistory(db_session, current.created_at).get(str(user.id))
     assert history.n_success == 1 and history.known_countries == ("VN",)
-    assert history.last_event_ts == (BASE + timedelta(minutes=10)).timestamp()  # dòng phút 10 (thất bại) vẫn là "lần gần nhất"
+    assert history.last_event_ts == (BASE + timedelta(minutes=10)).timestamp()
     assert history.last_event_lat is None  # toạ độ của lần gần nhất (phút 10), không có lat/lon
     assert history.last_success_ts == BASE.timestamp()
 
@@ -80,16 +75,12 @@ def test_known_devices_uses_the_shared_ua_hash_function(db_session):
 
 
 def test_preloaded_history_is_returned_without_touching_the_db(db_session):
-    """Pipeline truyền lịch sử đã dựng trong `LoginContext`, `get()` phải trả đúng bản đó, kể cả `None`
-    (tài khoản chưa có lịch sử), không truy vấn lại."""
+    """Lịch sử truyền sẵn từ `LoginContext` (kể cả `None`) phải được trả nguyên, không truy vấn lại."""
     from app.detection.engine.types import AccountHistory
 
     preloaded = AccountHistory(n_success=7)
     history = DbAccountHistory(db_session, BASE, preloaded={"1": preloaded, "2": None})
     assert history.get("1") is preloaded and history.get("2") is None
-
-
-# ------------------------------------------------------------------------------------------------ SharedGlobalStats
 
 
 def test_counts_only_successful_real_account_logins_strictly_before_by_asn(db_session):
@@ -104,8 +95,7 @@ def test_counts_only_successful_real_account_logins_strictly_before_by_asn(db_se
 
 
 def test_shares_the_feature_global_counts_and_uses_counts_given_by_the_context(db_session):
-    """Luật nhà mạng hiếm và đặc trưng RBA đọc cùng một bộ đếm toàn cục (trước đây là hai bộ riêng, bộ của luật quét
-    toàn bảng ở mỗi lần đăng nhập); bản đếm truyền sẵn từ ngữ cảnh thì dùng thẳng."""
+    """Luật nhà mạng hiếm và đặc trưng RBA đọc cùng bộ đếm toàn cục."""
     from app.detection.login_context import shared_global_counts
     from ml.rba.features import GlobalCounts
 
@@ -117,9 +107,6 @@ def test_shares_the_feature_global_counts_and_uses_counts_given_by_the_context(d
 
     given = GlobalCounts(total=42)
     assert SharedGlobalStats(db_session, before, counts=given).total_successes == 42
-
-
-# ------------------------------------------------------------------------------------------------ blocklist DB-backed
 
 
 def test_refresh_blocklist_matches_an_unexpired_entry_and_ignores_an_expired_one(db_session):
@@ -153,9 +140,6 @@ def test_refresh_blocklist_is_cached_until_invalidated(db_session):
     assert refreshed.match(LoginAttempt(ts=BASE.timestamp(), username="newblock", success=False, ip="1.2.3.4")) is not None
 
 
-# ------------------------------------------------------------------------------------------------ build_rule_engine (tích hợp, dùng fakeredis)
-
-
 @pytest.fixture()
 def redis_client(monkeypatch):
     client = fakeredis.FakeRedis(server=fakeredis.FakeServer(), decode_responses=True)
@@ -164,19 +148,18 @@ def redis_client(monkeypatch):
 
 
 def test_build_rule_engine_uses_the_current_rate_counter_redis_client_not_a_stale_singleton(db_session, redis_client):
-    """Bảo vệ khỏi lỗi đã sửa: đổi `rate_counter.redis_client` (như test làm qua monkeypatch) phải được `build_rule_engine`
-    thấy ngay, không được giữ tham chiếu cũ từ lúc import module."""
+    """Đổi `rate_counter.redis_client` phải được `build_rule_engine` thấy ngay, không giữ tham chiếu cũ."""
     load_threat_intel_at_startup()
     engine = build_rule_engine(db_session, before=BASE + timedelta(days=1))
     for i in range(5):
         result = engine.evaluate(LoginAttempt(ts=(BASE + timedelta(seconds=i)).timestamp(), username="brute", success=False, ip="1.1.1.1"))
     assert any(h.rule_id == "brute_force" for h in result.hits)
-    assert redis_client.keys("rule:*")  # đã ghi vào đúng client bị monkeypatch, không phải Redis thật
+    assert redis_client.keys("rule:*")  # đã ghi vào client bị monkeypatch
 
 
 def test_build_rule_engine_never_lets_the_calling_labels_leak_and_skips_reputation_rules_without_lists(db_session, redis_client):
     load_threat_intel_at_startup()
     engine = build_rule_engine(db_session, before=BASE + timedelta(days=1))
     result = engine.evaluate(LoginAttempt(ts=BASE.timestamp(), username="x", success=False, ip="8.8.8.8"))
-    # threat_intel thật của repo có thể đã tải (backend/threat_intel/); chỉ kiểm không lỗi và không sập, không khẳng định nội dung danh sách.
+    # threat_intel thật có thể đã tải; chỉ kiểm không lỗi, không khẳng định nội dung.
     assert result.errors == {}

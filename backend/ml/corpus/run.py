@@ -1,25 +1,7 @@
-"""Chạy bộ dữ liệu hiệu chỉnh qua chính pipeline thật và ghi bằng chứng thô từng lần thử.
+"""Chạy bộ dữ liệu hiệu chỉnh qua pipeline thật và ghi bằng chứng thô từng lần thử.
 
-Mỗi biến thể: DB SQLite trong bộ nhớ mới + fakeredis mới (không đụng Postgres/Redis dev), lịch sử ghi thẳng kèm sổ sách như
-một lần đăng nhập thành công thật (baseline giờ, thiết bị/vị trí quen, bài học), rồi từng lần thử đi qua
-`pipeline._run_detection_pipeline_sync`. Mô hình và tình báo nạp một lần mỗi tiến trình con.
-
-Mỗi lần thử ghi: hành động, điểm, luật đã khớp (kèm shadow), xác suất `hybrid_cp2` và `ml_geo`, luật đã ép hành động, đủ để
-/ tính lại điểm với trọng số/ngưỡng khác mà không chạy lại pipeline. `--with-model-inputs` ghi thêm điểm thô của
-`hybrid_cp2` (trước ánh xạ điểm -> xác suất), xác suất đuôi từng thành phần và 50 đặc trưng.
-
-tái hiện cửa của `POST /login` bằng chính các hàm của nó (`app/detection/gate.py`), tài khoản/IP đang bị khoá thì lần thử bị từ chối
-ngay, không qua pipeline (ghi `"gated": true`, hành động `lock`); bước `otp_fail` ghi một lần gửi sai mã OTP như `POST /login/verify-otp`.
-Biến thể có thể mang khoá có sẵn (`Variant.locks`). Phép đo chỉ tính lần thử được chấm (`scored`): bỏ bước OTP và lần thử bị từ chối ở cửa.
-Hai chế độ cửa (`--gate`): `setup` (mặc định), chỉ khoá dựng sẵn của kịch bản chặn ở cửa; khoá do pipeline tạo trong biến thể chỉ là bằng
-chứng `blocklist_hit`–để đo "tín hiệu riêng của hành vi có bắt được không" mà không bị tín hiệu khác chặn kẻ tấn công trước;
-`full`, mọi khoá còn hiệu lực đều chặn, như hệ thống chạy thật (số đo của cả hệ thống).
-
-    cd backend
-    venv\\Scripts\\python.exe -m ml.corpus.run --split both --workers 6
-    venv\\Scripts\\python.exe -m ml.corpus.run --split both --with-model-inputs --out-dir ml/artifacts/corpus/mr26
-Kết quả: ml/artifacts/corpus/{calibration,evaluation}.jsonl + summary.json (không commit, tái tạo được từ seed). Hành động ghi
-lại là của cấu hình lúc chạy: số "trước" dựa trên lần chạy với cấu hình, nên lần chạy sau ghi ra thư mục khác."""
+Mỗi biến thể dùng SQLite trong bộ nhớ và fakeredis riêng. Chi tiết: docs/calibration-corpus.md.
+"""
 
 from __future__ import annotations
 
@@ -42,12 +24,12 @@ SETUP_LOCK_REASON = "khoá có sẵn của kịch bản (MR28)"
 
 
 def scored(step: dict) -> bool:
-    """Lần thử đi qua pipeline (được chấm), không phải bước gửi mã OTP, không bị cửa `/login` từ chối vì đang khoá."""
+    """Lần thử được pipeline chấm (không phải bước gửi OTP, không bị cửa `/login` từ chối)."""
     return step.get("kind", "login") == "login" and not step.get("gated", False)
 
 
 def _model_inputs(engine, features) -> dict:
-    """Điểm thô `hybrid_cp2` (−log10 xác suất đuôi nhỏ nhất), xác suất đuôi từng thành phần, đặc trưng (NaN -> None)."""
+    """Điểm thô `hybrid_cp2`, xác suất đuôi từng thành phần và đặc trưng (NaN -> None)."""
     import math
 
     import pandas as pd
@@ -64,7 +46,7 @@ def _model_inputs(engine, features) -> dict:
 
 
 def _init_worker(with_model_inputs: bool = False, gate_mode: str = "setup") -> None:
-    """Một lần mỗi tiến trình: nạp mô hình hybrid, tình báo, kho IP; bọc HybridEngine.evaluate để ghi bằng chứng."""
+    """Nạp mô hình, tình báo và kho IP một lần mỗi tiến trình; bọc HybridEngine.evaluate để ghi bằng chứng."""
     global _pools, _gate_mode
     _gate_mode = gate_mode
     from sqlalchemy import create_engine
@@ -81,7 +63,7 @@ def _init_worker(with_model_inputs: bool = False, gate_mode: str = "setup") -> N
     Base.metadata.create_all(bind=engine)
     db = sessionmaker(bind=engine)()
     model_registry.ensure_registered(db)
-    hybrid_runtime._engine = None  # engine riêng của tiến trình này, không mang theo thuộc tính gắn lên singleton ở nơi khác
+    hybrid_runtime._engine = None  # engine riêng của tiến trình
     hybrid_runtime.load_at_startup(db)
     db.close()
     if not hybrid_runtime.get_engine().ml_available:
@@ -97,7 +79,7 @@ def _init_worker(with_model_inputs: bool = False, gate_mode: str = "setup") -> N
         _capture.append({
             "ml": None if result.ml_probability is None else round(result.ml_probability, 5),
             "ml_geo": None if result.ml_geo_probability is None else round(result.ml_geo_probability, 5),
-            "hits": [[h.rule_id, bool(h.is_shadow), bool(h.forces)] for h in hits],  # forces: (phạm vi ASN không ép)
+            "hits": [[h.rule_id, bool(h.is_shadow), bool(h.forces)] for h in hits],  # phạm vi ASN không ép
             "forced_by": result.overridden_by,
             **(_model_inputs(self, features) if with_model_inputs else {}),
         })
@@ -141,7 +123,7 @@ def _run_variant(args: tuple[str, int]) -> dict:
         db.add(user)
         db.flush()
         users[name] = user
-    for h in variant.history:  # ghi như một lần đăng nhập thành công thật, kèm sổ sách
+    for h in variant.history:  # ghi như một lần đăng nhập thành công thật
         user = users[h.username]
         event = LoginEvent(
             user_id=user.id, attempted_username=h.username, success=True, ip_address=h.ip.ip, user_agent=h.user_agent,
@@ -154,7 +136,7 @@ def _run_variant(args: tuple[str, int]) -> dict:
         update_baseline_after_successful_login(db, user, event)
         record_known_device_if_new(db, user, event.device_fingerprint, h.user_agent)
         record_known_location_if_new(db, user, event.country, event.city)
-    for lock in variant.locks:  # Khoá có sẵn (vd hệ thống vừa tự khoá), như mục pipeline tự thêm (`added_by="system"`, có hạn dùng)
+    for lock in variant.locks:  # như mục pipeline tự thêm (`added_by="system"`, có hạn dùng)
         db.add(BlocklistEntry(kind=lock.kind, value=lock.value.lower() if lock.kind == "username" else lock.value,
                               reason=SETUP_LOCK_REASON, added_by="system", expires_at=BASE_TS + timedelta(seconds=lock.until_s)))
     db.commit()
@@ -176,15 +158,15 @@ def _run_variant(args: tuple[str, int]) -> dict:
             steps.append({**base, "action": None, "score": None})
             continue
         gdb = factory()
-        try:  # cửa của `POST /login` ( +): đang bị khoá thì từ chối ngay, ghi bộ đếm, không chấm
+        try:  # như `POST /login`: đang bị khoá thì từ chối ngay, ghi bộ đếm, không chấm
             entry = gate.blocking_entry(gdb, username=s.username, ip=s.ip.ip, at=at)
             if entry is not None and _gate_mode == "setup" and entry.reason != SETUP_LOCK_REASON:
-                entry = None  # chế độ `setup`: khoá do pipeline tạo không chặn ở cửa (xem docstring module)
+                entry = None  # chế độ `setup`: khoá do pipeline tạo không chặn ở cửa
             if entry is not None:
                 gate.reject_blocked(gdb, username=s.username, ip=s.ip.ip, entry=entry, at=at)
         finally:
             gdb.close()
-        if entry is not None:  # `gate`: khoá dựng sẵn của kịch bản ("setup") hay khoá hệ thống vừa tạo trong biến thể ("system")
+        if entry is not None:  # khoá dựng sẵn của kịch bản ("setup") hay khoá hệ thống tạo trong biến thể ("system")
             steps.append({**base, "gated": True, "gate": "setup" if entry.reason == SETUP_LOCK_REASON else "system", "action": "lock", "score": None})
             continue
         _capture.clear()
@@ -203,8 +185,9 @@ def _run_variant(args: tuple[str, int]) -> dict:
 
 
 def summarize(records: list[dict]) -> dict:
-    """Số đo theo họ: tấn công -> tỉ lệ biến thể bị phát hiện (ít nhất một lần thử của kẻ tấn công khác `allow`), bị chặn
-    mạnh (step_up/lock), bước phát hiện đầu tiên; hợp lệ -> tỉ lệ lần thử / biến thể bị báo nhầm, bị đòi OTP hay khoá."""
+    """Số đo theo họ: với họ tấn công là tỉ lệ biến thể bị phát hiện, bị chặn mạnh và bước phát hiện đầu tiên;
+    với họ hợp lệ là tỉ lệ bị báo nhầm, bị đòi OTP hoặc khoá.
+    """
     by_family = defaultdict(list)
     for r in records:
         by_family[r["family"]].append(r)

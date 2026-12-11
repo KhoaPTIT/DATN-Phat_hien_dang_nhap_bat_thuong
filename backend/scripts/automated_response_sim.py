@@ -1,28 +1,4 @@
-"""Phản ứng tự động (mô phỏng): checklist yêu cầu tường minh "test toàn bộ luồng". Chạy qua HTTP thật
-(`fastapi.testclient.TestClient`, giống `tests/conftest.py::client`), khác với `feedback_loop_sim.py`/
-`alert_intelligence_sim.py` (gọi thẳng `run_detection_pipeline`, bỏ qua router), vì logic mới đáng kiểm nằm
-chính ở `app/routers/auth.py` (chặn trước khi xác thực mật khẩu, tạo OTP, endpoint xác thực OTP), không phải ở pipeline.
-
-Hai kịch bản, trên chính pipeline + hybrid risk engine thật (model `hybrid_cp2` thật), DB SQLite in-memory + fakeredis
-riêng (không đụng Postgres/Redis dev):
-
-  1. **Khoá (lock)**, xác định qua `blocklist_hit` (luật GHI đè, không phụ thuộc hiệu chỉnh --15). Kịch bản kể
-     câu chuyện đầy đủ: nạn nhân có tài khoản thật đăng nhập bình thường trước → kẻ tấn công (từ ASN đã bị chặn, có
-     mật khẩu đúng, vd rò rỉ từ nơi khác) đăng nhập thành công AS nạn nhân → khoá tài khoản (không phải IP, vì
-     tài khoản có thật, `lock_kind_and_value`) → hệ quả: chính nạn nhân cũng bị khoá theo cho tới khi admin mở
-     khoá (đây là đánh đổi có chủ ý, bảo vệ tài khoản khi có dấu hiệu bị lộ mật khẩu quan trọng hơn để chủ tài khoản
-     đăng nhập được ngay, nhưng vẫn là một chi phí thật, ghi nhận rõ ở "Giới hạn").
-  2. **Xác thực thêm (step_up/OTP)**, không có "cửa" xác định nào như `blocklist_hit` (không luật nào ghi đè ra
-     step_up) nên ép thẳng qua `hybrid_runtime.get_engine().evaluate` (đúng kỹ thuật `_spy_on_evaluate` đã dùng ở
-     `tests/test_pipeline_mr15.py`, dựng một kịch bản điểm số chính xác qua toàn bộ rule engine + mô hình thật để rơi
-     đúng vào dải step_up [58, 70) là mong manh, phụ thuộc hiệu chỉnh có thể đổi sau, không đáng làm cho một script minh
-     hoạ cơ chế).
-
-Số đo độ trễ (HTTP thật, Postgres dev thật) nằm Ở tài liệu (docs/automated-response.md), đo riêng bằng
-`scripts/benchmark_login.py`, script này chỉ đo chức năng (đúng/sai), không đo thời gian.
-
-Chạy: cd backend && venv\\Scripts\\python.exe -m scripts.automated_response_sim
-"""
+"""Mô phỏng luồng phản ứng tự động (lock, step_up/OTP) qua HTTP bằng TestClient, trên pipeline và mô hình thật."""
 
 from __future__ import annotations
 
@@ -36,13 +12,13 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
-from app import models  # noqa: F401 — đăng ký toàn bộ bảng vào Base.metadata TRƯỚC create_all (xem alert_intelligence_sim.py)
+from app import models  # noqa: F401 - đăng ký toàn bộ bảng vào Base.metadata trước create_all (xem alert_intelligence_sim.py)
 from app.database import Base
 from app.security import hash_password
 
 CHROME_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
 VICTIM_PASSWORD = "MatKhauNanNhan123!"
-GOOGLE_DNS = "8.8.8.8"  # ASN 15169 thật (GeoLite2-ASN.mmdb), như test_pipeline_mr12.py
+GOOGLE_DNS = "8.8.8.8"  # ASN 15169 thật (GeoLite2-ASN.mmdb)
 VICTIM_OWN_IP = "203.0.113.10"
 REPORT_PATH = Path(__file__).resolve().parents[2] / "docs" / "automated-response.md"
 PAYLOAD_PATH = Path(__file__).resolve().parent.parent / "ml" / "artifacts" / "automated_response_sim.json"
@@ -53,7 +29,7 @@ class LockScenarioResult:
     victim_baseline_login_ok: bool
     attacker_login_status: int
     attacker_login_locked_field: bool
-    lock_targeted_username: bool  # True nếu BlocklistEntry mới là kind="username" (không phải "ip")
+    lock_targeted_username: bool  # True nếu BlocklistEntry mới có kind="username"
     victim_locked_out_after_attack: bool
     admin_sees_entry_in_list: bool
     admin_unlock_status: int
@@ -77,12 +53,8 @@ class SimReport:
     step_up: StepUpScenarioResult
 
 
-# ------------------------------------------------------------------------------------------------------ hạ tầng
-
-
 def _fresh_env():
-    """DB SQLite in-memory + fakeredis + model hybrid thật, gắn vào app thật qua TestClient, giống hệt
-    `tests/conftest.py` (`db_session` + `client` fixtures) nhưng dựng tay cho một script độc lập, không phải pytest."""
+    """SQLite in-memory, fakeredis và mô hình hybrid thật gắn vào app qua TestClient."""
     import app.detection.pipeline as pipeline_module
     import app.detection.rate_counter as rate_counter_module
     import app.main as main_module
@@ -118,8 +90,8 @@ def _fresh_env():
 
     fastapi_app.dependency_overrides[get_db] = _override_get_db
 
-    # Kịch bản gửi IP nạn nhân/kẻ tấn công qua X-Forwarded-For, bật tin header ngay trong script, không phụ thuộc .env. header chỉ
-    # được tin khi kết nối đến từ proxy tin cậy (mặc định 127.0.0.1), mà TestClient kết nối từ "testclient" -> đặt lại địa chỉ kết nối.
+    # Kịch bản gửi IP qua X-Forwarded-For nên bật tin header; TestClient kết nối từ "testclient"
+    # nên cần thêm vào danh sách proxy tin cậy.
     from app.config import get_settings
 
     get_settings().trust_forwarded_for = True
@@ -168,25 +140,20 @@ def _latest_blocklist_entry(session_factory):
         db.close()
 
 
-# ---------------------------------------------------------------------------------------------------- kịch bản 1: lock
-
-
 def run_lock_scenario(client: TestClient, session_factory) -> LockScenarioResult:
     _create_user(session_factory, "nan_nhan_that", VICTIM_PASSWORD)
 
     baseline = client.post("/login", json={"username": "nan_nhan_that", "password": VICTIM_PASSWORD}, headers={"user-agent": CHROME_UA, "x-forwarded-for": VICTIM_OWN_IP})
     victim_baseline_login_ok = baseline.status_code == 200
 
-    # Kẻ tấn công có mật khẩu đúng (vd rò rỉ nơi khác) nhưng đến từ hạ tầng (ASN) đã biết xấu, blocklist_hit ghi đè
-    # ra lock chắc chắn, không phụ thuộc hiệu chỉnh (như-15).
+    # Kẻ tấn công có mật khẩu đúng nhưng đến từ ASN bị chặn: blocklist_hit ép lock.
     _add_blocklist(session_factory, kind="asn", value="15169")
     attacker = client.post("/login", json={"username": "nan_nhan_that", "password": VICTIM_PASSWORD}, headers={"user-agent": "curl/8.0", "x-forwarded-for": GOOGLE_DNS})
 
     lock_entry = _latest_blocklist_entry(session_factory)
     lock_targeted_username = lock_entry is not None and lock_entry.kind == "username" and lock_entry.value == "nan_nhan_that"
 
-    # Hệ quả: chính nạn nhân (IP riêng của họ, không liên quan gì tới ASN của kẻ tấn công) giờ cũng bị khoá, vì
-    # khoá tài khoản chứ không phải IP khi tài khoản có thật.
+    # Chủ tài khoản cũng bị khoá vì khoá áp lên tài khoản, không phải IP.
     victim_retry = client.post("/login", json={"username": "nan_nhan_that", "password": VICTIM_PASSWORD}, headers={"user-agent": CHROME_UA, "x-forwarded-for": VICTIM_OWN_IP})
     victim_locked_out_after_attack = victim_retry.status_code == 423
 
@@ -223,12 +190,8 @@ def _admin_token(client: TestClient, session_factory) -> str:
     return login.json()["access_token"]
 
 
-# ------------------------------------------------------------------------------------------------- kịch bản 2: step_up
-
-
 def _force_step_up_action(monkeypatch_target) -> None:
-    """Ép hybrid risk engine trả `action="step_up"` cố định, như `_spy_on_evaluate` ở test_pipeline_mr15.py (xem
-    docstring module: không có luật GHI đè nào ra step_up như blocklist_hit ra lock)."""
+    """Ép hybrid risk engine trả `action="step_up"`."""
     from app.detection import hybrid_runtime
     from app.detection.hybrid import Contribution, RiskResult
 
@@ -237,7 +200,7 @@ def _force_step_up_action(monkeypatch_target) -> None:
         score=60, action="step_up", probability=0.6, ml_probability=None, rule_probability=0.6, reputation_probability=0.0,
         overridden_by=None, contributions=(Contribution(source="sim", label="ép hành động cho script minh hoạ", weight=0.6, group="rule"),),
     )
-    engine.evaluate = lambda features, hits, **kwargs: result  # noqa: ARG005 — kwargs: bands, ml (MR20), ml_geo/ml_geo_label (MR22)
+    engine.evaluate = lambda features, hits, **kwargs: result  # noqa: ARG005 - kwargs: bands, ml, ml_geo/ml_geo_label
 
 
 def run_step_up_scenario(client: TestClient, session_factory) -> StepUpScenarioResult:
@@ -251,9 +214,9 @@ def run_step_up_scenario(client: TestClient, session_factory) -> StepUpScenarioR
     real_code = body.get("demo_otp_code")
 
     wrong_code = "000000" if real_code != "000000" else "111111"
-    wrong_attempt = client.post("/login/verify-otp", json={"challenge_id": challenge_id, "code": wrong_code})
+    wrong_attempt = client.post("/login/verify-otp", json={"challenge_id": challenge_id, "challenge_token": body.get("challenge_token"), "code": wrong_code})
 
-    correct_attempt = client.post("/login/verify-otp", json={"challenge_id": challenge_id, "code": real_code})
+    correct_attempt = client.post("/login/verify-otp", json={"challenge_id": challenge_id, "challenge_token": body.get("challenge_token"), "code": real_code})
 
     return StepUpScenarioResult(
         login_status=login.status_code,
@@ -264,9 +227,6 @@ def run_step_up_scenario(client: TestClient, session_factory) -> StepUpScenarioR
         correct_code_status=correct_attempt.status_code,
         correct_code_success=correct_attempt.json().get("success") is True,
     )
-
-
-# ------------------------------------------------------------------------------------------------------- báo cáo
 
 
 def build_payload(report: SimReport) -> dict:

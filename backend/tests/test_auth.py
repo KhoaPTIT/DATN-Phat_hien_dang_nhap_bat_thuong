@@ -1,5 +1,4 @@
-"""Kiểm tra nhiệm vụ 2.1, 3 test case yêu cầu trong checklist:
-đăng nhập đúng, đăng nhập sai, tài khoản không tồn tại.
+"""Đăng nhập đúng, đăng nhập sai, tài khoản không tồn tại.
 """
 
 from app.models import LoginEvent, User
@@ -22,11 +21,11 @@ def test_login_success_returns_200_and_logs_event(client, db_session):
     response = client.post("/login", json={"username": "alice", "password": PASSWORD})
 
     assert response.status_code == 200
-    # LoginResponse có thêm field step_up_required/challenge_id/demo_otp_code/locked, mặc định "không có gì
-    # đặc biệt xảy ra" cho một lần đăng nhập bình thường (không bị khoá, không cần xác thực thêm).
+    # Lần đăng nhập bình thường: không bị khoá, không cần xác thực thêm.
     assert response.json() == {
         "success": True, "message": "Đăng nhập thành công.",
-        "step_up_required": False, "challenge_id": None, "demo_otp_code": None, "locked": False,
+        "step_up_required": False, "challenge_id": None, "challenge_token": None, "demo_otp_code": None,
+        "otp_sent_to": None, "otp_delivery_failed": False, "resend_after_seconds": None, "locked": False,
     }
 
     events = db_session.query(LoginEvent).all()
@@ -64,8 +63,7 @@ def test_login_nonexistent_account_returns_401_and_logs_null_user(client, db_ses
 
 
 def test_password_check_runs_off_the_event_loop(client, db_session, monkeypatch):
-    """Bcrypt (~230 ms CPU) không được chạy trên vòng lặp sự kiện của hàm `async` /login, nếu chạy ở đó, mọi request
-    đăng nhập đồng thời phải xếp hàng chờ nhau. Trong luồng của threadpool không có vòng lặp nào đang chạy."""
+    """Bcrypt (~230 ms CPU) không được chạy trên event loop, nếu không các request đăng nhập đồng thời phải chờ nhau."""
     import asyncio
 
     from app.security import check_password
@@ -89,7 +87,7 @@ def test_password_check_runs_off_the_event_loop(client, db_session, monkeypatch)
 
 
 def test_unknown_username_costs_the_same_bcrypt_check_as_a_real_one(client, db_session, monkeypatch):
-    """Trước đây tên không tồn tại trả lời ngay (không bcrypt), thời gian phản hồi lộ tài khoản nào có thật."""
+    """Tên không tồn tại vẫn tốn một lần bcrypt để thời gian phản hồi không lộ tài khoản có thật."""
     import app.security as security
 
     calls = []
@@ -105,7 +103,7 @@ def test_unknown_username_costs_the_same_bcrypt_check_as_a_real_one(client, db_s
 
 
 def test_login_error_message_identical_for_wrong_password_and_unknown_user(client, db_session):
-    """Không lộ thông tin tài khoản có tồn tại hay không (docs/api-contract.md mục 3)."""
+    """Cùng thông báo cho sai mật khẩu và tài khoản không tồn tại."""
     _create_user(db_session, "carol")
 
     wrong_password = client.post("/login", json={"username": "carol", "password": "SaiRoi"})

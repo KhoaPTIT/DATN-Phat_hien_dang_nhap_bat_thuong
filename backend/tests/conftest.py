@@ -1,10 +1,14 @@
-"""Fixture dùng chung: DB SQLite in-memory + Redis giả lập (fakeredis)
-riêng cho mỗi test, tách biệt hoàn toàn khỏi Postgres/Redis dev, test
-không cần Docker đang chạy.
-"""
+"""Fixture dùng chung: SQLite in-memory và fakeredis riêng cho mỗi test, không đụng Postgres/Redis dev."""
 
-import fakeredis
-import pytest
+import os
+
+# Luôn dùng chế độ OTP "mock" kể cả khi .env đặt smtp; đặt trước mọi import `app.*` vì cấu hình được cache.
+os.environ["OTP_DELIVERY_MODE"] = "mock"
+os.environ["OTP_DEMO_RECIPIENT"] = ""
+os.environ["APP_ENV"] = "development"
+
+import fakeredis  # noqa: E402
+import pytest  # noqa: E402
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
@@ -23,11 +27,7 @@ class _DevRedisForbidden:
 
 @pytest.fixture(autouse=True, scope="session")
 def never_touch_dev_services():
-    """Lưới an toàn: fixture `db_session`/`fake_redis` chuyển pipeline sang SQLite/fakeredis bằng monkeypatch theo
-    từng TEST, một test gọi `monkeypatch.undo()` giữa chừng (hoặc quên dùng fixture) sẽ âm thầm rơi về Postgres/Redis DEV
-    thật. Đã xảy ra khi viết test một lần đăng nhập giả ghi vào DB dev và sửa một cảnh báo có sẵn (đã khôi phục từ
-    bản sao lưu). Từ đây: engine Postgres thật từ chối mọi kết nối, client Redis thật bị thay bằng đối tượng báo lỗi -
-    rơi về dịch vụ thật thì test FAIL ngay thay vì ghi dữ liệu."""
+    """Lưới an toàn: test lỡ rơi về Postgres/Redis dev (vd sau `monkeypatch.undo()`) sẽ lỗi ngay thay vì ghi vào dữ liệu thật."""
     from sqlalchemy import event
 
     import app.detection.rate_counter as rate_counter
@@ -44,11 +44,21 @@ def never_touch_dev_services():
     event.remove(dev_engine, "do_connect", refuse_connection)
 
 
+class _RealSmtpForbidden:
+    def __init__(self, *args, **kwargs):
+        raise RuntimeError("Test đang mở kết nối SMTP THẬT — phải thay app.otp_delivery.smtplib.SMTP bằng bản giả")
+
+
+@pytest.fixture(autouse=True)
+def never_send_real_email(monkeypatch):
+    """Lưới an toàn: không test nào được gửi email thật."""
+    monkeypatch.setattr("smtplib.SMTP", _RealSmtpForbidden)
+    monkeypatch.setattr("smtplib.SMTP_SSL", _RealSmtpForbidden)
+
+
 @pytest.fixture(autouse=True)
 def fake_redis(monkeypatch):
-    """Thay redis_client thật bằng fakeredis cho mọi test, brute force,
-    credential stuffing đều dùng chung module app.detection.rate_counter.
-    """
+    """Thay redis_client thật bằng fakeredis cho mọi test."""
     client = fakeredis.FakeRedis(decode_responses=True)
     monkeypatch.setattr("app.detection.rate_counter.redis_client", client)
     yield client
@@ -65,29 +75,22 @@ def db_session(monkeypatch):
     Base.metadata.create_all(bind=engine)
     TestingSessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 
-    # app/detection/pipeline.py (background task của POST /login, nhiệm vụ
-    # 5.2) mở SESSION riêng qua app.database.SessionLocal, không đi qua
-    # Depends(get_db) nên override ở dưới không đụng tới nó. Không patch
-    # chỗ này thì test sẽ âm thầm ghi vào Postgres dev thật (hoặc lỗi nếu
-    # Postgres không chạy) thay vì SQLite in-memory của test.
+    # Pipeline mở session riêng qua SessionLocal, không qua Depends(get_db), nên phải patch
+    # để không ghi vào Postgres dev.
     monkeypatch.setattr("app.detection.pipeline.SessionLocal", TestingSessionLocal)
-    # app/main.py: sự kiện "startup" (đăng ký model_registry, nạp hybrid risk engine) cũng mở SESSION riêng
-    # qua app.database.SessionLocal, chạy khi TestClient(app) vào `with`, cùng lý do phải patch như trên.
+    # Sự kiện startup của app/main.py cũng mở session riêng qua SessionLocal.
     monkeypatch.setattr("app.main.SessionLocal", TestingSessionLocal)
-    # app/detection/rule_engine_runtime.py cache blocklist và rule config DB TTL 15s ở biến MODULE
-    # (persist giữa các test trong cùng tiến trình pytest), xoá cả hai cache mỗi test để không đọc nhầm dữ liệu đã
-    # cache từ DB (SQLite in-memory) của một test khác chạy trước đó chưa quá 15 giây.
+    # Cache blocklist và rule config (TTL 15s) là biến module, phải xoá mỗi test
+    # để không đọc dữ liệu của test trước.
     from app.detection.login_context import invalidate_global_counts
     from app.detection.rule_engine_runtime import invalidate_blocklist_cache, invalidate_rule_config_cache
     from app.routers.model_health import invalidate_drift_cache
 
     invalidate_blocklist_cache()
     invalidate_rule_config_cache()
-    # app/detection/login_context.py: bộ đếm toàn cục dùng chung cũng là biến module, TTL theo thời gian sự kiện -
-    # các test dùng cùng mốc giả (2026-01-01...) nên bản đếm của test trước rất dễ "còn hạn" với DB của test sau.
+    # Bộ đếm toàn cục cũng là biến module; các test dùng chung mốc giả nên bản đếm cũ dễ còn hạn.
     invalidate_global_counts()
-    # app/routers/model_health.py: cache drift TTL 600s, rất dễ rò rỉ giữa các test nếu không xoá (dài hơn
-    # nhiều so với thời gian chạy cả bộ test), không đụng _reference_frame_cache (file train RBA không đổi).
+    # Cache drift (TTL 600s) dễ rò rỉ giữa các test; giữ _reference_frame_cache vì dữ liệu train không đổi.
     invalidate_drift_cache()
 
     session = TestingSessionLocal()

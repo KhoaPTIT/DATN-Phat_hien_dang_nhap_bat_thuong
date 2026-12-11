@@ -1,24 +1,5 @@
-"""Cảnh báo thông minh v2: kịch bản có nhãn tự đặt (không phải RBA, RBA không có nhãn "họ tấn công", chỉ ATO
-nhị phân, xem project_rba_dataset.md) để đo, trên chính pipeline thật (rule engine v2-10 + hybrid risk engine
-thật đã train, model `hybrid_cp2`):
-
-  1. Mức giảm số cảnh báo nhờ chống trùng lặp (`raw_incidents`, số lần pipeline đề xuất khác "allow", so với
-     `alerts_created`, số hàng `Alert` thực sự còn lại sau khi gộp, `app/detection/alert_intelligence.py`).
-  2. Độ chính xác của `attack_family` gợi ý so với họ mà kịch bản cố ý dựng ra (brute_force -> "Đoán và dò mật khẩu",
-     bot UA -> "Tự động hoá", di chuyển bất khả thi/tài khoản ngủ đông -> "Ngữ cảnh tài khoản", blocklist -> "Danh
-     tiếng hạ tầng"), cộng một kịch bản bình thường (đối chứng âm, không được tự bịa cảnh báo).
-
-Dùng lại đúng hạ tầng cô lập của tests/conftest.py (SQLite in-memory + fakeredis + model hybrid_cp2 thật) nhưng không
-phải pytest, DB mới tinh cho mỗi kịch bản (không kịch bản nào ảnh hưởng kịch bản khác), không đụng Postgres/Redis dev
-thật, không để lại dữ liệu nào sau khi chạy xong.
-
-Giới hạn đã biết (xem thêm đầu ra `render()`): (1) một giá trị ngẫu nhiên/quyết định lịch sử tự đặt của tôi, không
-phải thư viện tấn công mô phỏng đối kháng thật (đó là); (2) không có kịch bản "ML dẫn đầu" (không rule nào khớp)
-vì cần đặc trưng khớp đúng phân bố huấn luyện, khó dựng tay đáng tin cậy, để ngỏ; (3) một số kịch bản (vd
-brute_force một mình) có thể không tự vượt ngưỡng "alert", đúng như hiệu chỉnh đã đo (trọng số brute_force một
-mình ~10%), báo cáo trung thực kể cả khi kết quả là "0 alert", không ép kịch bản để ra số đẹp.
-
-Chạy: cd backend && venv\\Scripts\\python.exe -m scripts.alert_intelligence_sim
+"""Đánh giá phần xử lý cảnh báo trên pipeline thật bằng kịch bản có nhãn tự dựng: mức giảm cảnh báo nhờ
+chống trùng lặp, tỉ lệ phát hiện và độ chính xác gán họ tấn công.
 """
 
 from __future__ import annotations
@@ -34,22 +15,17 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
-from app import models  # noqa: F401 — import để ĐĂNG KÝ toàn bộ bảng vào Base.metadata TRƯỚC create_all bên dưới (app.database.Base một mình có metadata rỗng)
+from app import models  # noqa: F401 - import để ĐĂNG KÝ toàn bộ bảng vào Base.metadata trước create_all bên dưới (app.database.Base một mình có metadata rỗng)
 from app.database import Base
 from app.security import hash_password
 
 BASE = datetime(2026, 1, 1, 12, 0, 0, tzinfo=timezone.utc)
 CHROME_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
 BOT_UA = "Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)"
-HANOI_IP = "210.245.88.1"  # FPT Telecom, GeoIP thật -> VN/Hanoi (21.0184, 105.8461), xác nhận trước khi viết kịch bản
-US_IP = "8.8.8.8"  # Google, GeoIP thật -> US (37.751, -97.822), ASN 15169, đã dùng/
-# 8.8.8.8 cũng nằm trong danh sách datacenter thật (intel.in_datacenter("8.8.8.8") is True, xác nhận trực tiếp) -
-# dùng được cho impossible_travel/reputation_burst (không đổi kết luận, impossible_travel/blocklist_hit vẫn thắng) nhưng
-# Không dùng cho dormant_account_login: lúc đầu dùng chung US_IP làm "quốc gia mới" cho kịch bản đó, kết quả gán nhầm
-# thành "Danh tiếng hạ tầng" (datacenter_ip thắng dormant_account_login về trọng số), không phải lỗi code, mà là chọn
-# IP cho kịch bản chưa cẩn thận (tình cờ kéo theo một bằng chứng luật khác mạnh hơn). Đổi sang CHINA_IP (xác nhận sạch:
-# không datacenter, không VPN) để kịch bản dormant_account_login chỉ có đúng một tín hiệu như kịch bản định kiểm tra.
-CHINA_IP = "61.28.0.1"  # GeoIP thật -> CN (34.7732, 113.722); intel.in_datacenter/in_vpn đều False (xác nhận trước khi dùng)
+HANOI_IP = "210.245.88.1"  # FPT Telecom, GeoIP -> VN/Hanoi (21.0184, 105.8461)
+US_IP = "8.8.8.8"  # Google, GeoIP -> US (37.751, -97.822), ASN 15169
+# 8.8.8.8 thuộc danh sách datacenter nên kịch bản ngủ đông dùng CHINA_IP để chỉ có một tín hiệu.
+CHINA_IP = "61.28.0.1"  # GeoIP -> CN (34.7732, 113.722); không thuộc danh sách datacenter/VPN
 REPORT_PATH = Path(__file__).resolve().parents[2] / "docs" / "alert-intelligence-v2.md"
 PAYLOAD_PATH = Path(__file__).resolve().parent.parent / "ml" / "artifacts" / "alert_intelligence_sim.json"
 
@@ -58,7 +34,7 @@ PAYLOAD_PATH = Path(__file__).resolve().parent.parent / "ml" / "artifacts" / "al
 class ScenarioResult:
     name: str
     description: str
-    expected_family: str | None  # None = kịch bản bình thường, kỳ vọng không có alert nào
+    expected_family: str | None  # None = kịch bản bình thường, không được có alert
     raw_incidents: int
     alerts_created: int
     predicted_families: list[str | None]
@@ -69,9 +45,7 @@ class ScenarioResult:
 
     @property
     def correct(self) -> bool:
-        """Đúng nghĩa hẹp: khi có alert, family phải khớp kỳ vọng; khi không kỳ vọng alert nào (đối chứng âm), phải
-        không có alert. Không dùng để đo "độ chính xác gán họ" một mình, xem family_accuracy_pct (chỉ tính trên kịch
-        bản thực sự có alert, tách khỏi việc "không vượt ngưỡng alert một mình", hai câu hỏi khác nhau, xem docstring module."""
+        """Khi có alert thì họ phải khớp kỳ vọng; đối chứng âm thì không được có alert."""
         if self.expected_family is None:
             return self.alerts_created == 0
         return self.alerts_created > 0 and all(f == self.expected_family for f in self.predicted_families)
@@ -97,34 +71,29 @@ class SimReport:
 
     @property
     def family_scenarios(self) -> list[ScenarioResult]:
-        """Kịch bản có kỳ vọng một họ tấn công cụ thể (khác đối chứng âm), mẫu cho cả hai số đo bên dưới."""
+        """Kịch bản kỳ vọng một họ tấn công cụ thể (khác đối chứng âm)."""
         return [s for s in self.scenarios if s.expected_family is not None]
 
     @property
     def alerted_family_scenarios(self) -> list[ScenarioResult]:
-        """Trong số đó, kịch bản thực sự vượt ngưỡng và có alert, chỉ nhóm này mới có một family để chấm đúng/sai."""
+        """Kịch bản đã thực sự có alert; chỉ nhóm này mới chấm được họ đúng/sai."""
         return [s for s in self.family_scenarios if s.alerted]
 
     @property
     def detection_rate_pct(self) -> float:
-        """Bao nhiêu % kịch bản có nhãn thực sự vượt ngưỡng "alert" một mình, câu hỏi khác với độ chính xác gán họ
-        (đã đo-11, không phải trọng tâm), nhưng cần tách riêng để family_accuracy_pct không bị hiểu nhầm."""
+        """Tỉ lệ kịch bản vượt ngưỡng "alert", tách khỏi độ chính xác gán họ."""
         scored = self.family_scenarios
         return 100.0 * len(self.alerted_family_scenarios) / len(scored) if scored else 0.0
 
     @property
     def family_accuracy_pct(self) -> float:
-        """Trong số kịch bản có alert: bao nhiêu % được gán đúng họ kỳ vọng. Không tính kịch bản không vượt ngưỡng
-        (đó là thiếu phát hiện, một vấn đề khác, xem detection_rate_pct) để không đánh đồng hai loại sai khác nhau."""
+        """Trong các kịch bản có alert, tỉ lệ được gán đúng họ kỳ vọng."""
         scored = self.alerted_family_scenarios
         return 100.0 * sum(1 for s in scored if s.correct) / len(scored) if scored else 0.0
 
     @property
     def false_positive_scenarios(self) -> list[ScenarioResult]:
         return [s for s in self.scenarios if s.expected_family is None and s.alerted]
-
-
-# ------------------------------------------------------------------------------------------------------ hạ tầng
 
 
 def _fresh_session_factory():
@@ -134,8 +103,7 @@ def _fresh_session_factory():
 
 
 def _wire(session_factory) -> None:
-    """Y hệt tests/conftest.py::db_session làm (SessionLocal của pipeline trỏ vào SQLite mới, Redis giả lập, xoá cache
-    blocklist), viết lại vì đây không phải fixture pytest."""
+    """Nối pipeline vào SQLite mới và Redis giả lập như tests/conftest.py::db_session."""
     import app.detection.pipeline as pipeline_module
     import app.detection.rate_counter as rate_counter_module
     from app.detection import hybrid_runtime, model_registry
@@ -176,9 +144,9 @@ def _create_user(session_factory, username: str):
 
 
 def _seed_history(session_factory, user_id: int, *, ip: str, country: str, when: datetime, count: int = 5, step: timedelta = timedelta(hours=1)) -> None:
-    """Lịch sử quen thuộc, ghi như một lần đăng nhập thành công thật đi qua pipeline: GeoIP/ASN, dấu vân tay thiết bị và sổ
-    sách (giờ quen, thiết bị/vị trí quen). bản cũ chỉ ghi IP/UA thô (thiếu sót đã ghi, sửa ở bộ chạy kịch bản
- nhưng chưa sửa ở đây), tầng 3 thấy "thiết bị mới + vị trí mới" nên đối chứng âm `benign_control` bị báo nhầm."""
+    """Ghi lịch sử như lần đăng nhập thành công thật (GeoIP/ASN, thiết bị, hồ sơ), nếu không mô hình địa lý-thời gian
+    sẽ thấy thiết bị và vị trí mới rồi báo nhầm kịch bản đối chứng.
+    """
     from app.detection.baseline import record_known_device_if_new, record_known_location_if_new, update_baseline_after_successful_login
     from app.detection.geoip import lookup_asn, lookup_ip
     from app.models import LoginEvent, User
@@ -217,7 +185,7 @@ def _add_blocklist(session_factory, ip: str) -> None:
 
 
 def _collect(session_factory) -> tuple[int, list[str | None]]:
-    """(raw_incidents, predicted_families của các Alert thực sự còn lại) sau khi chạy xong một kịch bản."""
+    """(raw_incidents, họ dự đoán của các Alert còn lại) sau một kịch bản."""
     from app.models import Alert, LoginEvent
 
     db = session_factory()
@@ -229,12 +197,8 @@ def _collect(session_factory) -> tuple[int, list[str | None]]:
         db.close()
 
 
-# ---------------------------------------------------------------------------------------------------- kịch bản
-
-
 def _scenario_brute_force() -> ScenarioResult:
-    """8 lần sai liên tiếp vào cùng một tài khoản, cùng IP, 10 giây/lần, vượt ngưỡng brute_force (5 lần/300s) từ lần
-    thứ 5. Đoán và dò mật khẩu."""
+    """8 lần sai liên tiếp vào một tài khoản, cùng IP, 10 giây/lần; vượt ngưỡng brute_force từ lần thứ 5."""
     sf = _fresh_session_factory()
     _wire(sf)
     user_id = _create_user(sf, "alice_bf")
@@ -245,7 +209,7 @@ def _scenario_brute_force() -> ScenarioResult:
 
 
 def _scenario_bot_user_agent() -> ScenarioResult:
-    """Một lần thử với User-Agent là bot đã biết (Googlebot), chỉ 1 lần, không kèm dấu hiệu nào khác. Tự động hoá."""
+    """Một lần thử với User-Agent Googlebot, không kèm dấu hiệu khác."""
     sf = _fresh_session_factory()
     _wire(sf)
     user_id = _create_user(sf, "alice_bot")
@@ -255,8 +219,7 @@ def _scenario_bot_user_agent() -> ScenarioResult:
 
 
 def _scenario_impossible_travel() -> ScenarioResult:
-    """2 lần đăng nhập thành công cách nhau 5 phút, từ Hà Nội rồi Mỹ (GeoIP thật, ~13.000km), vượt xa 900km/h. Ngữ
-    cảnh tài khoản."""
+    """2 lần thành công cách 5 phút, từ Hà Nội rồi Mỹ (~13.000 km)."""
     sf = _fresh_session_factory()
     _wire(sf)
     user_id = _create_user(sf, "alice_travel")
@@ -267,8 +230,7 @@ def _scenario_impossible_travel() -> ScenarioResult:
 
 
 def _scenario_dormant_account() -> ScenarioResult:
-    """Tài khoản có 1 lần thành công 100 ngày trước (VN), im lặng, rồi đăng nhập lại thành công từ một quốc gia mới
-    (Trung Quốc, IP sạch, không datacenter/VPN, xem CHINA_IP), ngủ đông (>90 ngày) + có thay đổi. Ngữ cảnh tài khoản."""
+    """Một lần thành công 100 ngày trước ở VN, rồi đăng nhập lại từ Trung Quốc."""
     sf = _fresh_session_factory()
     _wire(sf)
     user_id = _create_user(sf, "alice_dormant")
@@ -279,8 +241,7 @@ def _scenario_dormant_account() -> ScenarioResult:
 
 
 def _scenario_reputation_burst() -> ScenarioResult:
-    """5 lần đăng nhập thành công liên tiếp từ một IP nằm trong blocklist, blocklist_hit GHI đè (điểm 100/lock) mỗi
-    lần, không phụ thuộc hiệu chỉnh. Danh tiếng hạ tầng, kịch bản chính đo mức giảm số cảnh báo (chống trùng lặp)."""
+    """5 lần thành công liên tiếp từ IP trong blocklist; dùng để đo mức giảm cảnh báo nhờ chống trùng lặp."""
     sf = _fresh_session_factory()
     _wire(sf)
     user_id = _create_user(sf, "alice_blocked")
@@ -292,11 +253,7 @@ def _scenario_reputation_burst() -> ScenarioResult:
 
 
 def _scenario_benign_control() -> ScenarioResult:
-    """Đối chứng âm: lịch sử quen thuộc + 1 lần đăng nhập bình thường (cùng IP/nước/thiết bị/giờ), không được có alert.
-
-    thói quen là mỗi ngày một lần cùng giờ, lần gần nhất hôm qua. Bản cũ dồn 10 lần vào 10 giờ liên tiếp (19h–4h giờ
-    Việt Nam) rồi im 10 ngày, mô hình địa lý-thời gian báo "khoảng cách lần trước ↑, lệch giờ ↑" là đúng với lịch sử đó,
-    kịch bản không còn là "khớp thói quen" như tên gọi."""
+    """Đối chứng âm: lịch sử quen thuộc và một lần đăng nhập bình thường cùng IP, quốc gia, thiết bị, giờ."""
     sf = _fresh_session_factory()
     _wire(sf)
     user_id = _create_user(sf, "alice_benign")
@@ -314,9 +271,6 @@ SCENARIOS = (
 
 def run_simulation() -> SimReport:
     return SimReport([scenario() for scenario in SCENARIOS])
-
-
-# ------------------------------------------------------------------------------------------------------- báo cáo
 
 
 def build_payload(report: SimReport) -> dict:

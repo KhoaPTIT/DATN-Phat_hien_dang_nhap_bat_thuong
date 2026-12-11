@@ -1,5 +1,4 @@
-"""GET /campaigns, GET /campaigns/{id}: hợp đồng API, độc lập với việc pipeline gán chiến dịch thế nào (đã
-kiểm ở tests/test_pipeline_mr14.py), ở đây dựng thẳng Campaign/Alert/LoginEvent/User để kiểm API."""
+"""Hợp đồng API của GET /campaigns và GET /campaigns/{id}, dữ liệu dựng thẳng trong DB."""
 
 from datetime import datetime, timedelta, timezone
 

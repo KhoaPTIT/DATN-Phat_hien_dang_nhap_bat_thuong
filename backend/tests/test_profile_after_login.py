@@ -1,7 +1,4 @@
-"""Hồ sơ tài khoản (thiết bị quen, vị trí quen, giờ quen) chỉ được bổ sung từ lần đăng nhập thật sự vào được.
-
-Lần đúng mật khẩu nhưng bị khoá không được làm máy của người thử thành "thiết bị quen" (nếu không, kẻ đoán trúng mật khẩu
-bị khoá xong quay lại sẽ không còn tín hiệu "thiết bị mới"). Lần phải xác thực thêm chỉ được ghi sau khi nhập đúng mã OTP."""
+"""Hồ sơ tài khoản (thiết bị, vị trí, giờ quen) chỉ được bổ sung từ lần đăng nhập thật sự vào được."""
 
 from app.detection import hybrid_runtime
 from app.detection.hybrid import Contribution, RiskResult
@@ -79,10 +76,10 @@ def test_a_step_up_login_is_added_to_the_profile_only_after_the_right_otp(client
     assert _profile(db_session, user) == ([], 0)
 
     wrong = "000000" if login["demo_otp_code"] != "000000" else "111111"
-    assert client.post("/login/verify-otp", json={"challenge_id": login["challenge_id"], "code": wrong}).json()["success"] is False
+    assert client.post("/login/verify-otp", json={"challenge_id": login["challenge_id"], "challenge_token": login["challenge_token"], "code": wrong}).json()["success"] is False
     assert _profile(db_session, user) == ([], 0)
 
-    verified = client.post("/login/verify-otp", json={"challenge_id": login["challenge_id"], "code": login["demo_otp_code"]})
+    verified = client.post("/login/verify-otp", json={"challenge_id": login["challenge_id"], "challenge_token": login["challenge_token"], "code": login["demo_otp_code"]})
     assert verified.json()["success"] is True
 
     devices, count = _profile(db_session, user)
@@ -90,7 +87,7 @@ def test_a_step_up_login_is_added_to_the_profile_only_after_the_right_otp(client
 
 
 def test_the_pipeline_tells_the_scorer_whether_the_password_was_correct(client, db_session, monkeypatch):
-    """Mật khẩu đúng thì bộ chấm chỉ được khoá khi có bằng chứng mạnh (hybrid/combine.py); pipeline phải truyền đúng cờ."""
+    """Pipeline phải truyền đúng cờ mật khẩu cho bộ chấm."""
     _create_user(db_session)
     engine = hybrid_runtime.get_engine()
     real_evaluate = engine.evaluate

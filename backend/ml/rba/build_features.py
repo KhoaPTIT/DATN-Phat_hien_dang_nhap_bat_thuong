@@ -1,12 +1,6 @@
-"""Dựng bảng đặc trưng v2 cho mẫu RBA.
+"""Dựng bảng đặc trưng v2 cho mẫu RBA (chạy sau `ml.rba.etl` và `ml.rba.sample`).
 
-Chạy (sau `python -m ml.rba.etl` và `python -m ml.rba.sample`):
-    cd backend
-    venv\\Scripts\\python.exe -m ml.rba.build_features
-
-Đọc toàn bộ Parquet đầy đủ (31 triệu dòng) để tính đặc trưng cấp IP/ASN và đếm toàn cục, nhưng chỉ
-xuất đặc trưng cho các dòng của mẫu. Kết quả `rba_model_table.parquet`: metadata của mẫu
-(partition, weight, nhãn...) + 50 đặc trưng (float32) + cờ `in_warmup`.
+Đọc toàn bộ Parquet 31 triệu dòng để tính đặc trưng IP/ASN và đếm toàn cục, nhưng chỉ xuất các dòng của mẫu.
 """
 
 from __future__ import annotations

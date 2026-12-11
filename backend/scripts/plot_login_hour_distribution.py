@@ -1,12 +1,4 @@
-"""Vẽ biểu đồ phân bố giờ đăng nhập theo user, bước kiểm tra.
-
-Xác nhận dữ liệu giả lập có "thói quen" rõ ràng theo từng user, không rải
-đều ngẫu nhiên 0-23h. Lưu ảnh vào docs/figures/.
-
-Chạy:
-    cd backend
-    venv\\Scripts\\python.exe -m scripts.plot_login_hour_distribution
-"""
+"""Vẽ phân bố giờ đăng nhập theo tài khoản để kiểm tra dữ liệu giả lập; lưu ảnh vào docs/figures/."""
 
 from __future__ import annotations
 
@@ -39,7 +31,7 @@ def main() -> None:
         hour = created_at.hour + created_at.minute / 60
         by_user.setdefault(username, []).append(hour)
 
-    # Lấy 6 user đầu tiên để biểu đồ không quá rối.
+    # Chỉ vẽ 6 user để biểu đồ không rối.
     sample_users = sorted(by_user.keys())[:6]
 
     fig, axes = plt.subplots(2, 3, figsize=(12, 6), sharex=True, sharey=True)
@@ -58,9 +50,7 @@ def main() -> None:
     fig.savefig(OUTPUT_PATH, dpi=120)
     print(f"Đã lưu biểu đồ: {os.path.abspath(OUTPUT_PATH)}")
 
-    # In thêm số liệu thô để xác nhận không phải ngẫu nhiên rải đều: độ lệch
-    # chuẩn của mỗi user phải nhỏ hơn nhiều so với độ lệch chuẩn của phân bố
-    # đều trên [0, 24) (~6.93h).
+    # Độ lệch chuẩn mỗi tài khoản phải nhỏ hơn nhiều so với phân bố đều trên [0, 24) (~6.93h).
     print("\nĐộ lệch chuẩn giờ đăng nhập theo user (càng nhỏ càng 'có thói quen'):")
     for username in sample_users:
         hours = by_user[username]

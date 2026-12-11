@@ -1,5 +1,4 @@
-"""Kiểm tra phần thuần (gộp cửa sổ thời gian, viết báo cáo) của scripts/soak_test.py bằng `Sample` tự dựng,
-không gọi `run()` thật (đó là script gọi HTTP thật, độc lập, xem docs/soak-test.md kết quả đã ghi)."""
+"""Kiểm tra phần gộp cửa sổ và viết báo cáo của scripts/soak_test.py bằng `Sample` tự dựng."""
 
 from scripts.soak_test import Sample, _bucket_stats, render
 

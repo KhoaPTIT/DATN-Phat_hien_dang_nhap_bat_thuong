@@ -1,4 +1,4 @@
-"""Danh mục luật tự sinh: tài liệu trong docs/ phải khớp sổ đăng ký, ví dụ cấu hình phải hợp lệ."""
+"""Danh mục luật trong docs/ phải khớp sổ đăng ký và ví dụ cấu hình phải hợp lệ."""
 
 import json
 import re
@@ -9,7 +9,7 @@ from app.detection.engine.registry import CATEGORIES, NEEDS, TECHNIQUES
 
 
 def test_the_committed_catalog_matches_the_registry():
-    """Nếu test này đỏ: chạy `python -m app.detection.engine.catalog --write` rồi commit tài liệu."""
+    """Nếu test này lỗi: chạy `python -m app.detection.engine.catalog --write` để cập nhật tài liệu."""
     assert catalog.DOC_PATH.is_file(), "chưa có docs/rule-catalog.md — chạy: python -m app.detection.engine.catalog --write"
     assert catalog.DOC_PATH.read_text(encoding="utf-8") == catalog.render(), "docs/rule-catalog.md đã lỗi thời so với sổ đăng ký luật"
     assert catalog.main(["--check"]) == 0

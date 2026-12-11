@@ -35,7 +35,6 @@ export default function LogTablePanel({ refreshKey = 0 }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
 
-  // Chờ 350ms sau lần gõ cuối mới tìm.
   useEffect(() => {
     const timer = setTimeout(() => {
       setFilters((prev) => (prev.username === usernameInput ? prev : { ...prev, username: usernameInput }));
@@ -70,7 +69,7 @@ export default function LogTablePanel({ refreshKey = 0 }) {
 
   function updateFilter(key, value) {
     setFilters((prev) => ({ ...prev, [key]: value }));
-    setPage(1); // đổi bộ lọc thì quay lại trang 1
+    setPage(1);
   }
 
   const hasActiveFilters = usernameInput !== "" || Object.values(filters).some((v) => v !== "");

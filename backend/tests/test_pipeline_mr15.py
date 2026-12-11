@@ -1,7 +1,4 @@
-"""Pipeline.py đọc UserRiskProfile.threshold_delta và truyền BANDS đã nới lỏng riêng cho tài khoản đó vào
-hybrid_runtime.evaluate(). Việc "nới lỏng bands thật sự đổi hành động" đã kiểm ở tests/test_hybrid_runtime.py, ở đây
-chỉ kiểm đúng dây nối (pipeline có đọc UserRiskProfile và truyền đúng bands hay không), dùng spy thay vì cố dựng một
-kịch bản điểm số chính xác qua toàn bộ rule engine + mô hình thật (mong manh, phụ thuộc hiệu chỉnh có thể đổi sau)."""
+"""Pipeline đọc UserRiskProfile.threshold_delta và truyền ngưỡng đã nới riêng vào hybrid_runtime.evaluate()."""
 
 import asyncio
 from datetime import datetime, timezone
@@ -60,12 +57,11 @@ def test_a_user_without_a_risk_profile_gets_no_override_the_group_default_is_use
 
     _run(username="alice", user_id=alice.id)
 
-    assert captured["bands"] is None  # HybridEngine.evaluate() tự dùng self.profile.bands khi bands=None
+    assert captured["bands"] is None  # bands=None thì evaluate() dùng ngưỡng của profile
 
 
 def test_a_risk_profile_with_zero_delta_also_gets_no_override(db_session, client, monkeypatch):
-    """feedback_count đủ mẫu nhưng phản hồi "đúng"/"báo nhầm" cân bằng nhau -> delta=0 -> không có lý do gì tạo một
-    ActionBands mới giống hệt bands nhóm, pipeline.py chỉ áp override khi threshold_delta > 0."""
+    """Phản hồi đúng/báo nhầm cân bằng (delta=0) thì không tạo ngưỡng riêng."""
     alice = _create_user(db_session, "alice")
     db_session.add(UserRiskProfile(user_id=alice.id, threshold_delta=0.0, feedback_count=6, false_positive_count=3))
     db_session.commit()
@@ -91,4 +87,4 @@ def test_one_users_delta_never_affects_a_different_users_bands(db_session, clien
 
     _run(username="bob", user_id=bob.id)
 
-    assert captured["bands"] is None  # bob khong co UserRiskProfile rieng, du alice co
+    assert captured["bands"] is None  # bob không có UserRiskProfile riêng

@@ -1,13 +1,4 @@
-"""Kiểm tra môi trường cho giai đoạn mở rộng AI.
-
-Chạy:
-    cd backend
-    venv\\Scripts\\python.exe -m ml.check_env
-
-Mã thoát 1 nếu có mục lỗi (thiếu thứ bắt buộc-). Mục cảnh báo chỉ
-nhắc thứ cần đến ở giai đoạn sau (file ASN, danh sách threat-intel), không
-chặn việc làm việc với dữ liệu RBA.
-"""
+"""Kiểm tra môi trường cho phần học máy trên bộ RBA; mã thoát 1 nếu thiếu thành phần bắt buộc."""
 
 from __future__ import annotations
 
@@ -25,7 +16,7 @@ from scripts.update_threat_feeds import FEED_DIR, FEEDS
 BACKEND_DIR = Path(__file__).resolve().parents[1]
 MIN_FREE_GB = 5.0
 
-# (tên distribution trên PyPI, dùng cho ở đâu)
+# (tên package trên PyPI, mục đích)
 REQUIRED_PACKAGES = [
     ("numpy", "nền tảng"),
     ("pandas", "nền tảng"),

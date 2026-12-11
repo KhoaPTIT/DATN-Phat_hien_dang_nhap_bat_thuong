@@ -1,4 +1,4 @@
-"""Bộ máy chấm luật: chế độ shadow/off, cấu hình, luật lỗi, nhãn không bị lộ, hai kho cho cùng kết quả, độ phức tạp."""
+"""Bộ chấm luật: chế độ shadow/off, cấu hình, luật lỗi, nhãn không bị lộ, hai kho cho cùng kết quả, độ phức tạp."""
 
 import random
 import time
@@ -22,9 +22,6 @@ def signature(result):
     return [(h.rule_id, h.message, h.mode) for h in result.hits], dict(result.skipped)
 
 
-# ------------------------------------------------------------------------------------------------ chế độ và cấu hình
-
-
 def test_shadow_rules_are_reported_but_never_enforced_and_off_rules_are_not_run():
     config = RuleConfig.from_dict({"rules": {"brute_force": {"mode": "shadow"}, "scripted_client": {"mode": "off"}}})
     engine = RuleEngine(config)
@@ -32,7 +29,7 @@ def test_shadow_rules_are_reported_but_never_enforced_and_off_rules_are_not_run(
     last = results[-1]
     assert [h.rule_id for h in last.shadowed] == ["brute_force"] and last.hits[0].mode == "shadow"
     assert all(h.rule_id != "brute_force" for h in last.enforced)
-    assert all("scripted_client" not in r.by_rule() and "scripted_client" not in r.skipped for r in results)  # off: không chạy, cũng không "bỏ qua"
+    assert all("scripted_client" not in r.by_rule() and "scripted_client" not in r.skipped for r in results)  # off: không chạy và không tính là bỏ qua
 
 
 def test_config_parameters_change_the_behaviour_of_a_rule():
@@ -40,7 +37,7 @@ def test_config_parameters_change_the_behaviour_of_a_rule():
     results = [strict.evaluate(make(i * 5)) for i in range(4)]
     assert [any(h.rule_id == "brute_force" for h in r.hits) for r in results] == [False, False, True, True]
     assert results[2].by_rule()["brute_force"].message == "Dò mật khẩu 'alice': 3 lần sai/60 giây (ngưỡng 3)."  # thông điệp phản ánh tham số mới
-    slow = [strict.evaluate(make(100 + i * 30)) for i in range(3)]  # cửa sổ 60 giây: mỗi lần chỉ còn tối đa 2 lần sai trong cửa sổ
+    slow = [strict.evaluate(make(100 + i * 30)) for i in range(3)]  # cửa sổ 60 giây chỉ còn tối đa 2 lần sai
     assert not any(h.rule_id == "brute_force" for r in slow for h in r.hits)
 
 
@@ -49,7 +46,7 @@ def test_changing_the_config_keeps_the_window_state():
     for i in range(4):
         engine.evaluate(make(i))
     engine.set_config(RuleConfig.from_dict({"rules": {"brute_force": {"params": {"threshold": 6}}}}))  # nâng ngưỡng giữa chừng
-    assert not any(h.rule_id == "brute_force" for h in engine.evaluate(make(4)).hits)  # 5 lần: dưới ngưỡng mới (mặc định thì đã báo)
+    assert not any(h.rule_id == "brute_force" for h in engine.evaluate(make(4)).hits)  # 5 lần: dưới ngưỡng mới
     sixth = engine.evaluate(make(5))
     assert sixth.by_rule()["brute_force"].evidence["fails"] == 6  # 4 lần ghi trước khi đổi cấu hình vẫn được nhớ
 
@@ -62,11 +59,8 @@ def test_record_false_answers_the_question_without_changing_any_state():
     assert not any(h.rule_id == "brute_force" for h in peek.hits)  # lần thử "nếu như" không được tính vào số đếm
     assert engine.history.get("u-alice").last_event_ts == T0 + 3 and engine.stats.total_successes == 0  # lịch sử/thống kê cũng không đổi
     real = engine.evaluate(make(4))
-    assert any(h.rule_id == "brute_force" for h in real.hits)  # lần thứ 5 thật mới chạm ngưỡng: lần xem thử không để lại dấu vết
+    assert any(h.rule_id == "brute_force" for h in real.hits)  # lần thứ 5 thật mới chạm ngưỡng
     assert engine.history.get("u-alice").last_event_ts == T0 + 4
-
-
-# ------------------------------------------------------------------------------------------------ độ bền
 
 
 def test_a_failing_rule_is_recorded_without_stopping_the_others():
@@ -110,9 +104,6 @@ def test_evaluation_helpers_and_timing():
     assert set(result.by_rule()) == {"bot_user_agent", "scripted_client"} and result.elapsed_ms > 0
 
 
-# ------------------------------------------------------------------------------------------------ hai kho, cùng kết quả
-
-
 def random_scenario(seed, n=700, gap=15.0):
     rng = random.Random(seed)
     users = [f"user{i}" for i in range(20)] + ["ghost1", "ghost2", "ghost3", "ghost4"]
@@ -154,15 +145,12 @@ def test_memory_and_redis_stores_give_identical_results_on_random_traffic():
 
 
 def test_sweeping_expired_keys_does_not_change_the_results_of_the_rules():
-    """3.000 sự kiện trải hơn 2 ngày (cửa sổ dài nhất là 24 giờ, riêng `country_hop` tới 7 ngày): nhiều khoá hết hạn và bị dọn, kết quả vẫn phải y hệt."""
+    """3.000 sự kiện trải hơn 2 ngày: nhiều khoá hết hạn và bị dọn nhưng kết quả phải y hệt."""
     once = [LoginAttempt(ts=T0 + i * 30, username=f"once{i}", success=False, ip=f"9.9.{i // 250}.{i % 250 + 1}") for i in range(1_500)]  # 12,5 giờ đầu: mỗi tên/IP chỉ một lần
     scenario = sorted(random_scenario(5, n=3_000, gap=60.0) + once, key=lambda a: a.ts)
     swept, plain = RuleEngine(store=MemoryStore(sweep_every=50)), RuleEngine(store=MemoryStore(sweep_every=0))
     assert [signature(swept.evaluate(a)) for a in scenario] == [signature(plain.evaluate(a)) for a in scenario]
     assert swept.store.keys() < plain.store.keys() - 1_000  # các khoá dùng một lần đã hết hạn và bị dọn
-
-
-# ------------------------------------------------------------------------------------------------ observe / probe
 
 
 def _state_signature(engine):
@@ -225,9 +213,6 @@ def test_probe_skips_rules_whose_data_is_missing_and_lets_rule_errors_surface():
     assert surfaced and engine.history.get("u-alice").last_event_ts == T0  # thoát khối with vẫn cập nhật lịch sử
 
 
-# ------------------------------------------------------------------------------------------------ dựng từ request thật
-
-
 def test_login_attempt_from_request_parses_the_user_agent_and_geo():
     stamp = datetime(2026, 9, 26, 12, 0, tzinfo=timezone.utc)
     chrome = "Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36"
@@ -242,11 +227,8 @@ def test_login_attempt_from_request_parses_the_user_agent_and_geo():
     assert a.ua_hash == LoginAttempt.from_request(username="b", user_id=1, success=True, ip="1.1.1.1", user_agent=chrome, timestamp=stamp).ua_hash  # ổn định
 
 
-# ------------------------------------------------------------------------------------------------ không có độ phức tạp bậc hai
-
-
 def test_a_very_busy_ip_costs_the_same_per_event_as_a_quiet_one():
-    """IP tấn công có hàng chục nghìn lần thử mỗi ngày: chi phí mỗi sự kiện bị chặn bởi ngưỡng (`CAP`), không tăng theo độ dài cửa sổ."""
+    """IP có hàng chục nghìn lần thử: chi phí mỗi sự kiện bị chặn bởi `CAP`, không tăng theo độ dài cửa sổ."""
 
     def run(n):
         engine = RuleEngine()

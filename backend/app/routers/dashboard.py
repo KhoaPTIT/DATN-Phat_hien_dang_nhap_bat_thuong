@@ -1,11 +1,4 @@
-"""GET /dashboard/overview, số liệu nhanh + các lần thử gần đây cho dashboard: hàng thẻ số, biểu đồ chấm điểm rủi ro và
-chấm vị trí trên bản đồ dùng CHUNG một lần gọi (cùng cửa sổ thời gian nên ba khu vực luôn khớp nhau).
-
-Trước đây biểu đồ nối điểm của 100 lần thử gần nhất của mọi tài khoản thành một đường liền (đường đó không mang nghĩa gì)
-và bản đồ chỉ vẽ đường di chuyển bất khả thi. Ở đây mỗi lần thử là một điểm riêng kèm hành động đã quyết định.
-
-Yêu cầu JWT admin hợp lệ, xem app/dependencies.py.
-"""
+"""Số liệu tổng quan, biểu đồ điểm rủi ro và bản đồ cho dashboard trong một lần gọi."""
 
 from datetime import datetime, timedelta, timezone
 
@@ -21,7 +14,7 @@ from app.schemas import ActionBandsOut, DashboardActiveBlocks, DashboardOverview
 
 router = APIRouter()
 
-# Giới hạn số chấm trả về: đủ cho một đợt tấn công demo, không làm chậm trình duyệt khi cửa sổ 7 ngày có hàng nghìn lần thử.
+# Giới hạn số chấm để trình duyệt không chậm khi cửa sổ 7 ngày có hàng nghìn lần thử.
 MAX_POINTS = 500
 ACTIONS = ("allow", "alert", "step_up", "lock")
 
@@ -36,7 +29,7 @@ def dashboard_overview(
     since = now - timedelta(minutes=minutes)
     in_window = LoginEvent.created_at >= since
 
-    # Thẻ số chỉ đếm lần thử thật; lịch sử giả lập nạp sẵn (is_synthetic) không qua bộ chấm điểm nên đếm riêng.
+    # Lịch sử giả lập (is_synthetic) không qua bộ chấm điểm nên đếm riêng.
     real = LoginEvent.is_synthetic.is_(False)
     by_action = dict(
         db.query(LoginEvent.hybrid_action, func.count(LoginEvent.id))
@@ -47,8 +40,7 @@ def dashboard_overview(
     attempts = sum(by_action.values())
     failed = db.query(func.count(LoginEvent.id)).filter(in_window, real, LoginEvent.success.is_(False)).scalar() or 0
     synthetic = db.query(func.count(LoginEvent.id)).filter(in_window, LoginEvent.is_synthetic.is_(True)).scalar() or 0
-    # Lần thử bị từ chối NGAY ở cửa vì đang bị khoá (HTTP 423) không đi qua pipeline nên không có hàng login_events -
-    # chỉ có dòng audit_log `reject_blocked_login` (app/detection/gate.py).
+    # Lần thử bị từ chối vì đang khoá (423) chỉ có trong audit_log.
     rejected = (
         db.query(func.count(AuditLog.id))
         .filter(AuditLog.action == "reject_blocked_login", AuditLog.created_at >= since)
@@ -85,7 +77,7 @@ def dashboard_overview(
             score=e.hybrid_risk_score, action=e.hybrid_action, city=e.city, country=e.country,
             latitude=e.latitude, longitude=e.longitude,
         )
-        for e in reversed(recent)  # tăng dần theo thời gian cho biểu đồ
+        for e in reversed(recent)
     ]
 
     bands = hybrid_runtime.get_engine().profile.bands

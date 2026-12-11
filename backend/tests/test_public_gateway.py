@@ -1,4 +1,4 @@
-"""Proxy công khai (public_gateway): chỉ chuyển tiếp API của web người dùng, CORS theo danh sách, IP lấy từ CF-Connecting-IP."""
+"""Proxy công khai: chỉ chuyển tiếp API của web người dùng, CORS theo danh sách, IP lấy từ CF-Connecting-IP."""
 
 import json
 
@@ -112,3 +112,14 @@ def test_only_listed_test_accounts_receive_the_demo_otp():
     assert client.post("/login", json={"username": "User001", "password": "p"}).json()["demo_otp_code"] == "123456"
     other = client.post("/login", json={"username": "user002", "password": "p"}).json()
     assert other["demo_otp_code"] is None and "123456" not in json.dumps(other)
+
+
+def test_resend_otp_is_forwarded_and_never_carries_a_demo_code():
+    client = _otp_gateway({"user001"})
+    response = client.post("/login/resend-otp", json={"challenge_id": 7, "challenge_token": "t"}, headers={"Origin": PAGES})
+    body = response.json()
+    assert response.status_code == 200 and response.headers["access-control-allow-origin"] == PAGES
+    assert body["demo_otp_code"] is None and "123456" not in json.dumps(body)
+    preflight = client.options("/login/resend-otp", headers={"Origin": PAGES, "Access-Control-Request-Method": "POST",
+                                                             "Access-Control-Request-Headers": "content-type"})
+    assert preflight.status_code == 204

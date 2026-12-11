@@ -1,6 +1,6 @@
-"""audit: login_events.authenticated (đăng nhập đã thật sự vào được)
+"""login_events.authenticated (đăng nhập đã thật sự vào được)
 
-Cột mới, cho NULL, không xoá hay đổi dữ liệu có sẵn ngoài việc đánh dấu (BUG-02 trong FINAL_CODE_AUDIT):
+Cột mới, cho phép NULL, chỉ đánh dấu dữ liệu có sẵn:
   - lần thử mật khẩu đúng đã bị khoá, hoặc phải xác thực thêm mà chưa nhập đúng OTP -> authenticated = false;
   - lần thử phải xác thực thêm và đã nhập đúng OTP -> authenticated = true;
   - mọi dòng khác giữ NULL (coi như bằng `success`, xem app/models.py `completed_login`).

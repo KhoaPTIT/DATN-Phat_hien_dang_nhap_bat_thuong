@@ -1,4 +1,4 @@
-"""Định dạng ngắn cho thông điệp cảnh báo của các luật (tiếng Việt, cùng phong cách chuỗi cảnh báo hiện có)."""
+"""Định dạng ngắn cho thông điệp cảnh báo của các luật."""
 
 from __future__ import annotations
 
@@ -15,6 +15,6 @@ def window_text(seconds: float) -> str:
 
 
 def short(text: str | None, limit: int = 50) -> str:
-    """Rút gọn chuỗi dài (User-Agent...) để thông điệp không phình ra."""
+    """Rút gọn chuỗi dài như User-Agent."""
     text = (text or "").strip()
     return text if len(text) <= limit else text[: limit - 1] + "…"

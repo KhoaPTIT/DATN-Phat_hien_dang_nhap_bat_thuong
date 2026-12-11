@@ -1,7 +1,6 @@
-"""audit v2: login_events.risk_evidence (luật đã khớp và đóng góp điểm của từng lần thử)
+"""login_events.risk_evidence (luật đã khớp và đóng góp điểm của từng lần thử)
 
-Cột mới, cho NULL, không đổi dữ liệu có sẵn (BUG-06 trong FINAL_CODE_AUDIT_V2). Trước đây bằng chứng chỉ nằm trong
-`alerts.explanation`, nên lần thử dưới ngưỡng cảnh báo không còn dấu vết luật nào đã khớp. Dòng cũ giữ NULL.
+Cột mới, cho phép NULL, giúp điều tra cả lần thử dưới ngưỡng cảnh báo. Dòng cũ giữ NULL.
 
 Revision ID: c51e7b2a9d04
 Revises: a3f9c2d41b7e

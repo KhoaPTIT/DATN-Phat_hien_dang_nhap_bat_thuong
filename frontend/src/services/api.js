@@ -10,7 +10,7 @@ export const apiClient = axios.create({
 });
 
 // Các route công khai, không gửi kèm JWT quản trị.
-const PUBLIC_PATHS = new Set(["/login", "/login/verify-otp", "/admin/login"]);
+const PUBLIC_PATHS = new Set(["/login", "/login/verify-otp", "/login/resend-otp", "/admin/login"]);
 
 // Gắn JWT quản trị (nếu có) vào các request tới API quản trị.
 apiClient.interceptors.request.use((config) => {

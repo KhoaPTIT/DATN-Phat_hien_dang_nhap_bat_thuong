@@ -1,11 +1,6 @@
-"""Chọn bậc thang trên train (và train ∧ val), đo trên val/test/late và ATO, ghi docs/rule-tuning.md, hồ sơ cấu hình luật và JSON số liệu.
+"""Chọn bậc thang, đo trên val/test/late và ATO, rồi ghi docs/rule-tuning.md, hồ sơ cấu hình luật và JSON số liệu.
 
-Chạy: `python -m ml.rba.rule_tuning tune` (sau `collect`). Toàn bộ số trong tài liệu lấy từ `build_payload`, `render` chỉ định dạng, nên kiểm thử được bằng dữ liệu nhỏ.
-
-Hai QUY trình chọn bậc, cả hai dùng cùng ngân sách:
-  - **chỉ train** (`train_only`): quy trình đặt trước khi xem bất kỳ kết quả nào;
-  - **train ∧ val** (`train_val`): quy trình sửa, thêm điều kiện val cũng phải trong ngân sách, được đưa ra sau khi thấy quy trình đầu không giữ được ở test/late với hai luật (như mọi mô hình ở dự án
-    này, val là nơi chọn còn test chỉ để báo cáo). Cả hai đều được báo cáo để người đọc tự đánh giá; số của quy trình đặt trước mới là ước lượng chưa bị ảnh hưởng bởi kết quả test.
+Mọi số trong tài liệu lấy từ `build_payload`; `render` chỉ định dạng.
 """
 
 from __future__ import annotations
@@ -22,12 +17,12 @@ from ml.rba import rule_tuning as RT
 from ml.rba.rule_tuning import LADDERS, Ladder
 
 CI_BOOT = 200
-TRANSFER_FACTOR = 3.0  # "giữ được" = khớp/10.000 trên test không quá 3 lần ngân sách (chỉ để báo cáo, không dùng để chọn)
+TRANSFER_FACTOR = 3.0  # "giữ được" = khớp/10.000 trên test không quá 3 lần ngân sách (chỉ để báo cáo)
 PROCEDURES = {"train_only": ("train",), "train_val": ("train", "val")}
 
 
 def union_flags(frame: pd.DataFrame, chosen: Mapping[str, int], index: np.ndarray, ladders: Sequence[Ladder] = LADDERS) -> np.ndarray:
-    """Cờ "có ít nhất một luật đã chọn khớp" tại các vị trí `index` của `frame`. `chosen`: tên bậc thang -> bậc (từ 1)."""
+    """Cờ "có ít nhất một luật đã chọn khớp" tại `index` của `frame`."""
     by_name = {l.name: l for l in ladders}
     flagged = np.zeros(len(index), dtype=bool)
     for name, rung in chosen.items():
@@ -92,9 +87,6 @@ def build_payload(frame: pd.DataFrame, ladders: Sequence[Ladder] = LADDERS) -> d
     return payload
 
 
-# ------------------------------------------------------------------------------------------------ định dạng
-
-
 def _fa(x: float) -> str:
     return "—" if x is None or (isinstance(x, float) and np.isnan(x)) else f"{x:,.1f}"
 
@@ -113,7 +105,7 @@ def _ato(counts: Mapping[str, Sequence[int]], key: str) -> str:
 
 
 def _chosen_cells(entry: Mapping[str, Any], procedure: str, budget: float) -> str:
-    """Ba ô của một quy trình: tham số đã chọn | khớp/10.000 (train … → test, kèm khoảng tin cậy) | recall test."""
+    """Tham số đã chọn | khớp/10.000 (train → test, kèm khoảng tin cậy) | recall test."""
     rungs, chosen = entry["rungs"], entry["selected"][procedure][str(budget)]
     if chosen is None:
         best = rungs[-1]

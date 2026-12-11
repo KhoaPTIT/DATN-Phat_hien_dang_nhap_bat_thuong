@@ -1,5 +1,4 @@
-"""Ml/fast_iforest.py: bộ chấm Isolation Forest nhanh phải cho kết quả trùng từng BIT với sklearn, và tự rơi về
-sklearn (trả None) khi không chứng minh được điều đó."""
+"""Bộ chấm Isolation Forest nhanh phải trùng từng bit với sklearn, không chứng minh được thì trả None."""
 
 import os
 

@@ -1,6 +1,6 @@
 # Cảnh báo thông minh v2
 
-> **Ghi chép theo thời điểm**: mô tả và số đo lúc đó, giữ để truy vết; hệ thống đã thay đổi ở các MR sau (đến). Bản hiện hành: [`architecture.md`](architecture.md) · mục lục tài liệu: [`README.md`](README.md).
+> **Ghi chép theo thời điểm**: mô tả thiết kế và số đo tại thời điểm thực hiện; hệ thống đã thay đổi sau đó. Bản hiện hành: [`architecture.md`](architecture.md) · mục lục: [`README.md`](README.md).
 
 > **** Đổi chống trùng lặp thành mô hình **sự cố**: gộp theo tài khoản (hoặc IP nếu tên đăng nhập không tồn tại), không còn
 > theo họ tấn công, cửa sổ 15 phút **trượt** theo lần gần nhất; họ tấn công lấy theo luật đã ép hành động (nếu có) của lần thử
@@ -39,7 +39,7 @@ Kịch bản có nhãn tự đặt (không phải RBA: RBA không có nhãn "h�
 
 ## Giới hạn
 
-- Nhãn "họ tấn công" của từng kịch bản do người viết kịch bản (tôi) tự đặt khi thiết kế kịch bản để có thể đo được, không phải kịch bản tấn công đối kháng độc lập, thư viện tấn công mô phỏng đầy đủ, đối kháng hơn là.
+- Nhãn "họ tấn công" của từng kịch bản do nhóm tự đặt khi thiết kế kịch bản để có thể đo được, không phải kịch bản tấn công đối kháng độc lập, thư viện tấn công mô phỏng đầy đủ, đối kháng hơn là.
 - Chưa có kịch bản "ML dẫn đầu đúng ý ĐỊNH" (chỉ hybrid_cp2 tự phát hiện, không kèm luật, và không phải báo nhầm do drift), `benign_control` vô tình cho thấy đúng trường hợp ML dẫn đầu nhưng đó là báo nhầm, không phải ví dụ tốt.
 - Cửa sổ chống trùng lặp (15 phút, `alert_intelligence.DEDUP_WINDOW`) là hằng số tự chọn, chưa đối chiếu với khoảng cách thời gian thật giữa các đợt tấn công (out of scope).
 - Chỉ 6 kịch bản, chạy 1 lần (không lặp lại với seed ngẫu nhiên khác), đủ để kiểm chứng cơ chế hoạt động đúng và phát hiện được vấn đề thật (báo nhầm do drift), không đủ để ước lượng độ chính xác gán họ trên diện rộng như một bộ đánh giá thống kê nghiêm túc.

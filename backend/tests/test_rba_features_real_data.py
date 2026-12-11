@@ -1,8 +1,4 @@
-"""Đối chiếu đặc trưng trên một lát dữ liệu RBA thật (60.000 dòng đầu của Parquet đầy đủ).
-
-Tự bỏ qua nếu chưa chạy `python -m ml.rba.etl`. Bổ sung cho test ngẫu nhiên: xác nhận không có gì
-lạ trong dữ liệu thật (giá trị thiếu, chuỗi UA dài, tài khoản "thùng chứa"...) làm lệch SQL khỏi đặc tả.
-"""
+"""Đối chiếu đặc trưng trên 60.000 dòng đầu của RBA thật; tự bỏ qua nếu chưa chạy `ml.rba.etl`."""
 
 import math
 
@@ -57,7 +53,7 @@ def _records(df):
 
 
 def _pick_rows(df):
-    """Các dòng đại diện: có lịch sử dài, vừa thành công vừa thất bại, cả tài khoản không tồn tại."""
+    """Dòng có lịch sử dài, có thành công và thất bại, có tài khoản không tồn tại."""
     rng = np.random.default_rng(3)
     counts = df.groupby("uid").cumcount()
     with_history = df.index[(counts >= 4) & df["uid"].notna() & (df.index >= SLICE_ROWS // 2)].to_list()

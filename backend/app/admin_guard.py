@@ -1,18 +1,8 @@
-"""Bảo vệ cửa đăng nhập quản trị `POST /admin/login`.
+"""Giới hạn số lần đăng nhập sai ở `POST /admin/login` theo IP và theo tài khoản, đọc từ `audit_log`.
 
-Mọi lần thử được ghi vào `audit_log` (nguồn sự thật duy nhất, quản trị viên xem ở dashboard qua `GET /admin/login-attempts`, không
-cần bảng mới hay Redis), và hai giới hạn đọc lại từ chính các dòng đó:
-  1. Theo IP: >= 10 lần sai trong 15 phút từ một IP (với mọi tên) -> IP đó bị từ chối (429) cho tới khi lần sai cũ ra khỏi cửa sổ.
-  2. Theo tài khoản, kiểu "khoá thông minh": >= 5 lần sai trong 15 phút vào một tên -> tên đó bị từ chối, nhưng đếm riêng hai cửa:
-     IP QUEN (đã đăng nhập quản trị thành công bằng tên này trong 90 ngày) và IP lạ. Kẻ tấn công từ IP lạ chỉ khoá được cửa IP lạ -
-     quản trị viên ở máy quen vẫn vào được, cơ chế khoá không thành công cụ để chặn quản trị viên. Đăng nhập đúng xoá bộ đếm của cửa đó.
-
-Chống vượt giới hạn bằng request song song: dòng của lần thử được GHI trước (tạm coi là sai) rồi mới đếm, và bcrypt chạy sau, trong
-N request đồng thời, request có dòng thứ (giới hạn + 1) chắc chắn đếm thấy đủ và bị từ chối. Lần bị từ chối không chạy bcrypt (không
-tốn CPU băm) và không tính là lần sai (không kéo dài khoá mãi).
-
-Không dùng danh sách khoá (`blocklist`) của phần phát hiện ở đây: script tấn công demo chạy cùng máy với quản trị viên (127.0.0.1),
-khoá tự động theo IP sẽ khoá luôn người cần vào để mở khoá.
+Giới hạn theo tài khoản đếm riêng IP quen và IP lạ để kẻ tấn công không khoá được quản trị viên ở máy quen.
+Lần thử được ghi trước (tạm coi là sai) rồi mới đếm, nên request song song không vượt được giới hạn.
+Không dùng `blocklist` của phần phát hiện vì script tấn công demo chạy cùng máy với quản trị viên.
 """
 
 from __future__ import annotations
@@ -69,7 +59,7 @@ def _rows(db: Session, since: datetime, actions: tuple[str, ...]) -> list[_Row]:
 
 
 def is_familiar(db: Session, *, username: str, ip: str, now: datetime) -> bool:
-    """IP này đã từng đăng nhập quản trị thành công bằng tên này trong `FAMILIAR_LOOKBACK`."""
+    """IP đã từng đăng nhập quản trị thành công bằng tên này trong `FAMILIAR_LOOKBACK`."""
     return any(r.username == username and r.ip == ip for r in _rows(db, now - FAMILIAR_LOOKBACK, (SUCCESS,)))
 
 
@@ -79,7 +69,7 @@ def _failures_since_last_success(rows: list[_Row]) -> list[_Row]:
 
 
 def _refusal(rows: list[_Row], own_id: int, limit: int, scope: str, now: datetime) -> Refusal | None:
-    """`rows` gồm cả dòng của chính lần thử này (tạm coi là sai): vượt giới hạn khi số lần sai trước nó đã đủ `limit`."""
+    """`rows` gồm cả lần thử hiện tại (tạm coi là sai); vượt giới hạn khi số lần sai trước đó đã đủ `limit`."""
     earlier = sorted(r.at for r in _failures_since_last_success(rows) if r.id != own_id)
     if len(earlier) < limit:
         return None
@@ -88,7 +78,7 @@ def _refusal(rows: list[_Row], own_id: int, limit: int, scope: str, now: datetim
 
 
 def begin(db: Session, *, username: str, ip: str, user_agent: str | None, now: datetime) -> Attempt:
-    """Ghi lần thử (tạm là sai) rồi kiểm tra giới hạn; bị từ chối thì dòng đó đổi thành `admin_login_rejected`."""
+    """Ghi lần thử (tạm là sai) rồi kiểm giới hạn; bị từ chối thì đổi dòng đó thành `admin_login_rejected`."""
     familiar = is_familiar(db, username=username, ip=ip, now=now)
     detail = {"username": username, "ip": ip, "user_agent": (user_agent or "")[:USER_AGENT_MAX], "familiar": familiar}
     row = AuditLog(actor="system", action=FAILURE, target_type="admin", target_id=None, detail=detail, created_at=now)

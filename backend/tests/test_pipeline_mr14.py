@@ -1,9 +1,4 @@
-"""Tương quan chiến dịch tích hợp vào pipeline thật: alert của nhiều tài khoản khác nhau chia sẻ hạ tầng
-(IP/ASN) trong 24h được gộp vào cùng một `Campaign`, khác chống trùng lặp cùng một tài khoản. Đo trên diện
-rộng (141 ATO thật của RBA): ml/rba/campaign_correlation_eval.py, file này chỉ kiểm chứng cơ chế.
-
-Trước đây tài khoản mới có thể tự kích thêm alert `ml_anomaly` (tầng 3) nên các test này từng lọc theo loại cảnh báo;
-từ chỉ còn một loại (sự cố của hybrid risk engine), đếm thẳng mọi cảnh báo."""
+"""Tương quan chiến dịch trong pipeline thật: alert của nhiều tài khoản cùng IP/ASN trong 24h được gộp vào một `Campaign`."""
 
 import asyncio
 from datetime import datetime, timedelta, timezone
@@ -15,7 +10,7 @@ from app.security import hash_password
 PASSWORD = "CorrectHorse123"
 CHROME_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
 BASE = datetime(2026, 1, 1, 12, 0, 0, tzinfo=timezone.utc)
-GOOGLE_DNS = "8.8.8.8"  # ASN 15169, dùng chung với test_pipeline_mr13.py
+GOOGLE_DNS = "8.8.8.8"  # ASN 15169
 
 
 def _create_user(db_session, username):
@@ -49,7 +44,7 @@ def test_two_different_accounts_hit_from_the_same_ip_join_the_same_campaign(db_s
 
     campaign = db_session.query(Campaign).one()
     assert campaign.alert_count >= 2 and campaign.attack_family == "Danh tiếng hạ tầng"
-    assert "8.8.8.8" not in campaign.label and "ASN 15169" in campaign.label  # ưu tiên nhãn theo ASN hơn IP khi biết cả hai
+    assert "8.8.8.8" not in campaign.label and "ASN 15169" in campaign.label  # ưu tiên nhãn theo ASN khi biết cả IP và ASN
 
 
 def test_a_third_different_account_joins_the_existing_campaign_instead_of_creating_a_new_one(db_session):
@@ -63,27 +58,23 @@ def test_a_third_different_account_joins_the_existing_campaign_instead_of_creati
     _run(username="bob", user_id=bob.id, success=True, ip=GOOGLE_DNS, ts=BASE + timedelta(hours=1))
     _run(username="carol", user_id=carol.id, success=True, ip=GOOGLE_DNS, ts=BASE + timedelta(hours=2))
 
-    assert db_session.query(Campaign).count() == 1  # không phải 3 chiến dịch riêng biệt
+    assert db_session.query(Campaign).count() == 1
     campaign_ids = {a.campaign_id for a in _hybrid_alerts(db_session)}
     assert len(campaign_ids) == 1 and None not in campaign_ids
 
 
 def test_the_same_account_repeating_from_the_same_ip_does_not_start_a_campaign(db_session):
-    """Đây là việc (chống trùng lặp cùng một tài khoản), chỉ quan tâm nhiều tài khoản khác nhau."""
+    """Một tài khoản lặp lại là việc của chống trùng lặp, không tạo chiến dịch."""
     alice = _create_user(db_session, "alice")
     db_session.add(BlocklistEntry(kind="ip", value=GOOGLE_DNS, reason="test MR14", added_by="test"))
     db_session.commit()
 
-    # Phải trong DEDUP_WINDOW (15 phút) để gộp thành 1 alert, dùng timedelta(hours=i) từng cho kết quả
-    # Đúng nhưng vì sai lý DO: bug thật tự phát hiện khiến bộ lọc cửa sổ vô hiệu hoàn toàn (so nhầm
-    # Alert.created_at thay vì LoginEvent.created_at, xem app/detection/pipeline.py), nên mọi khoảng cách đều bị coi
-    # là "trong cửa sổ". Sau khi vá đúng, timedelta(hours=i) (2 giờ) giờ ngoài cửa sổ 15 phút, đúng ra phải tạo 3
-    # alert riêng, không phải 1. Đổi sang phút để test còn kiểm đúng điều nó nói (chống trùng lặp cùng một tài khoản).
+    # Các lần thử nằm trong DEDUP_WINDOW nên phải gộp thành 1 alert.
     for i in range(3):
         _run(username="alice", user_id=alice.id, success=True, ip=GOOGLE_DNS, ts=BASE + timedelta(minutes=i))
 
     assert db_session.query(Campaign).count() == 0
-    alert = _hybrid_alerts(db_session)[0]  # Gộp 3 lần (trong 15 phút) thành 1 alert hybrid_risk
+    alert = _hybrid_alerts(db_session)[0]
     assert len(_hybrid_alerts(db_session)) == 1 and alert.campaign_id is None
 
 

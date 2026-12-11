@@ -1,4 +1,4 @@
-"""FastAPI dependency dùng chung, xác thực JWT cho route quản trị."""
+"""Dependency xác thực JWT cho route quản trị."""
 
 from __future__ import annotations
 
@@ -11,7 +11,7 @@ _bearer_scheme = HTTPBearer(auto_error=False)
 
 
 def require_admin(credentials: HTTPAuthorizationCredentials | None = Depends(_bearer_scheme)) -> dict:
-    """Áp vào route quản trị: `Depends(require_admin)`. Thiếu token, token sai, hết hạn hoặc không phải admin -> 401."""
+    """Thiếu token, token sai, hết hạn hoặc không phải admin thì trả 401."""
     if credentials is None:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Thiếu Authorization header")
 

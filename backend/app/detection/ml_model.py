@@ -1,19 +1,7 @@
-"""Tầng 3, ML địa lý-thời gian. Không còn tạo alert
-`ml_anomaly` riêng: là nguồn bằng chứng `ml_geo` của hybrid risk engine -
-`predict()` trả biên độ so với ngưỡng quyết định của mô hình, pipeline đổi
-sang xác suất qua `app.detection.hybrid.calibration.geo_probability` (độ dốc
-`geo_slope()`) và chỉ chấm tài khoản đã có ít nhất `cold_start_min_successes()`
-lần đăng nhập thành công (cổng cold-start, xem ml/train.py).
+"""Mô hình địa lý-thời gian (Isolation Forest), nguồn bằng chứng `ml_geo` của hybrid risk engine.
 
-Dùng model Isolation Forest đã huấn luyện ở backend/ml/train.py. Nếu chưa
-train (chưa chạy `python -m ml.train`), module tự chuyển sang "không khả
-dụng", không raise lỗi, không chặn luồng đăng nhập (giống triết lý xử lý
-lỗi của app/detection/geoip.py).
-
-Giới hạn thật, xem docs/ml-evaluation.md mục 5: huấn luyện trên dữ liệu
-tự sinh, chưa qua kiểm định với dữ liệu tấn công thật. Vì vậy xác suất
-`ml_geo` bị chặn trên dưới ngưỡng `step_up`: một mình mô hình này chỉ đủ để
-cảnh báo, không đủ để chặn hay khoá (xem `geo_probability`).
+Mô hình huấn luyện trên dữ liệu tự sinh nên xác suất `ml_geo` bị chặn dưới ngưỡng `step_up`:
+một mình mô hình này chỉ đủ để cảnh báo. Chưa có model thì module không khả dụng, không raise.
 """
 
 from __future__ import annotations
@@ -28,10 +16,7 @@ from ml.features import FEATURE_NAMES
 
 logger = logging.getLogger("ml_model")
 
-# Tên tiếng Việt dễ hiểu cho từng đặc trưng, dùng khi giải thích (explain()).
-# hour_sin/hour_cos cố tình không có trong bảng này: chỉ là mã hoá lượng
-# giác của giờ, một mình chúng không có ý nghĩa để báo cho admin đọc.
-# Cách nói khi đặc trưng cao hơn / thấp hơn mức bình thường đã học.
+# Tên tiếng Việt của đặc trưng cho explain(); bỏ hour_sin/hour_cos vì không có nghĩa khi đọc riêng.
 _FEATURE_PHRASES_VI = {
     "day_of_week": ("ngày trong tuần ít gặp", "ngày trong tuần ít gặp"),
     "hour_deviation_from_avg": ("lệch giờ quen", "đúng giờ quen"),
@@ -46,7 +31,7 @@ _ARTIFACTS_DIR = os.path.join(os.path.dirname(__file__), "..", "..", "ml", "arti
 
 _scaler = None
 _iso_forest = None
-_fast_forest = None  # bộ chấm trùng từng bit với sklearn (ml/fast_iforest.py), None nếu không qua kiểm tra -> dùng _iso_forest
+_fast_forest = None  # bộ chấm nhanh trùng kết quả sklearn; None thì dùng _iso_forest
 _meta: dict | None = None
 _load_attempted = False
 
@@ -58,7 +43,7 @@ def _load() -> None:
     _load_attempted = True
 
     try:
-        import joblib  # import trễ, tránh phụ thuộc joblib nếu chưa cần ML
+        import joblib  # import trễ để không cần joblib khi chưa dùng ML
 
         from ml.fast_iforest import build_verified
 
@@ -74,7 +59,7 @@ def _load() -> None:
         _iso_forest = None
         _fast_forest = None
         _meta = None
-    except Exception:  # noqa: BLE001 — model lỗi/hỏng cũng không được chặn luồng đăng nhập
+    except Exception:  # noqa: BLE001 - model lỗi/hỏng cũng không được chặn luồng đăng nhập
         logger.exception("Lỗi khi tải model ML tầng 3 — tầng 3 tạm tắt.")
         _scaler = None
         _iso_forest = None
@@ -88,9 +73,9 @@ def is_available() -> bool:
 
 
 def predict(features: dict) -> dict | None:
-    """Trả {"is_anomaly": bool, "anomaly_score": float, "margin": float} hoặc None nếu model chưa sẵn sàng. `margin` =
-    điểm bất thường − ngưỡng quyết định của chính mô hình (> 0 <=> `is_anomaly`), đầu vào của `geo_probability`.
-    Không bao giờ raise, mọi lỗi được nuốt và log lại.
+    """Trả {"is_anomaly", "anomaly_score", "margin"} hoặc None nếu model chưa sẵn sàng.
+
+    `margin` = điểm bất thường trừ ngưỡng quyết định (> 0 khi `is_anomaly`).
     """
     _load()
     if _iso_forest is None or _scaler is None:
@@ -99,7 +84,6 @@ def predict(features: dict) -> dict | None:
     try:
         vector = np.array([[features[name] for name in FEATURE_NAMES]])
         scaled = _scaler.transform(vector)
-        # Một lần chấm thay cho predict() + score_samples() như trước (predict của sklearn tự tính lại đúng điểm này):
         # sklearn coi là bất thường khi score_samples - offset_ < 0.
         forest = _fast_forest or _iso_forest
         score = float(forest.score_samples(scaled)[0])
@@ -114,8 +98,7 @@ DEFAULT_COLD_START_MIN_SUCCESSES = 5  # khi meta.json chưa ghi giá trị đo �
 
 
 def geo_slope() -> float | None:
-    """Độ dốc của đường xác suất `ml_geo` (ml/train.py). None nếu chưa có mô hình hoặc meta.json chưa có hiệu chỉnh;
-    khi đó không dùng mô hình này làm bằng chứng."""
+    """Độ dốc của đường xác suất `ml_geo`; None nếu chưa có mô hình hoặc hiệu chỉnh, khi đó không dùng mô hình này."""
     _load()
     if _iso_forest is None or _meta is None:
         return None
@@ -124,19 +107,13 @@ def geo_slope() -> float | None:
 
 
 def cold_start_min_successes() -> int:
-    """Số lần đăng nhập thành công tối thiểu trước đó để tầng 3 được chấm một tài khoản (cổng cold-start)."""
+    """Số lần thành công tối thiểu trước khi tầng 3 chấm một tài khoản (cổng cold-start)."""
     _load()
     return int((_meta or {}).get("cold_start_min_successes", DEFAULT_COLD_START_MIN_SUCCESSES))
 
 
 def explain(features: dict, top_n: int = 3) -> str:
-    """Giải thích người đọc được: đặc trưng nào lệch nhiều nhất so với phân
-    phối "bình thường" đã học (mean/std của tập train, lưu ở meta.json).
-    Dùng cho nhãn của nguồn `ml_geo` trong cảnh báo hybrid: chỉ ra cụ thể điều gì
-    khiến lần đăng nhập này bị coi là lạ.
-
-    Trả chuỗi rỗng nếu model/thống kê chưa sẵn sàng (không raise).
-    """
+    """Các đặc trưng lệch nhiều nhất so với mean/std của tập train, dùng làm nhãn `ml_geo`."""
     _load()
     if _meta is None or "feature_mean" not in _meta:
         return ""
@@ -158,7 +135,7 @@ def explain(features: dict, top_n: int = 3) -> str:
         parts = []
         for _abs_z, z, name in top:
             if abs(z) < 0.5:
-                continue  # gần mức trung bình, không đáng nhắc tới
+                continue
             high, low = _FEATURE_PHRASES_VI[name]
             parts.append(high if z > 0 else low)
 

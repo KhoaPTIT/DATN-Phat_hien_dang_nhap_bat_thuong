@@ -1,10 +1,6 @@
-"""Hash mật khẩu (bcrypt) + JWT cho admin/WebSocket.
+"""Hash mật khẩu (bcrypt) và JWT cho admin/WebSocket.
 
-Mật khẩu: không bao giờ lưu/so sánh plain text.
-
-`check_password` chạy bcrypt cả khi tài khoản không tồn tại (so với một hash giả cùng độ khó), trước đó `/login` và
-`/admin/login` trả lời trong vài ms cho tên không tồn tại và ~230 ms cho tên có thật, nên thời gian phản hồi để lộ tài khoản nào
-có thật dù thông báo lỗi giống hệt nhau. JWT bắt buộc có `exp`/`iat`/`sub`.
+Bcrypt vẫn chạy khi tài khoản không tồn tại để thời gian phản hồi không lộ tài khoản có thật.
 """
 
 from __future__ import annotations
@@ -16,7 +12,7 @@ import jwt
 
 from app.config import get_settings
 
-# bcrypt của một chuỗi ngẫu nhiên đã bỏ đi (không ai biết mật khẩu), cùng độ khó 12 với `bcrypt.gensalt()` mặc định.
+# Hash giả cùng độ khó 12 với `bcrypt.gensalt()`.
 _DUMMY_PASSWORD_HASH = b"$2b$12$N7owFpQ4KuzexMdqeW9.H.f4636MPSE8mJFxADutJWKPITzvWKC9u"
 
 
@@ -29,7 +25,7 @@ def verify_password(password: str, password_hash: str) -> bool:
 
 
 def check_password(password: str, password_hash: str | None) -> bool:
-    """Như `verify_password`, nhưng `password_hash=None` (tài khoản không tồn tại) vẫn tốn đúng một lần bcrypt rồi trả False."""
+    """Như `verify_password`; `password_hash=None` vẫn tốn đúng một lần bcrypt rồi trả False."""
     if password_hash is None:
         bcrypt.checkpw(password.encode("utf-8"), _DUMMY_PASSWORD_HASH)
         return False
@@ -50,10 +46,7 @@ def create_admin_access_token(admin_id: int, username: str) -> str:
 
 
 def decode_admin_access_token(token: str) -> dict | None:
-    """Trả payload nếu token hợp lệ (chữ ký đúng + chưa hết hạn + role=admin),
-    None nếu bất kỳ điều kiện nào sai, không raise, để gọi được cả từ
-    middleware HTTP lẫn WebSocket handshake mà không phải try/except lặp lại.
-    """
+    """Payload nếu token hợp lệ và role=admin, ngược lại None. Không raise để dùng chung cho HTTP và WebSocket."""
     settings = get_settings()
     try:
         payload = jwt.decode(token, settings.jwt_secret_key, algorithms=[settings.jwt_algorithm], options={"require": ["exp", "iat", "sub"]})

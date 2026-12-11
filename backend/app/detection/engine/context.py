@@ -1,7 +1,6 @@
 """Lịch sử tài khoản và thống kê toàn hệ thống cho rule engine v2.
 
-Luồng thật cài hai giao diện này bằng DB; replay và test dùng bản trong bộ nhớ ở đây, được engine cập nhật sau khi chấm mỗi lần thử
-(nên khi chấm lần thử thứ n, lịch sử chỉ chứa n−1 lần trước, cùng ngữ nghĩa "chỉ nhìn quá khứ" như đặc trưng ở ml/rba/features.py).
+Bản trong bộ nhớ dùng cho replay và test; khi chấm lần thử thứ n, lịch sử chỉ chứa n−1 lần trước.
 """
 
 from __future__ import annotations
@@ -15,10 +14,10 @@ from app.detection.engine.types import AccountHistory, LoginAttempt
 
 class HistoryProvider(Protocol):
     def get(self, user_key: str | None) -> AccountHistory | None:
-        """Quá khứ của tài khoản trước lần thử đang chấm, None nếu tài khoản không tồn tại hoặc chưa có lịch sử."""
+        """Quá khứ của tài khoản trước lần thử đang chấm; None nếu chưa có lịch sử."""
 
     def update(self, attempt: LoginAttempt) -> None:
-        """Ghi nhận lần thử vừa chấm xong (bản DB có thể để trống: pipeline tự cập nhật bảng)."""
+        """Ghi nhận lần thử vừa chấm (bản DB để trống vì pipeline tự cập nhật bảng)."""
 
 
 class GlobalStats(Protocol):
@@ -35,7 +34,7 @@ class MemoryHistory:
         self._accounts: dict[str, AccountHistory] = {}
 
     def __len__(self) -> int:
-        """Số tài khoản đang có lịch sử (chẩn đoán bộ nhớ khi replay)."""
+        """Số tài khoản đang có lịch sử."""
         return len(self._accounts)
 
     def get(self, user_key: str | None) -> AccountHistory | None:
@@ -51,7 +50,7 @@ class MemoryHistory:
             h.last_success_ts = attempt.ts
             h.n_success += 1
             if attempt.country and attempt.country not in h.known_countries:
-                h.known_countries += (sys.intern(attempt.country),)  # intern: hàng triệu tài khoản dùng chung vài trăm mã quốc gia/UA phổ biến
+                h.known_countries += (sys.intern(attempt.country),)  # intern: nhiều tài khoản dùng chung vài trăm mã quốc gia/UA
             if attempt.ua_hash and attempt.ua_hash not in h.known_devices:
                 h.known_devices += (sys.intern(attempt.ua_hash),)
             if attempt.ip not in h.known_ips:
@@ -59,7 +58,7 @@ class MemoryHistory:
 
 
 class MemoryGlobalStats:
-    """Đếm đăng nhập thành công vào tài khoản có thật, theo ASN, nền cho luật "nhà mạng cực hiếm" (share = số lần của ASN / tổng)."""
+    """Đếm đăng nhập thành công theo ASN cho luật nhà mạng cực hiếm (share = số lần của ASN / tổng)."""
 
     def __init__(self) -> None:
         self._total = 0

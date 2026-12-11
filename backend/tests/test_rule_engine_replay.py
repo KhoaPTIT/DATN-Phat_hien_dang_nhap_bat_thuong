@@ -1,4 +1,4 @@
-"""Bộ replay: số đo theo luật và theo nhãn, luật bị bỏ qua/lỗi, thứ tự thời gian, giới hạn, báo cáo, bộ chuyển đổi bảng login_events."""
+"""Bộ replay: số đo theo luật và nhãn, luật bị bỏ qua/lỗi, thứ tự thời gian, giới hạn, báo cáo, bảng login_events."""
 
 import json
 from datetime import datetime, timedelta, timezone
@@ -21,15 +21,12 @@ def make(t, username="alice", success=False, ip="10.0.0.1", labels=None, **kw):
 
 
 def scenario(attack_labels=ATTACK):
-    """Kẻ nhồi thông tin (12 tên khác nhau trong 22 giây), người dùng hợp lệ, một người gõ nhầm và một vụ chiếm tài khoản."""
+    """Kẻ nhồi thông tin (12 tên trong 22 giây), người dùng hợp lệ, một người gõ nhầm và một vụ chiếm tài khoản."""
     events = [make(i * 2, username=f"victim{i}", ip="6.6.6.6", labels=attack_labels) for i in range(12)]
     events += [make(100 + i * 60, username="alice", success=True, ip="10.0.0.5", labels=CLEAN) for i in range(4)]
     events += [make(400, username="bob", ip="10.0.0.6", labels=CLEAN), make(410, username="bob", success=True, ip="10.0.0.6", labels=CLEAN)]
     events.append(make(500, username="carol", success=True, ip="7.7.7.7", labels=ATO))
     return events  # 19 lần thử, 6 thành công; 12 mang nhãn tấn công, 1 mang nhãn ATO, 6 không nhãn (5 thành công)
-
-
-# ------------------------------------------------------------------------------------------------ số đo theo luật và nhãn
 
 
 def test_tallies_split_the_hits_of_each_rule_by_label():
@@ -66,7 +63,7 @@ def test_replaying_with_different_labels_gives_identical_hits_because_the_engine
     attack, clean = replay(scenario(ATTACK)), replay(scenario(CLEAN))
     assert {rid: r.tally.hits for rid, r in attack.rules.items()} == {rid: r.tally.hits for rid, r in clean.rules.items()}
     assert attack.any_enforced.hits == clean.any_enforced.hits == 3
-    assert attack.rules["credential_stuffing"].tally.unlabelled == 0 and clean.rules["credential_stuffing"].tally.unlabelled == 3  # chỉ cách CHIA khác nhau
+    assert attack.rules["credential_stuffing"].tally.unlabelled == 0 and clean.rules["credential_stuffing"].tally.unlabelled == 3
 
 
 def test_examples_come_from_different_ips_not_from_one_burst():
@@ -74,9 +71,6 @@ def test_examples_come_from_different_ips_not_from_one_burst():
     report = replay(events, RuleEngine(RuleConfig.from_dict({"rules": {"credential_stuffing": {"params": {"min_fails": 3, "min_users": 3}}}})))
     ips = [s["ip"] for s in report.rules["credential_stuffing"].tally.samples["labelled"]]
     assert 1 < len(ips) <= 3 and len(set(ips)) == len(ips)
-
-
-# ------------------------------------------------------------------------------------------------ bỏ qua, lỗi, chế độ
 
 
 def test_evaluated_and_skipped_counts_explain_which_rules_could_run():
@@ -108,9 +102,6 @@ def test_a_failing_rule_is_counted_and_shown_in_the_report():
     assert "## 4. Luật bị bỏ qua hoặc lỗi" in text and "| `hong` | 0 | — | ZeroDivisionError: division by zero (2 lần) |" in text
 
 
-# ------------------------------------------------------------------------------------------------ thứ tự, giới hạn, tiến độ, bộ nhớ
-
-
 def test_events_that_go_back_in_time_are_counted():
     report = replay([make(0), make(10), make(5), make(20)])
     assert report.events == 4 and report.out_of_order == 1
@@ -131,9 +122,6 @@ def test_report_records_memory_and_speed_diagnostics():
     assert set(report.latency.to_dict()) == {"mean_ms", "p50_ms", "p95_ms", "p99_ms", "max_ms"}
 
 
-# ------------------------------------------------------------------------------------------------ báo cáo
-
-
 def test_report_serialises_to_json_and_renders_markdown(tmp_path):
     report = replay(scenario())
     data = report.to_dict()
@@ -148,14 +136,11 @@ def test_report_serialises_to_json_and_renders_markdown(tmp_path):
         "## 6. Ví dụ", "Luật có nhiều phạm vi", "| `credential_stuffing` | ip | 3 | 0 | 0.0% |", "IP không nhãn bị khớp",
     ):
         assert expected in text, expected
-    assert "## 3." not in to_markdown(replay([make(0)]), title="T") and "## 5." not in to_markdown(replay([make(0)]), title="T")  # không nhãn / không lưu ý: bỏ mục
+    assert "## 3." not in to_markdown(replay([make(0)]), title="T") and "## 5." not in to_markdown(replay([make(0)]), title="T")  # không nhãn, không lưu ý thì bỏ mục
 
     out = tmp_path / "deep" / "dir" / "report.json"
     report.save_json(out)
     assert json.loads(out.read_text(encoding="utf-8"))["events"] == 19
-
-
-# ------------------------------------------------------------------------------------------------ bảng login_events
 
 
 def _event(user_id, name, second, base, success=False, ip="1.2.3.4", synthetic=False, **kw):
@@ -166,7 +151,7 @@ def test_db_adapter_replays_login_events_in_time_order_with_the_synthetic_flag_a
     user = User(username="alice", password_hash="x")
     db_session.add(user)
     db_session.commit()
-    base = datetime(2026, 9, 27, 10, 0, 0)  # SQLite trả về mốc thời gian không múi giờ; adapter coi là UTC như hệ thống ghi
+    base = datetime(2026, 9, 27, 10, 0, 0)  # SQLite trả thời gian không múi giờ; adapter coi là UTC
     geo = {"country": "VN", "city": "Hanoi", "latitude": 21.03, "longitude": 105.85}
     events = [_event(user.id, "alice", 10 * i, base, synthetic=i % 2 == 0, **geo) for i in (4, 0, 2, 1, 3)]  # chèn lộn xộn
     events.append(_event(None, "ghost", 100, base, ip="5.6.7.8", user_agent=None))

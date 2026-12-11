@@ -1,5 +1,7 @@
-"""Bộ dữ liệu hiệu chỉnh có nhãn: tái lập theo seed, tách bộ hiệu chỉnh/đánh giá không giao nhau, nhãn đúng, IP thật
-đã xác minh, và một biến thể chạy trọn qua pipeline thật. Cần GeoLite2 (backend/geoip/, không commit), thiếu thì bỏ qua."""
+"""Bộ dữ liệu hiệu chỉnh: tái lập theo seed, tách bộ không giao nhau, nhãn đúng và chạy trọn qua pipeline thật.
+
+Cần GeoLite2 trong backend/geoip/, thiếu thì bỏ qua.
+"""
 
 import pytest
 
@@ -55,7 +57,7 @@ def test_pool_ips_are_real_and_geolocate_as_recorded(pools):
 
 
 def test_business_travel_never_moves_faster_than_a_plane(pools):
-    """Ca hợp lệ "khó" phải thật sự hợp lệ: đi công tác không được rơi vào ngưỡng di chuyển bất khả thi (900 km/h)."""
+    """Ca đi công tác hợp lệ không được vượt ngưỡng di chuyển bất khả thi (900 km/h)."""
     from app.utils.geo import haversine_distance
 
     for seed in range(30):
@@ -71,7 +73,7 @@ def test_one_variant_runs_through_the_real_pipeline_and_records_raw_evidence(poo
     from app.detection import hybrid_runtime
     from ml.corpus import run
 
-    # _init_worker/_run_variant gán thẳng các biến module, đăng ký trước để monkeypatch trả lại sau test.
+    # _init_worker/_run_variant gán biến module; đăng ký trước để monkeypatch trả lại sau test.
     monkeypatch.setattr(pipeline, "SessionLocal", pipeline.SessionLocal)
     monkeypatch.setattr(rate_counter, "redis_client", rate_counter.redis_client)
     monkeypatch.setattr(hybrid_runtime.HybridEngine, "evaluate", hybrid_runtime.HybridEngine.evaluate)
@@ -124,8 +126,9 @@ def test_mr28_families_model_otp_rounds_preexisting_locks_and_shared_ips(pools):
 
 
 def test_the_corpus_runner_reproduces_the_login_door_for_locks_and_otp_failures(pools, monkeypatch):
-    """Lần thử vào tài khoản đang bị khoá bị cửa `/login` từ chối (không chấm) và được đếm; hết khoá thì `blocked_retry` chấm. Ở chế độ
-    `setup`, chỉ khoá dựng sẵn của kịch bản chặn ở cửa. Lần gửi sai OTP được đếm như `POST /login/verify-otp`."""
+    """Lần thử vào tài khoản đang khoá bị cửa `/login` từ chối và được đếm; hết khoá thì `blocked_retry` chấm.
+    Lần gửi sai OTP được đếm như `POST /login/verify-otp`.
+    """
     import app.detection.pipeline as pipeline
     import app.detection.rate_counter as rate_counter
     from app.detection import hybrid_runtime

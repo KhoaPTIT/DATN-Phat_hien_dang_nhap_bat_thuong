@@ -1,16 +1,6 @@
-"""Sinh dữ liệu đăng nhập lịch sử giả lập ban đầu.
+"""Sinh dữ liệu đăng nhập lịch sử giả lập cho khoảng 20 tài khoản có giờ và vị trí quen thuộc (is_synthetic=True).
 
-Tạo ~20 user mẫu, mỗi user có một khung giờ đăng nhập "quen thuộc" riêng
-(không random đều 0-23h) và một vị trí/IP chủ yếu cố định, trải dài trên
-nhiều ngày, để baseline hành vi có ý nghĩa thật.
-
-Insert trực tiếp vào DB (nhanh hơn qua API, và checklist cho phép cả hai
-cách). Tất cả bản ghi được gắn is_synthetic=True để tách khỏi dữ liệu demo
-thật.
-
-Chạy:
-    cd backend
-    venv\\Scripts\\python.exe -m scripts.generate_historical_data [--reset]
+Ví dụ: python -m scripts.generate_historical_data --reset
 """
 
 from __future__ import annotations
@@ -28,8 +18,7 @@ DAYS_BACK = 30
 LOGINS_PER_USER_RANGE = (15, 40)
 DEFAULT_PASSWORD = "Demo@12345"
 
-# Đa số user ở Việt Nam (đúng khuyến nghị mục 3.5: "đa số cùng một khu vực,
-# không random hoàn toàn"), một số ít ở nước ngoài để dữ liệu không đơn điệu.
+# Đa số tài khoản ở Việt Nam, một số ở nước ngoài.
 LOCATIONS = [
     ("VN", "Hanoi", 21.03, 105.85),
     ("VN", "Ho Chi Minh City", 10.78, 106.70),
@@ -38,7 +27,7 @@ LOCATIONS = [
     ("SG", "Singapore", 1.35, 103.82),
     ("JP", "Tokyo", 35.68, 139.69),
 ]
-# Trọng số: 85% rơi vào nhóm VN (3 thành phố đầu), phần còn lại rải cho vùng khác.
+# 85% rơi vào nhóm VN (3 thành phố đầu).
 LOCATION_WEIGHTS = [28, 28, 22, 12, 5, 5]
 
 
@@ -62,8 +51,7 @@ def make_login_events(user: User, profile: dict, count: int) -> list[LoginEvent]
 
     for _ in range(count):
         day_offset = random.uniform(0, DAYS_BACK)
-        # Phần lớn quanh home_hour (độ lệch chuẩn ~1.2h) => có "thói quen" rõ,
-        # không rải đều ngẫu nhiên trên cả ngày.
+        # Phần lớn quanh home_hour (độ lệch chuẩn ~1.2h).
         hour = profile["home_hour"] + random.gauss(0, 1.2)
         hour = min(max(hour, 0), 23.98)
 

@@ -1,9 +1,6 @@
-"""Bảng `model_registry` ("nạp model theo phiên bản, fallback an toàn"): phiên bản mô hình hybrid đang dùng.
+"""Bảng `model_registry`: phiên bản mô hình hybrid đang dùng.
 
-Tự đăng ký (`ensure_registered`), không cần script nạp riêng: lần đầu khởi động (`app/main.py`), nếu chưa có hàng nào cho
-`(HYBRID_NAME, HYBRID_VERSION)` thì tạo một hàng trỏ tới artifact hiện có trên đĩa (`ml/artifacts/rba_cp2/hybrid_cp2.joblib`
-+ hồ sơ hiệu chỉnh) và đánh dấu `is_active`. `app/detection/hybrid_runtime.py` đọc hàng active để biết nạp file nào -
-đổi phiên bản mô hình sau này chỉ cần thêm một hàng mới rồi cập nhật `is_active`, không phải sửa code.
+Khi khởi động, nếu chưa có hàng cho `(HYBRID_NAME, HYBRID_VERSION)` thì tạo hàng active trỏ tới artifact mặc định.
 """
 
 from __future__ import annotations
@@ -31,8 +28,7 @@ def get_active(db: Session, name: str = HYBRID_NAME) -> ModelRegistryEntry | Non
 
 
 def ensure_registered(db: Session) -> ModelRegistryEntry | None:
-    """Đảm bảo có một hàng active cho `HYBRID_NAME` nếu artifact đã có trên đĩa; không tự raise (gọi ở startup, một lỗi ở
-    đây không được chặn cả ứng dụng khởi động, cùng triết lý `app/detection/ml_model.py`)."""
+    """Tạo hàng active cho `HYBRID_NAME` nếu artifact đã có trên đĩa; không raise."""
     try:
         existing = get_active(db)
         if existing is not None:

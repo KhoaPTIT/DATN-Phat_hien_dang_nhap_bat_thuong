@@ -1,13 +1,4 @@
-"""GET /rules, danh sách mọi luật (`app/detection/engine/registry.py`) kèm trạng thái hiệu lực hiện tại (mặc định của
-sổ đăng ký ghép với ghi đè quản trị viên, nếu có). PUT/DELETE /rules/{id}, "chỉnh ngưỡng và bật/tắt
-rule từ giao diện admin".
-
-Trước đây, luồng thật (`POST /login`) luôn chấm bằng mặc định của sổ đăng ký, `RuleConfig` (JSON file) chỉ dùng cho
-hiệu chỉnh/replay ngoại tuyến, không có đường nào ghi đè luồng thật. Từ đây, ghi đè lưu ở bảng `rule_overrides`
-(DB, không phải file), nhất quán với cách `blocklist`/`user_risk_profiles` đã lưu cấu hình có thể đổi lúc chạy.
-
-Yêu cầu JWT admin hợp lệ.
-"""
+"""Danh sách luật kèm cấu hình hiệu lực; bật/tắt luật và chỉnh tham số, lưu ở bảng `rule_overrides`."""
 
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session

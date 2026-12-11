@@ -1,0 +1,20 @@
+{
+  "rows": 31269264,
+  "row_id_min": 0,
+  "row_id_max": 31269263,
+  "row_id_gaps": 0,
+  "row_id_first_gaps": [],
+  "ts_min": "2020-02-03T12:43:30.772000",
+  "ts_max": "2021-02-28T23:59:58.756000",
+  "ts_backward_steps": 0,
+  "ts_max_backward_seconds": 0.0,
+  "success": 12541442,
+  "attack_ip": 3096977,
+  "ato": 141,
+  "private_ip": 7291335,
+  "fake_asn": 1457824,
+  "ua_parse_failed": 1526,
+  "null_country": 0,
+  "null_asn": 0,
+  "row_id_contiguous": true
+}

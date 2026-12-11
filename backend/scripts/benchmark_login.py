@@ -1,34 +1,12 @@
-"""Đo thời gian phản hồi POST /login, chạy trước và sau khi
-tối ưu để so sánh. Không tự tối ưu gì, chỉ đo.
+r"""Đo thời gian phản hồi POST /login (backend ở cổng 8000).
 
-Chạy (backend phải đang chạy ở port 8000, Postgres dev đang chạy):
-    cd backend
-    venv\\Scripts\\python.exe -m scripts.benchmark_login --n 50 # tài khoản mới tạo cho lần chạy này
-    venv\\Scripts\\python.exe -m scripts.benchmark_login --n 100 --concurrency 10 # tải: 10 request đồng thời
-    venv\\Scripts\\python.exe -m scripts.benchmark_login --n 50 --username alice --password CorrectHorse123 # tài khoản có sẵn
-    venv\\Scripts\\python.exe -m scripts.benchmark_login --pipeline # kèm độ trễ pipeline nền (xem ghi chú dưới)
+    venv\Scripts\python.exe -m scripts.benchmark_login --n 50
+    venv\Scripts\python.exe -m scripts.benchmark_login --n 100 --concurrency 10
+    venv\Scripts\python.exe -m scripts.benchmark_login --n 50 --username alice --password CorrectHorse123
 
-mặc định tạo tài khoản mới (`bench_<thời điểm>`, ghi thẳng vào DB dev bằng `app.security.hash_password`) cho mỗi lần
-chạy. Trước đó script luôn đăng nhập `alice`, chính các lần benchmark (và test/demo) làm lịch sử của `alice` phình lên
-hơn 1.400 dòng, nên số đo sau chậm dần một phần vì chính việc đo trước đó (xem docs/performance.md). Muốn đo riêng tài
-khoản có lịch sử dài thì truyền `--username`/`--password`. Tài khoản bench không bị xoá sau khi chạy (dữ liệu dev; tên
-được in ra để tra lại log).
-
-Mỗi request gửi User-Agent của một trình duyệt thật (Chrome trên Windows, đổi bằng `--user-agent`): đây là phép đo một lần
-đăng nhập hợp lệ, không phải công cụ tự động (UA mặc định của httpx khớp luật `scripted_client`). Báo cáo đếm cả mã phản
-hồi: lần thử bị khoá (423) trả về rất nhanh vì không qua bcrypt/pipeline, lẫn vào mà không đếm riêng sẽ làm số đo đẹp
-giả tạo. `--ip`: gửi kèm `X-Forwarded-For` để server coi request đến từ IP đó (chỉ có tác dụng khi `.env` bật
-`TRUST_FORWARDED_FOR=true`), `127.0.0.1` không có GeoIP/ASN nên không đi qua các nhánh tra vị trí/nhà mạng như một người
-dùng thật.
-
- thêm p99 (bên cạnh p95 sẵn có) và `--concurrency` để đo "tải" theo đúng yêu cầu checklist ("đo độ trễ p50/p95/p99
-và tải"), không chỉ độ trễ tuần tự. `--concurrency N > 1` gửi N request cùng lúc bằng `httpx.Client` với một
-`ThreadPoolExecutor` (đơn giản hơn asyncio cho một script CLI ngắn, đủ để tạo tải thật lên server).
-
-`--pipeline` in kèm độ trễ pipeline nền đo được ở server (`app/detection/perf.py`, endpoint chẩn đoán `GET /health`
-không lộ số này, script gọi thẳng qua import, chỉ dùng được khi chạy cùng máy/tiến trình Python có thể import
-`app.detection.perf`; khi benchmark nhắm một server đang chạy Ở tiến trình khác, cờ này không có gì để in vì độ trễ
-nền nằm trong bộ nhớ của tiến trình server, không phải của script, xem `docs/realtime-integration.md` mục đo đạc)."""
+Mặc định tạo tài khoản mới mỗi lần chạy để lịch sử không phình lên. Request dùng User-Agent trình duyệt thật
+vì UA của httpx khớp luật `scripted_client`. `--pipeline` chỉ có số liệu khi chạy cùng tiến trình với server.
+"""
 
 from __future__ import annotations
 
@@ -41,16 +19,14 @@ from datetime import datetime
 
 import httpx
 
-# 127.0.0.1, không phải "localhost": trên Windows, "localhost" thử IPv6 (::1) trước trong khi uvicorn chỉ nghe IPv4, mỗi
-# Kết nối mới mất thêm ~2 giây trước khi quay về IPv4 (đo: 2.073 ms so với 30 ms). Chi phí đó thuộc về máy đo, không
-# phải server, nhưng đã lẫn vào "max" của mọi lần đo trước đây và vào p95 khi đo đồng thời (mỗi luồng mở kết nối riêng).
+# 127.0.0.1: trên Windows "localhost" thử IPv6 trước, chậm thêm ~2 giây mỗi kết nối.
 URL = "http://127.0.0.1:8000/login"
 BENCH_PASSWORD = "BenchPassword-2026"
 CHROME_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
 
 
 def create_fresh_accounts(count: int = 1) -> list[str]:
-    """Tài khoản mới tinh (chưa có lịch sử đăng nhập) trong DB mà server đang dùng, cùng mật khẩu `BENCH_PASSWORD`."""
+    """Tài khoản mới chưa có lịch sử trong DB của server, cùng mật khẩu `BENCH_PASSWORD`."""
     from app.database import SessionLocal
     from app.models import User
     from app.security import hash_password
@@ -90,7 +66,7 @@ def _one_request(client: httpx.Client, payload: dict, headers: dict) -> tuple[fl
 
 
 def run(n: int, concurrency: int, payloads: list[dict], headers: dict, timeout_s: float) -> list[tuple[float, str]]:
-    """Request thứ i dùng `payloads[i % len(payloads)]` (xoay vòng tài khoản)."""
+    """Request thứ i dùng `payloads[i % len(payloads)]`."""
     with httpx.Client(timeout=timeout_s) as client:
         if concurrency <= 1:
             return [_one_request(client, payloads[i % len(payloads)], headers) for i in range(n)]
@@ -131,7 +107,7 @@ def main(
             from app.detection import perf
 
             snapshot = perf.snapshot()
-        except Exception as exc:  # noqa: BLE001 — script chẩn đoán, không được sập vì lý do phụ
+        except Exception as exc:  # noqa: BLE001 - script chẩn đoán, không được sập vì lý do phụ
             print(f"\n(không đọc được độ trễ pipeline nền: {exc})")
             return
         if not snapshot:

@@ -1,18 +1,11 @@
-"""Dữ liệu và kiểm tra cho buổi demo (chạy qua `demo/start.ps1`, `demo/reset.ps1`; hướng dẫn: docs/demo-guide.md).
+"""Dữ liệu và kiểm tra cho buổi demo (docs/demo-guide.md). Dùng DB riêng `lad_demo` và Redis db 3.
 
-Demo chạy trên DB riêng `lad_demo` + Redis db 3, không bao giờ đụng DB dev `lad_db` (lệnh `reset` tự kiểm tra tên DB, từ chối mọi tên
-không kết thúc bằng `_demo`).
+    reset   xoá và dựng lại lad_demo (chỉ chấp nhận tên DB kết thúc bằng `_demo`)
+    check   kiểm tra trước khi demo, in cách sửa từng mục lỗi
+    ensure  dựng lad_demo nếu chưa có
+    env     in biến môi trường demo
 
-    cd backend
-    venv\\Scripts\\python.exe -m scripts.demo reset # xoá và dựng lại lad_demo + xoá Redis db 3 (~1 phút)
-    venv\\Scripts\\python.exe -m scripts.demo check # kiểm tra trước khi demo, in cách sửa cho từng mục lỗi
-    venv\\Scripts\\python.exe -m scripts.demo ensure # dựng lad_demo nếu chưa có (start.ps1 gọi)
-    venv\\Scripts\\python.exe -m scripts.demo env # in biến môi trường demo (start.ps1 dùng)
-
-Dữ liệu sau `reset` luôn giống nhau (seed cố định) và mốc thời gian tính theo lúc chạy: 25 tài khoản `user001`-`user025` (mật khẩu
-`Demo@12345`), mỗi tài khoản 60 ngày lịch sử đăng nhập kết thúc hôm qua, ngày bảo vệ chạy reset thì hệ thống thấy y như lúc thử (lịch sử
-sinh một lần rồi để đó sẽ "già" dần: quá 90 ngày thì mọi lần đăng nhập demo đều khớp luật tài khoản ngủ đông). Tài khoản quản trị
-`admin_demo` / `Admin@Demo2026`. Không có cảnh báo, khoá, chiến dịch, phản hồi hay ghi đè luật nào.
+Sau `reset`: 25 tài khoản `user001`-`user025` (mật khẩu `Demo@12345`), 60 ngày lịch sử, quản trị `admin_demo` / `Admin@Demo2026`.
 """
 
 from __future__ import annotations
@@ -36,7 +29,7 @@ DEMO_USERS = 25
 DEMO_PASSWORD = "Demo@12345"
 DEMO_ADMIN = ("admin_demo", "Admin@Demo2026")
 HISTORY_DAYS = 60
-MAX_HISTORY_AGE_DAYS = 30  # `ensure` dựng lại khi lịch sử cũ hơn mức này; `check` báo ✗ cùng ngưỡng
+MAX_HISTORY_AGE_DAYS = 30  # `ensure` dựng lại khi lịch sử cũ hơn mức này; `check` dùng cùng ngưỡng
 PORTS = {"backend": 8000, "frontend": 5173}
 
 
@@ -53,26 +46,23 @@ def _dotenv() -> dict[str, str]:
 
 
 def demo_env() -> dict[str, str]:
-    """Biến môi trường cho backend demo: DB/Redis demo, tin X-Forwarded-For (script tấn công giả lập IP), khoá JWT ổn định."""
+    """Biến môi trường cho backend demo: DB/Redis demo, tin X-Forwarded-For, khoá JWT ổn định."""
     env = _dotenv()
     base_db = env.get("DATABASE_URL", "postgresql+psycopg2://lad_user:lad_password@localhost:5432/lad_db")
     db_url = re.sub(r"/[^/?]+(\?.*)?$", f"/{DEMO_DB}", base_db).replace("@localhost:", "@127.0.0.1:")
     redis_url = re.sub(r"/\d+$", "", env.get("REDIS_URL", "redis://localhost:6379/0")).replace("localhost", "127.0.0.1") + f"/{DEMO_REDIS_DB}"
     out = {"DATABASE_URL": db_url, "REDIS_URL": redis_url, "TRUST_FORWARDED_FOR": "true"}
-    secret_file = ROOT / "demo" / ".jwt_secret"  # khoá riêng của máy demo, không vào git, đăng nhập quản trị không mất khi khởi động lại
+    secret_file = ROOT / "demo" / ".jwt_secret"  # khoá riêng của máy demo, không vào git
     if secret_file.is_file():
         out["JWT_SECRET_KEY"] = secret_file.read_text(encoding="utf-8").strip()
     return out
 
 
 def _apply_demo_env() -> None:
-    """Gọi trước khi import `app.*`: mọi engine/kết nối tạo ra sau đó đều trỏ vào DB/Redis demo."""
+    """Gọi trước khi import `app.*` để mọi kết nối trỏ vào DB/Redis demo."""
     os.environ.update(demo_env())
     if not os.environ["DATABASE_URL"].rstrip("/").endswith("_demo"):
         sys.exit(f"Từ chối: DB đích không phải DB demo ({os.environ['DATABASE_URL']})")
-
-
-# --------------------------------------------------------------------------------------------------------------------- reset
 
 
 def _recreate_database(db_url: str) -> None:
@@ -109,7 +99,7 @@ def _seed(db) -> tuple[int, int]:
         events = make_normal_events(user, profile, random.randint(*NORMAL_LOGINS_PER_USER_RANGE))
         events += [event for event, _ in make_anomalous_events(user, profile, random.randint(*ANOMALIES_PER_USER_RANGE))]
         for event in events:
-            # Bộ sinh gốc đặt giờ trong ngày sau khi lùi ngày nên có thể rơi vào tương lai, lùi về trước "hôm qua".
+            # Bộ sinh gốc có thể đặt giờ rơi vào tương lai nên lùi về trước "hôm qua".
             while event.created_at > latest:
                 event.created_at -= timedelta(days=1)
         events.sort(key=lambda e: e.created_at)
@@ -117,8 +107,8 @@ def _seed(db) -> tuple[int, int]:
             event.device_fingerprint = event.device_fingerprint or compute_device_fingerprint(event.user_agent)
         db.add_all(events)
         db.flush()
-        # Thiết bị và vị trí quen hiện ở trang hồ sơ: ghi như luồng đăng nhập thật làm sau mỗi lần thành công, nhưng giữ
-        # mốc thời gian của lịch sử (gọi record_known_* sẽ ghi "lần đầu thấy" là lúc chạy script).
+        # Ghi thiết bị và vị trí quen nhưng giữ mốc thời gian của lịch sử
+        # (record_known_* sẽ lấy thời điểm chạy script).
         devices: dict[str, list] = {}
         places: dict[tuple, list] = {}
         for event in events:
@@ -168,12 +158,8 @@ def reset() -> None:
           f"Redis db {DEMO_REDIS_DB} đã xoá.", flush=True)
 
 
-# --------------------------------------------------------------------------------------------------------------------- check
-
-
 def _port_free(port: int) -> bool:
-    """Cổng trống khi không có gì nghe ở cả IPv4 lẫn IPv6 của máy này: Vite mặc định chỉ nghe `[::1]` ("localhost" phân giải ra IPv6
-    trước trên Windows), thử mỗi 127.0.0.1 thì báo nhầm "cổng 5173 trống" khi frontend đang chạy (BUG-04)."""
+    """Cổng trống khi không có gì nghe ở cả IPv4 lẫn IPv6; Vite có thể chỉ nghe `[::1]`."""
     for family, host in ((socket.AF_INET, "127.0.0.1"), (socket.AF_INET6, "::1")):
         try:
             with socket.socket(family, socket.SOCK_STREAM) as s:
@@ -205,11 +191,11 @@ def check(expect_running: bool = False) -> bool:
         engine.dispose()
         item(users == DEMO_USERS and admins == 1, f"DB {DEMO_DB}: {users} tài khoản demo, tài khoản quản trị {DEMO_ADMIN[0]}", "chạy demo/reset.ps1")
         item(alerts == 0 or expect_running, f"DB {DEMO_DB}: {alerts} cảnh báo còn từ lần demo trước", "muốn demo từ đầu: demo/reset.ps1",
-             warn_only=True)  # chỉ nhắc, sau mỗi lần demo luôn còn cảnh báo, không chặn khởi động
+             warn_only=True)  # chỉ nhắc, không chặn khởi động
         if latest is not None:
             age = (datetime.now(timezone.utc) - latest).days
             item(age <= MAX_HISTORY_AGE_DAYS, f"lịch sử đăng nhập kết thúc {age} ngày trước", "chạy demo/reset.ps1 (lịch sử cũ làm mọi lần đăng nhập demo bị coi là ngủ đông)")
-    except Exception as exc:  # noqa: BLE001 — công cụ kiểm tra: báo lỗi, không sập
+    except Exception as exc:  # noqa: BLE001 - công cụ kiểm tra: báo lỗi, không sập
         item(False, f"kết nối DB {DEMO_DB}: {type(exc).__name__}", "bật Docker (docker compose up -d) rồi chạy demo/reset.ps1")
 
     try:
@@ -230,7 +216,7 @@ def check(expect_running: bool = False) -> bool:
     item(threat.is_dir() and any(threat.iterdir()), "danh sách Tor/VPN/datacenter (threat_intel/)", "venv\\Scripts\\python.exe -m scripts.update_threat_feeds")
 
     try:
-        # Nạp mô hình y như backend lúc khởi động, mã đặc trưng đổi mà mô hình cũ thì backend âm thầm tắt ML (chỉ ghi log).
+        # Nạp mô hình như backend lúc khởi động: mã đặc trưng đổi mà mô hình cũ thì backend âm thầm tắt ML.
         from sqlalchemy.orm import sessionmaker
 
         from app.detection import hybrid_runtime, model_registry
@@ -263,8 +249,7 @@ def check(expect_running: bool = False) -> bool:
 
 
 def ensure() -> None:
-    """Dựng DB demo nếu chưa có, thiếu tài khoản demo, hoặc lịch sử đã cũ hơn `MAX_HISTORY_AGE_DAYS` (lịch sử "già" thì mọi lần đăng nhập
-    demo đều bị coi là lạ/ngủ đông); còn tốt thì giữ nguyên (muốn làm sạch: `reset`)."""
+    """Dựng DB demo nếu chưa có, thiếu tài khoản demo hoặc lịch sử cũ hơn `MAX_HISTORY_AGE_DAYS`."""
     _apply_demo_env()
     from sqlalchemy import create_engine, text
 
@@ -273,13 +258,13 @@ def ensure() -> None:
         with engine.connect() as conn:
             ready = conn.execute(text("SELECT count(*) FROM users WHERE username LIKE 'user0%'")).scalar() == DEMO_USERS
             latest = conn.execute(text("SELECT max(created_at) FROM login_events WHERE is_synthetic")).scalar()
-    except Exception:  # noqa: BLE001 — DB chưa tồn tại / chưa có bảng
+    except Exception:  # noqa: BLE001 - DB chưa tồn tại / chưa có bảng
         ready, latest = False, None
     finally:
         engine.dispose()
     age = None if latest is None else (datetime.now(timezone.utc) - latest).days
     if ready and age is not None and age <= MAX_HISTORY_AGE_DAYS:
-        # Giữ dữ liệu nhưng vẫn áp các migration mới (chỉ thêm cột/bảng): mã mới đọc cột mà DB cũ chưa có thì mọi lần đăng nhập lỗi.
+        # Giữ dữ liệu nhưng vẫn áp migration mới, nếu không mã mới đọc cột mà DB cũ chưa có.
         subprocess.run([sys.executable, "-m", "alembic", "upgrade", "head"], cwd=BACKEND, check=True, env=os.environ.copy(),
                        stdout=subprocess.DEVNULL)
         print(f"DB demo {DEMO_DB} đã có — giữ nguyên dữ liệu, đã cập nhật lược đồ (làm sạch: demo/reset.ps1).", flush=True)

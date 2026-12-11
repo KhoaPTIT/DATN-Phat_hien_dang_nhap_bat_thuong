@@ -1,28 +1,7 @@
-"""Hiệu chỉnh hybrid risk engine trên RBA: trọng số từng luật, đường hiệu chỉnh xác suất của `hybrid_cp2`, ba ngưỡng
-hành động, rồi kiểm tra chuyển miền (train/val -> test/late trong RBA; RBA -> kẻ tấn công mô phỏng).
+"""Hiệu chỉnh hybrid risk engine trên RBA: trọng số luật, đường hiệu chỉnh của `hybrid_cp2` và ba ngưỡng hành động,
+rồi kiểm tra chuyển miền. Chạy sau `python -m ml.rba.rule_tuning collect`.
 
-Chạy (sau `python -m ml.rba.rule_tuning collect`, dùng lại `levels.parquet`, không replay lại RBA):
-
-    cd backend
-    venv\\Scripts\\python.exe -m ml.rba.hybrid_calibrate
-
-Ghi `app/detection/hybrid/profiles/rba_calibrated.json` (hồ sơ dùng ngay bởi `app.detection.hybrid.combine_risk`),
-`ml/artifacts/hybrid_risk/calibration.json` (số liệu đầy đủ) và `docs/hybrid-risk-engine.md`.
-
-Cách hiệu chỉnh trọng số luật: với 12 mã luật có "bậc thang" (`rule_tuning.LADDERS`), trọng số = độ chính xác đo
-được trên `val` khi luật khớp ở bậc mặc định (cấu hình hiện hành của sổ đăng ký, không dùng hồ sơ đã tinh chỉnh của
-, xem giới hạn trong docs). Đây là "nếu chỉ một mình luật này khớp, khả năng đúng là bao nhiêu", dùng làm p_i của
-noisy-OR (`combine.noisy_or`); không phải mức tăng recall biên khi đã có mô hình ( đã đo mức đó và thấy gần 0 -
-hai câu hỏi khác nhau, không được lẫn khi đọc báo cáo). 7 mã luật không đánh giá được trên RBA (`rule_tuning.NOT_EVALUABLE`)
-dùng trọng số mặc định đặt trước, đánh dấu `calibrated=false`.
-
-Cách hiệu chỉnh mô hình: hồi quy isotonic (`ml.rba.ensemble.IsotonicCalibrator`) học trên `attack_ip/val`, xuất lại
-thành các điểm gãy tuyến tính từng đoạn (`app.detection.hybrid.calibration.MonotonicCalibrator`) để dùng lúc chấm điểm
-thật mà không cần scikit-learn.
-
-Cách chọn ngưỡng hành động: trên đăng nhập hợp lệ thành công của `val` (cùng tập âm tính hybrid_cp2 đã dùng) cho
-ba FPR mục tiêu đặt trước, 1% và 0,1% là hai ngưỡng vận hành đã công bố của `hybrid_cp2` (model-card-rba.md), 0,01% là
-mức mới, chặt hơn, dành riêng cho hành động khoá tạm.
+Chi tiết: docs/hybrid-risk-engine.md.
 """
 
 from __future__ import annotations
@@ -52,21 +31,16 @@ PROFILE_PATH = Path(__file__).resolve().parents[2] / "app" / "detection" / "hybr
 DOC_PATH = RT.DOCS_DIR / "hybrid-risk-engine.md"
 HYBRID_NAME = "hybrid_cp2"
 
-TARGET_FPR = {"alert_at": 0.01, "step_up_at": 0.001, "lock_at": 0.0001}  # đặt trước; 1% và 0,1% trùng hai ngưỡng vận hành đã công bố của hybrid_cp2
+TARGET_FPR = {"alert_at": 0.01, "step_up_at": 0.001, "lock_at": 0.0001}  # đặt trước; 1% và 0,1% trùng hai ngưỡng vận hành của hybrid_cp2
 N_BOOT = 300
-ML_BREAKPOINTS = 400  # số điểm gãy tối đa xuất ra cho MonotonicCalibrator (đủ mịn, JSON vẫn gọn)
+ML_BREAKPOINTS = 400  # số điểm gãy tối đa cho MonotonicCalibrator
 DEFAULT_WEIGHT = RuleWeights().default_weight
 TRANSFER_TASKS = ("attack_ip/test", "attack_ip/late", "ato/future", "ato/all")
 ATTACKER_KINDS = ("naive", "vpn", "targeted")
 
 
-# ------------------------------------------------------------------------------------------------ dữ liệu gộp: bảng mô hình + mức bậc thang
-
-
 def build_master_frame() -> pd.DataFrame:
-    """Bảng mô hình (đặc trưng, nhãn, `pop_weight`, `ip`) ghép với mức bậc thang (`rule_tuning.LEVELS_PARQUET`,
-    không replay lại). Mọi dòng của bảng mô hình đều có mặt trong mức bậc thang ( chạy trên toàn bộ mẫu), kiểm bằng
-    assert để lỗi sớm nếu ai chạy `collect` lại với tệp mẫu khác."""
+    """Bảng mô hình ghép với mức bậc thang; assert mọi dòng đều có mức để báo lỗi sớm khi tệp mẫu khác."""
     df = eval_tasks.add_population_weights(eval_tasks.load_model_table())
     levels = pq.read_table(RT.LEVELS_PARQUET).to_pandas()
     keep = ["row_id"] + [ladder.column for ladder in LADDERS]
@@ -77,8 +51,7 @@ def build_master_frame() -> pd.DataFrame:
 
 
 def fired_by_rule(frame: pd.DataFrame, ladders: Sequence = LADDERS) -> pd.DataFrame:
-    """Với mỗi mã luật có bậc thang: cờ "khớp ở bậc mặc ĐỊNH" (hợp các phạm vi của cùng một luật), lập chỉ mục theo `row_id`
-    để tra theo bất kỳ tập dòng nào (kể cả dòng không có trong `frame`, ví dụ kẻ tấn công mô phỏng, xem `rule_probability_of`)."""
+    """Cờ "khớp ở bậc mặc định" của từng luật, chỉ mục theo `row_id`."""
     out = pd.DataFrame(index=pd.Index(frame["row_id"], name="row_id"))
     for ladder in ladders:
         fired = frame[ladder.column].to_numpy() >= ladder.default_rung
@@ -90,11 +63,9 @@ def fired_by_rule(frame: pd.DataFrame, ladders: Sequence = LADDERS) -> pd.DataFr
 
 
 def rule_probability_of(row_ids: np.ndarray, fired: pd.DataFrame, weights: RuleWeights, registry=REGISTRY) -> tuple[np.ndarray, np.ndarray]:
-    """(xác suất luật, xác suất danh tiếng) cho từng dòng của `row_ids`, bằng công thức giống hệt `combine.combine_risk`
-    (kiểm bằng test so từng dòng với `combine_risk`): noisy-OR giữa các luật, MAX trong nhóm danh tiếng (cùng một IP).
-    Dòng không có trong `fired` (ví dụ kẻ tấn công mô phỏng, luật chưa từng được chạy trên chúng) coi như không luật nào
-    khớp: xác suất tổ hợp khi đó chỉ còn thành phần ML, một cận dưới của giá trị thật, xem docs/hybrid-risk-engine.md mục
-    "Chuyển miền"."""
+    """(xác suất luật, xác suất danh tiếng) cho `row_ids`, cùng công thức với `combine.combine_risk`:
+    noisy-OR giữa các luật, max trong nhóm danh tiếng. Dòng không có trong `fired` coi như không luật nào khớp.
+    """
     aligned = fired.reindex(row_ids, fill_value=False)
     rule_complement = np.ones(len(row_ids))
     reputation = np.zeros(len(row_ids))
@@ -109,13 +80,8 @@ def rule_probability_of(row_ids: np.ndarray, fired: pd.DataFrame, weights: RuleW
 
 
 def combined_probability(ml_probability: np.ndarray, rule_probability: np.ndarray, reputation_probability: np.ndarray) -> np.ndarray:
-    """1 − (1−ml)(1−luật)(1−danh tiếng), noisy-OR của ba thành phần, vector hoá; công thức giống hệt `combine.combine_risk`
-    khi không có luật ghi đè nào khớp (RBA không có mục blocklist nên đường ghi đè không kiểm được trên dữ liệu này, chỉ
-    bằng unit test tổng hợp, xem tests/test_hybrid_combine.py)."""
+    """1 − (1−ml)(1−luật)(1−danh tiếng), giống `combine.combine_risk` khi không có luật ép hành động."""
     return 1.0 - (1.0 - ml_probability) * (1.0 - rule_probability) * (1.0 - reputation_probability)
-
-
-# ------------------------------------------------------------------------------------------------ trọng số luật
 
 
 def calibrate_rule_weights(master: pd.DataFrame, n_boot: int = N_BOOT, seed: int = 0) -> dict[str, RuleWeightEntry]:
@@ -139,9 +105,6 @@ def calibrate_rule_weights(master: pd.DataFrame, n_boot: int = N_BOOT, seed: int
     return entries
 
 
-# ------------------------------------------------------------------------------------------------ hiệu chỉnh mô hình ML
-
-
 def calibrate_ml(df: pd.DataFrame, hybrid) -> tuple[MonotonicCalibrator, dict[str, Any]]:
     val = eval_tasks.build_tasks(df)["attack_ip/val"].frame
     scores = np.asarray(hybrid(val), dtype=float)
@@ -151,7 +114,7 @@ def calibrate_ml(df: pd.DataFrame, hybrid) -> tuple[MonotonicCalibrator, dict[st
     xs = np.unique(scores)
     if len(xs) > ML_BREAKPOINTS:
         xs = xs[np.linspace(0, len(xs) - 1, ML_BREAKPOINTS).round().astype(int)]
-    ys = np.maximum.accumulate(isotonic.probability(xs))  # nội suy tuyến tính có thể phá tính đơn điệu ở sai số làm tròn cực nhỏ
+    ys = np.maximum.accumulate(isotonic.probability(xs))  # nội suy tuyến tính có thể phá tính đơn điệu do sai số làm tròn
     calibrator = MonotonicCalibrator.from_dict({"xs": xs.tolist(), "ys": ys.tolist()})
 
     calibrated = calibrator.probability(scores)
@@ -162,13 +125,10 @@ def calibrate_ml(df: pd.DataFrame, hybrid) -> tuple[MonotonicCalibrator, dict[st
     return calibrator, quality
 
 
-# ------------------------------------------------------------------------------------------------ ngưỡng hành động
-
-
 def _strictly_increasing(raw: Sequence[float], maximum: int = 100) -> list[int]:
-    """Ép ba ngưỡng thành số nguyên tăng ngặt trong [0, maximum]: làm tròn lên (giữ đúng hoặc chặt hơn FPR mục tiêu, không
-    lỏng hơn), rồi đẩy các mức sau lên nếu trùng/thấp hơn mức trước (dữ liệu rời rạc có thể khiến hai FPR mục tiêu gần
-    nhau rơi vào cùng một điểm số)."""
+    """Ép ba ngưỡng thành số nguyên tăng ngặt trong [0, maximum]: làm tròn lên để không lỏng hơn FPR mục tiêu,
+    rồi đẩy mức sau lên nếu trùng mức trước.
+    """
     out: list[int] = []
     previous = -1
     for value in raw:
@@ -190,17 +150,12 @@ def calibrate_bands(master: pd.DataFrame, combined: np.ndarray, target_fpr: Mapp
     return ActionBands(alert_at, step_up_at, lock_at)
 
 
-# ------------------------------------------------------------------------------------------------ chuyển miền
-
-
 def transfer_report(
     master: pd.DataFrame, attackers: pd.DataFrame, hybrid, ml_calibrator: MonotonicCalibrator, weights: RuleWeights, bands: ActionBands, ml_only_bands: ActionBands, n_boot: int = N_BOOT
 ) -> dict[str, Any]:
-    """`bands`: ngưỡng thật sẽ triển khai (hiệu chỉnh trên điểm gộp). `ml_only_bands`: ngưỡng riêng của một mình mô hình ở
-    cùng ba FPR mục tiêu (hiệu chỉnh trên chỉ điểm ML), dùng chỉ để so sánh công bằng trong mục "combined vs ml_only" bên
-    dưới. Lý do cần hai bộ ngưỡng: điểm gộp luôn >= điểm chỉ-ML tại mọi dòng (bằng chứng luật chỉ cộng thêm xác suất),
-    nên so ở cùng một ngưỡng tuyệt đối sẽ luôn có lợi cho bộ gộp một cách máy móc (nó thấy nhiều dòng đạt ngưỡng hơn kể cả
-    khi luật là nhiễu thuần), không phải bằng chứng luật có ích. So đúng phải ở cùng tổng tỉ lệ báo nhầm (như)."""
+    """`bands`: ngưỡng sẽ triển khai (trên điểm gộp). `ml_only_bands`: ngưỡng của riêng mô hình ở cùng FPR mục tiêu,
+    chỉ dùng để so sánh công bằng vì điểm gộp luôn >= điểm chỉ-ML.
+    """
     df_tasks = eval_tasks.build_tasks(master, attackers)
     scores = eval_tasks.score_all_tasks(hybrid, df_tasks)
     fired = fired_by_rule(master)
@@ -250,9 +205,6 @@ def _band_recall(score: np.ndarray, y: np.ndarray, w: np.ndarray, cluster: np.nd
     return out
 
 
-# ------------------------------------------------------------------------------------------------ payload + báo cáo
-
-
 def build_payload() -> dict[str, Any]:
     master = build_master_frame()
     hybrid = joblib.load(models.ARTIFACT_DIR / f"{HYBRID_NAME}.joblib")
@@ -268,7 +220,7 @@ def build_payload() -> dict[str, Any]:
     rule_prob_all, reputation_prob_all = rule_probability_of(master["row_id"].to_numpy(), fired, weights)
     combined_all = combined_probability(ml_prob_all, rule_prob_all, reputation_prob_all)
     bands = calibrate_bands(master, combined_all)
-    ml_only_bands = calibrate_bands(master, ml_prob_all)  # chỉ để so sánh công bằng ở mục 3 của báo cáo, không dùng khi triển khai
+    ml_only_bands = calibrate_bands(master, ml_prob_all)  # chỉ để so sánh, không dùng khi triển khai
 
     transfer = transfer_report(master, attackers, hybrid, ml_calibrator, weights, bands, ml_only_bands)
     profile = HybridProfile(weights, bands, ml_calibrator)
@@ -372,16 +324,16 @@ def render(payload: Mapping[str, Any]) -> str:
 
 
 def _json_safe(payload: Mapping[str, Any]) -> dict[str, Any]:
-    """`payload["rule_weights"]` giữ nguyên `RuleWeightEntry` (để `render` đọc bằng thuộc tính); đổi sang dict thuần trước khi ghi JSON."""
+    """Đổi `RuleWeightEntry` trong payload sang dict trước khi ghi JSON."""
     safe = dict(payload)
     safe["rule_weights"] = {rule_id: entry.to_dict() for rule_id, entry in payload["rule_weights"].items()}
     return safe
 
 
 def _keep_corpus_weights(profile: dict[str, Any]) -> dict[str, Any]:
-    """ Thay trọng số các luật RBA không đo được bằng số đo trên bộ kịch bản có nhãn (`ml/corpus/calibrate_rules.py`), thêm độ
-    lệch miền của `hybrid_cp2` (`ml/corpus/calibrate_ml.py`). Chạy lại không được xoá chúng: giữ mọi trọng số có `source`
-    bắt đầu bằng "corpus_mr24" và khoá `ml_domain_shift` của hồ sơ đang có."""
+    """Giữ trọng số đo trên bộ kịch bản có nhãn (`source` bắt đầu bằng "corpus_mr24") và `ml_domain_shift`
+    của hồ sơ đang có khi chạy lại.
+    """
     if not PROFILE_PATH.is_file():
         return profile
     existing = json.loads(PROFILE_PATH.read_text(encoding="utf-8"))

@@ -1,8 +1,6 @@
-"""WebSocket /ws/alerts: đẩy cảnh báo real-time cho dashboard quản trị.
+"""WebSocket /ws/alerts đẩy cảnh báo real-time cho dashboard quản trị.
 
-Xác thực bằng JWT admin lúc bắt tay; không có token hoặc token không hợp lệ thì đóng kết nối ngay. Token đi trong
-`Sec-WebSocket-Protocol: bearer, <jwt>` (trình duyệt: `new WebSocket(url, ["bearer", token])`), không đặt trong query string vì
-uvicorn ghi đường dẫn kèm query vào access log. Kết nối bị đóng khi JWT hết hạn.
+JWT gửi trong `Sec-WebSocket-Protocol` thay vì query string để không lọt vào access log; kết nối đóng khi JWT hết hạn.
 """
 
 import asyncio
@@ -36,8 +34,7 @@ async def ws_alerts(websocket: WebSocket):
     await ws_manager.connect(websocket, subprotocol=SUBPROTOCOL)
     try:
         while True:
-            # Client không cần gửi gì lên, chỉ dùng receive() để phát hiện
-            # khi nào client ngắt kết nối (đóng tab, mất mạng...). Chờ không quá thời điểm token hết hạn.
+            # receive() chỉ để phát hiện client ngắt kết nối; chờ không quá lúc token hết hạn.
             remaining = float(claims["exp"]) - time.time()
             if remaining <= 0:
                 raise TimeoutError

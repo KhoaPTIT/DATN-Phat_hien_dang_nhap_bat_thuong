@@ -1,4 +1,4 @@
-"""Giấu từng họ tấn công khỏi huấn luyện: định nghĩa họ, không rò rỉ, và số đo phản ánh đúng "chưa thấy"."""
+"""Giấu từng họ tấn công khỏi huấn luyện: định nghĩa họ, không rò rỉ, số đo phản ánh đúng "chưa thấy"."""
 
 import numpy as np
 import pandas as pd
@@ -12,7 +12,7 @@ TEST_FAMILIES = (H.FAMILY_BY_KEY["it_luot"], H.FAMILY_BY_KEY["rai_rong"])
 
 
 def make_world(n=14000, seed=0):
-    """Hai họ tấn công với tín hiệu riêng: `it_luot` chỉ lộ ở `rare_asn`, `rai_rong` chỉ lộ ở `ip_distinct_users_24h`."""
+    """Hai họ tấn công: `it_luot` chỉ lộ ở `rare_asn`, `rai_rong` chỉ lộ ở `ip_distinct_users_24h`."""
     rng = np.random.default_rng(seed)
     df = pd.DataFrame({name: rng.gamma(2.0, 1.0, n) for name in FEATURE_NAMES})
     for name in [f"new_{a}" for a in ("country", "asn", "ip", "ua", "browser", "os", "device", "browser_family", "os_family")] + ["cur_success"]:
@@ -70,7 +70,7 @@ def world(tmp_path_factory):
     models.DEFAULT_GBM_PARAMS.update({"min_data_in_leaf": 20, "num_leaves": 15, "num_threads": 2})
     try:
         df, attackers, stats = make_world()
-        train.train_all(df, attackers, quick=True)  # sinh hybrid.joblib, knn_distance.joblib... vào thư mục tạm
+        train.train_all(df, attackers, quick=True)  # sinh artifact vào thư mục tạm
         yield H.add_family_columns(df, stats), attackers, stats
     finally:
         models.ARTIFACT_DIR, models.DEFAULT_GBM_PARAMS = saved[0], saved[1]
@@ -86,7 +86,7 @@ def test_family_rules_use_ip_statistics_and_attributes_and_only_mark_attack_rows
     assert (attack["fam_ngoai_my"] == (attack["country"] != "US")).all()
     assert (attack["fam_may_tinh"] == attack["device_type"].isin(["desktop", "tablet"])).all()
     tail = attack[["fam_mang_duoi_0", "fam_mang_duoi_1", "fam_mang_duoi_2"]].to_numpy().sum(axis=1)
-    assert (tail == 1).all()  # mọi ASN (khác mạng chiếm ưu thế) rơi đúng một nhóm đuôi
+    assert (tail == 1).all()  # mọi ASN (trừ mạng chiếm ưu thế) rơi đúng một nhóm đuôi
     assert attack["fam_it_luot"].any() and attack["fam_rai_rong"].any() and not (attack["fam_it_luot"] & attack["fam_rai_rong"]).any()
 
 
@@ -107,7 +107,7 @@ def test_training_sets_without_a_family_drop_exactly_its_rows_from_train_and_val
 
 @pytest.fixture(scope="module")
 def experiments(world):
-    """Chạy hai loạt thí nghiệm một lần cho mọi test bên dưới (n_boot và số vòng nhỏ để nhanh)."""
+    """Chạy hai loạt thí nghiệm một lần cho mọi test bên dưới."""
     df, attackers, _ = world
     attack_ip = H.run_attack_ip_holdout(df, families=TEST_FAMILIES, n_boot=20, rounds=80, log=lambda m: None)
     sim = H.run_sim_holdout(df, attackers, attackers.assign(row_id=attackers["row_id"] + 7), n_boot=20, rounds=80, log=lambda m: None)
@@ -133,7 +133,7 @@ def test_hidden_family_is_missed_while_the_same_model_family_seen_is_caught(expe
             "hybrid (đã thấy họ)", "hybrid (chưa thấy họ)"} <= set(by_key["it_luot"]["results"])
     hidden_hybrid = by_key["it_luot"]["results"]["hybrid (chưa thấy họ)"]["recall@fpr=0.01"]["value"]
     seen_hybrid = by_key["it_luot"]["results"]["hybrid (đã thấy họ)"]["recall@fpr=0.01"]["value"]
-    assert hidden_hybrid <= seen_hybrid + 1e-9  # giấu họ không thể làm hybrid bắt được nhiều hơn (Isolation Forest vẫn đứng đó)
+    assert hidden_hybrid <= seen_hybrid + 1e-9  # Isolation Forest vẫn còn nên giấu họ không thể làm hybrid bắt được nhiều hơn
 
 
 def test_hidden_attacker_style_is_missed_by_the_supervised_model_only_for_that_style(experiments):

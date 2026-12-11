@@ -1,15 +1,6 @@
-"""Ablation theo nhóm đặc trưng: python -m ml.rba.ablation [attack-ip|sim|if|sim-extra|all] [--n-boot N]
+"""Ablation theo nhóm đặc trưng: huấn luyện lại từng mô hình khi bỏ hoặc chỉ giữ một nhóm đặc trưng.
 
-Mục đích: chứng minh mô hình không dựa vào một lối tắt. Với mỗi mô hình, huấn luyện lại (cùng siêu tham số, hạt giống, quy tắc dừng
-sớm trên val) trong các cấu hình:
-  - `tat_ca`: cả 50 đặc trưng (đối chứng, phải khớp mô hình đã lưu);
-  - `bo:<nhóm>`: bỏ một nhóm đặc trưng (8 nhóm), nhóm nào bỏ đi làm hiệu năng sụp = mô hình dựa vào nhóm đó;
-  - `chi:<nhóm>`: chỉ dùng một nhóm, nhóm nào một mình đã đủ = tín hiệu nằm ở đó;
-  - `bo_top1`, `bo_top3`: bỏ 1 và 3 đặc trưng quan trọng nhất của mô hình đối chứng, kiểm tra phụ thuộc vào một đặc trưng đơn lẻ.
-
-Ba mô hình: `gbm_attack_ip` (chấm trên `attack_ip/test`), `gbm_attacker_sim` (chấm trên kẻ tấn công mô phỏng và ATO thật) và
-Isolation Forest (chấm trên ATO thật, nhóm đặc trưng nào làm nên khả năng bắt ATO). Đọc kết quả cùng bảng kiểm định dấu vân tay
-(`python -m ml.rba.audit`): nhóm nhịp/lịch sử/hạ tầng không được là nguồn sức mạnh của mô hình học từ kẻ tấn công mô phỏng.
+Phương pháp và kết quả: docs/ml-holdout-ablation.md.
 """
 
 from __future__ import annotations
@@ -53,8 +44,8 @@ def _minus(*groups: str) -> list[str]:
     return [f for f in FEATURE_NAMES if not any(f in FEATURE_GROUPS[g] for g in groups)]
 
 
-# Cấu hình bổ sung cho mô hình học từ kẻ tấn công mô phỏng. Kẻ tấn công mô phỏng hoà lẫn về hạ tầng theo thiết kế (audit: các nhóm
-# độ hiếm/hạ tầng ≈ 0,5), nên các nhóm đó chỉ có thể dạy mô hình rằng "hạ tầng lạ = an toàn". Hai cấu hình dưới đây kiểm tra giả thuyết ấy.
+# Kẻ tấn công mô phỏng hoà lẫn về hạ tầng (audit: AUC các nhóm độ hiếm/hạ tầng ≈ 0,5), nên các nhóm này
+# có thể dạy mô hình rằng "hạ tầng lạ = an toàn". Hai cấu hình dưới đây kiểm tra giả thuyết đó.
 EXTRA_SIM_CONFIGS = {
     "chi_quan_he_voi_lich_su": _union("novelty", "freeman", "rhythm", "history"),
     "bo:rarity+infra_asn": _minus("rarity", "infra_asn"),
@@ -68,7 +59,7 @@ def summarize(frame: pd.DataFrame, score: np.ndarray, n_boot: int) -> dict:
 
 
 def run_gbm_ablation(kind: str, df: pd.DataFrame, trainval: pd.DataFrame | None, attackers_test: pd.DataFrame | None, n_boot: int = 100, rounds: int = 1500, log=print, only_configs: dict[str, list[str]] | None = None) -> dict:
-    """`kind`: "attack_ip" (nhãn Is Attack IP) hoặc "sim" (kẻ tấn công mô phỏng). `only_configs`: chỉ chạy các cấu hình này (cùng đối chứng)."""
+    """`kind`: "attack_ip" hoặc "sim". `only_configs`: chỉ chạy các cấu hình này cùng đối chứng."""
     started = time.time()
     tasks = eval_tasks.build_tasks(df, attackers_test)
     if kind == "attack_ip":
@@ -112,8 +103,6 @@ def run_if_ablation(df: pd.DataFrame, n_boot: int = 200, log=print) -> dict:
     return {"kind": "if", "tasks": list(frames), "rows": rows}
 
 
-# ------------------------------------------------------------------------------------------- bảng tài liệu
-
 _LABELS = {
     "tat_ca": "tất cả (đối chứng)", "bo_top1": "bỏ đặc trưng quan trọng nhất", "bo_top3": "bỏ 3 đặc trưng quan trọng nhất",
     "chi_quan_he_voi_lich_su": "chỉ các nhóm quan hệ với lịch sử (`novelty`, `freeman`, `rhythm`, `history`)",
@@ -128,7 +117,7 @@ def config_label(name: str) -> str:
 
 
 def ablation_markdown(result: dict, metric: str = "recall@fpr=0.01") -> str:
-    """Mỗi dòng một cấu hình; mỗi cột một bài; ô = giá trị và thay đổi so với đối chứng (điểm phần trăm hoặc điểm AUC)."""
+    """Mỗi dòng một cấu hình, mỗi cột một bài; ô = giá trị và thay đổi so với đối chứng."""
     tasks = result["tasks"]
     percent = metric.startswith("recall")
     base = {t: result["rows"][0]["results"][t][metric]["value"] for t in tasks}
@@ -143,9 +132,6 @@ def ablation_markdown(result: dict, metric: str = "recall@fpr=0.01") -> str:
         cells = [cell(row["results"][t][metric]["value"], base[t]) for t in tasks]
         lines.append(f"| {config_label(row['config'])} | {row['n_features']} | " + " | ".join(cells) + " |")
     return "\n".join(lines)
-
-
-# --------------------------------------------------------------------------------------------- dòng lệnh
 
 
 def main() -> int:

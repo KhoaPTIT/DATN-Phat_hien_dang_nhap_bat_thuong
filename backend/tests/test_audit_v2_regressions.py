@@ -1,8 +1,4 @@
-"""Test hồi quy cho đợt rà soát thứ hai (FINAL_CODE_AUDIT_V2/BUG_FIX_SUMMARY.md).
-
-AUD-11  Fail-open: khối chấm điểm lỗi (Redis/DB/luật/ghi sự cố) thì lần đúng mật khẩu được cho vào thẳng, còn được đánh dấu "đã vào" và
-        học vào hồ sơ. Kể cả khi điểm đã tính ra "lock" mà bước ghi sự cố/khoá lỗi, SAVEPOINT bị huỷ kéo theo hành động -> cho vào.
-"""
+"""Test hồi quy cho xử lý lỗi của khối chấm điểm và bằng chứng của từng lần thử."""
 
 from __future__ import annotations
 
@@ -30,9 +26,6 @@ def _break_scoring(monkeypatch):
     monkeypatch.setattr(pipeline, "build_rule_engine", boom)
 
 
-# ------------------------------------------------------------------------------------------------- AUD-11
-
-
 def test_a_scoring_failure_does_not_let_the_right_password_in_without_otp(client, db_session, monkeypatch):
     user = _create_user(db_session)
     _break_scoring(monkeypatch)
@@ -44,7 +37,7 @@ def test_a_scoring_failure_does_not_let_the_right_password_in_without_otp(client
     event = db_session.query(LoginEvent).one()
     db_session.refresh(event)
     assert event.authenticated is False
-    assert event.hybrid_action is None  # không bịa điểm: lần này không được chấm
+    assert event.hybrid_action is None  # không bịa điểm khi lần này không được chấm
     assert db_session.query(KnownDevice).filter(KnownDevice.user_id == user.id).count() == 0  # không học vào hồ sơ
     audit = db_session.query(AuditLog).filter(AuditLog.action == "scoring_failed").one()
     assert audit.target_id == event.id
@@ -56,7 +49,7 @@ def test_after_a_scoring_failure_the_owner_still_gets_in_with_the_otp(client, db
     _break_scoring(monkeypatch)
     body = _login(client).json()
 
-    verified = client.post("/login/verify-otp", json={"challenge_id": body["challenge_id"], "code": body["demo_otp_code"]})
+    verified = client.post("/login/verify-otp", json={"challenge_id": body["challenge_id"], "challenge_token": body["challenge_token"], "code": body["demo_otp_code"]})
 
     assert verified.json()["success"] is True
     event = db_session.query(LoginEvent).one()
@@ -127,9 +120,6 @@ def test_an_unknown_scoring_failure_action_is_refused():
         Settings(scoring_failure_action="maybe")
 
 
-# ------------------------------------------------------------------------------------------------- AUD-16
-
-
 def test_the_alert_websocket_is_closed_when_the_admin_token_expires(client, db_session):
     import time
 
@@ -149,19 +139,16 @@ def test_the_alert_websocket_is_closed_when_the_admin_token_expires(client, db_s
     with client.websocket_connect("/ws/alerts", subprotocols=["bearer", token]) as ws:
         def wait_for_close():
             try:
-                ws.receive_text()  # không có cảnh báo nào: chỉ trả về khi máy chủ đóng kết nối
+                ws.receive_text()  # chỉ trả về khi máy chủ đóng kết nối
             except WebSocketDisconnect as exc:
                 outcome["code"] = exc.code
 
         waiter = threading.Thread(target=wait_for_close, daemon=True)
         waiter.start()
-        waiter.join(timeout=10)  # mã cũ không bao giờ đóng: test phải FAIL chứ không treo
+        waiter.join(timeout=10)  # kết nối không đóng thì test phải fail chứ không treo
         still_open = waiter.is_alive()
     assert not still_open, "kết nối vẫn mở sau khi token hết hạn"
     assert outcome.get("code") == 1008
-
-
-# ------------------------------------------------------------------------------------------------- BUG-05
 
 
 def _admin_headers(client, db_session):
@@ -228,9 +215,6 @@ def test_adding_a_block_requires_an_admin(client, db_session):
     assert client.post("/blocklist", json={"kind": "ip", "value": "203.0.113.9"}).status_code == 401
 
 
-# ------------------------------------------------------------------------------------------------- BUG-06
-
-
 def test_an_attempt_below_the_alert_threshold_keeps_its_rule_evidence(client, db_session, monkeypatch):
     user = _create_user(db_session)
     _force(monkeypatch, _result("allow", 3, source="dormant_account_login"))
@@ -245,7 +229,7 @@ def test_an_attempt_below_the_alert_threshold_keeps_its_rule_evidence(client, db
 
 
 def test_the_rules_that_matched_are_recorded_even_without_an_alert(db_session):
-    """Không ép bộ chấm: luật thật khớp (bot UA) dù điểm thế nào cũng phải có trong bằng chứng của lần thử."""
+    """Luật thật khớp (bot UA) phải có trong bằng chứng của lần thử dù điểm thế nào."""
     user = _create_user(db_session)
     result = asyncio.run(pipeline.run_detection_pipeline(
         username="alice", user_id=user.id, success=False, ip="198.51.100.7", user_agent="python-requests/2.31",

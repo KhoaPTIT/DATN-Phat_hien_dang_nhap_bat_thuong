@@ -1,5 +1,5 @@
-﻿# Mở trang khách (web app mẫu) hoặc trang quản trị bằng một cú bấm đúp — gọi từ "Mở trang khách hàng.bat" / "Mở trang quản trị.bat"
-# ở thư mục gốc (hoặc lối tắt cùng tên trên Desktop). Hệ thống đang chạy thì chỉ mở trình duyệt; chưa chạy thì khởi động như demo\start.ps1 (1–3 phút) rồi mở.
+﻿# Mở trang khách (web app mẫu) hoặc trang quản trị bằng một cú bấm đúp - gọi từ "Mở trang khách hàng.bat" / "Mở trang quản trị.bat"
+# ở thư mục gốc (hoặc lối tắt cùng tên trên Desktop). Hệ thống đang chạy thì chỉ mở trình duyệt; chưa chạy thì khởi động như demo\start.ps1 (1-3 phút) rồi mở.
 
 param([Parameter(Mandatory = $true)][ValidateSet("login", "admin")][string]$Page)
 

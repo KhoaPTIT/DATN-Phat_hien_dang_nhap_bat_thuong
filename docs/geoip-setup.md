@@ -1,6 +1,6 @@
 # Cài GeoLite2 thật (thay chế độ mock)
 
-**Đã cài xong** (14/09/2026): `backend/geoip/GeoLite2-City.mmdb` (~63MB) đang có sẵn, không commit lên git (`.gitignore`). Nếu file bị mất/máy khác cần cài lại, làm theo hướng dẫn dưới.
+Các tệp `.mmdb` không có trong repo (giấy phép GeoLite2 không cho phân phối lại, đã nằm trong `.gitignore`); mỗi máy tự tải theo hướng dẫn dưới.
 
 `backend/app/detection/geoip.py` tự chạy ở "chế độ mock" khi chưa có file
 `.mmdb`. Hệ thống vẫn chạy đúng, chỉ là GeoIP luôn trả `None` trừ vài IP mẫu

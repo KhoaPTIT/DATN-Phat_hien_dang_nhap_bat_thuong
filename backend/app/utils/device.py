@@ -1,14 +1,6 @@
-"""Fingerprint thiết bị đơn giản và phân tích User-Agent.
+"""Fingerprint thiết bị và phân tích User-Agent.
 
-Không có fingerprint phía client (canvas/WebGL...), nên dùng hash của User-Agent làm fingerprint xấp xỉ. Đủ để phân
-biệt "thiết bị/trình duyệt mới" ở mức cơ bản, không chính xác bằng
-fingerprint thật (2 người dùng cùng loại máy + cùng trình duyệt sẽ trùng
-fingerprint).
-
-parse_user_agent() tách UA thành trình duyệt / hệ điều hành / loại thiết bị
-với cùng bộ giá trị loại thiết bị như bộ dữ liệu RBA (mobile, desktop,
-tablet, bot, unknown), để đặc trưng huấn luyện trên RBA và đặc trưng tính
-từ luồng đăng nhập thật có cùng ý nghĩa.
+Dùng hash của User-Agent làm fingerprint xấp xỉ vì không có fingerprint phía client.
 """
 
 from __future__ import annotations
@@ -74,8 +66,7 @@ _DEVICE_TYPES_VI = {"mobile": "di động", "desktop": "máy tính", "tablet": "
 
 
 def describe_device(user_agent: str | None) -> str:
-    """Tên thiết bị dễ đọc cho giao diện quản trị, vd "Chrome 120 · Windows 10 · máy tính". Chuỗi không nhận ra được cả
-    trình duyệt lẫn hệ điều hành thì trả nguyên văn (quản trị viên vẫn cần thấy công cụ lạ tự khai là gì)."""
+    """Tên thiết bị dễ đọc, vd "Chrome 120 · Windows 10 · máy tính"; không nhận ra thì trả nguyên UA."""
     if not user_agent:
         return "Không rõ thiết bị"
     parsed = parse_user_agent(user_agent)

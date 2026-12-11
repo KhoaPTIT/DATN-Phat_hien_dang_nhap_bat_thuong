@@ -1,4 +1,4 @@
-"""Giải thích cảnh báo: SHAP cho LightGBM, z-score fallback cho không giám sát, gộp yếu tố, câu tiếng Việt, ngữ cảnh "thường … nay …"."""
+"""Giải thích cảnh báo: SHAP, z-score, gộp yếu tố, câu tiếng Việt và ngữ cảnh "thường … nay …"."""
 
 import math
 
@@ -17,12 +17,12 @@ FLAGS = [f"new_{a}" for a in ("country", "asn", "ip", "ua", "browser", "os", "de
 
 
 def make_table(n=6000, seed=0):
-    """Đăng nhập tổng hợp: IP tấn công (8%) có ip_distinct_users_24h và rare_asn cao, tín hiệu đã biết để kiểm tra giải thích."""
+    """IP tấn công (8%) có ip_distinct_users_24h và rare_asn cao."""
     rng = np.random.default_rng(seed)
     df = pd.DataFrame({name: rng.gamma(2.0, 1.0, n) for name in FEATURE_NAMES})
     for name in FLAGS:
         df[name] = (rng.random(n) < 0.1).astype(float)
-    df["llr_sum"] = df[[f"llr_{a}" for a in ("ip", "country", "asn", "ua", "browser", "os", "device")]].sum(axis=1)  # đúng như đặc trưng thật
+    df["llr_sum"] = df[[f"llr_{a}" for a in ("ip", "country", "asn", "ua", "browser", "os", "device")]].sum(axis=1)
     df["cur_success"] = (rng.random(n) < 0.8).astype(float)
     df["cur_device_code"] = rng.integers(0, 4, n).astype(float)
     df["u_n_success"] = rng.integers(1, 20, n).astype(float)
@@ -64,14 +64,11 @@ def typical_row(reference):
     return dict(reference.typical)
 
 
-# ------------------------------------------------------------------------------------------------ yếu tố và câu chữ
-
-
 def test_every_feature_belongs_to_exactly_one_concept_and_has_a_sentence(reference):
     assert sorted(Ex.CONCEPT_OF) == sorted(FEATURE_NAMES)
     assert sum(len(f) for f in Ex.CONCEPTS.values()) == len(FEATURE_NAMES)  # không đặc trưng nào nằm ở hai yếu tố
     for feature in FEATURE_NAMES:
-        if feature == "llr_sum":  # tổng của bảy llr_*: được chia lại, không tự có câu
+        if feature == "llr_sum":  # tổng của bảy llr_* được chia lại, không tự có câu
             continue
         row = typical_row(reference)
         row[feature] = reference.typical[feature] + 3.0
@@ -97,7 +94,7 @@ def test_sentence_combines_new_rare_and_usual_vs_today(reference):
 
 
 def test_familiar_value_is_not_called_new_or_strange(reference):
-    """SHAP có thể coi chính sự quen thuộc làm bằng chứng (kẻ tấn công cùng nhà mạng nạn nhân): câu phải nói đúng như vậy."""
+    """Sự quen thuộc có thể là bằng chứng (kẻ tấn công cùng nhà mạng nạn nhân); câu phải nói đúng như vậy."""
     row = typical_row(reference) | {"new_asn": 0.0, "llr_asn": -1.0, "rare_asn": reference.typical["rare_asn"]}
     assert Ex.describe("llr_asn", row, reference) == "nhà mạng quen thuộc với tài khoản"
     row["llr_asn"] = 2.0
@@ -126,9 +123,6 @@ def test_number_and_duration_formatting_stay_short():
     assert Ex.describe("cur_device_code", {**zero.typical, "cur_device_code": 3.0}, zero) == "loại thiết bị bot"
 
 
-# ------------------------------------------------------------------------------------------------ ngữ cảnh
-
-
 def event(t_days, country="VN", asn=100, browser="Chrome 90.0.4430", os="Windows 10", device="desktop", success=True):
     return EventRecord(int(t_days * 86400 * 1e6), 7, "1.1.1.1", asn, country, "ua", browser, os, device, success)
 
@@ -137,7 +131,7 @@ def test_context_takes_the_most_common_value_of_past_successes_only():
     history = [event(d) for d in range(1, 7)] + [event(7, country="DE"), event(8, country="RU", success=False), event(50)]  # lần cuối ở tương lai
     today = event(10, country="RU", asn=200, browser="Firefox 80.0", os="Linux", device="mobile")
     context = Ex.build_context(today, history)
-    assert context.usual == {"country": "VN", "asn": "AS100", "browser": "Chrome", "os": "Windows", "device": "desktop"}  # bản phiên bản bị bỏ
+    assert context.usual == {"country": "VN", "asn": "AS100", "browser": "Chrome", "os": "Windows", "device": "desktop"}  # bỏ phiên bản
     assert context.today == {"country": "RU", "asn": "AS200", "browser": "Firefox", "os": "Linux", "device": "mobile"}
     assert context.pair("country") == ("VN", "RU") and context.pair("nope") is None
     assert context.usual_gap_secs == pytest.approx(86400.0)  # trung vị các khoảng cách giữa 7 lần thành công trước đó
@@ -152,9 +146,6 @@ def test_context_of_a_new_account_has_no_usual_values_and_missing_attributes_are
     assert unknown.today == {}
     same = Ex.build_context(event(10), [event(d) for d in range(1, 5)])
     assert same.pair("country") is None  # cùng giá trị quen thuộc: không có gì để so sánh
-
-
-# ------------------------------------------------------------------------------------------------ SHAP
 
 
 def test_shap_contributions_add_up_to_the_score_and_match_the_shap_library(table, gbm):
@@ -199,11 +190,8 @@ def test_llr_sum_credit_flows_to_the_parts_that_make_it_high():
 def test_select_concepts_drops_small_and_negative_contributions():
     scores = np.array([[1.0, 0.05, -2.0, 0.6, 0.0], [0.0, 0.0, 0.0, 0.0, 0.0], [5.0, 0.4, 0.3, 0.2, 0.1]])
     assert Ex.select_concepts(scores, top_n=3, min_value=0.2) == [[0, 3], [], [0, 1, 2]]
-    assert Ex.select_concepts(scores, top_n=3, min_value=0.0, min_share=0.1) == [[0, 3], [], [0]]  # dưới 10% tổng dương (6,0 → 0,6) thì bỏ
+    assert Ex.select_concepts(scores, top_n=3, min_value=0.0, min_share=0.1) == [[0, 3], [], [0]]  # dưới 10% tổng dương thì bỏ
     assert Ex.select_concepts(scores, top_n=1) == [[0], [], [0]]
-
-
-# ------------------------------------------------------------------------------------------------ z-score
 
 
 def test_forest_exposes_its_standardized_space(table, forest):
@@ -245,9 +233,6 @@ def test_zscore_works_for_the_other_unsupervised_models_and_rejects_unknown_scor
         Ex.attribute(lambda f: np.zeros(len(f)), frame)
 
 
-# ------------------------------------------------------------------------------------------------ hybrid
-
-
 @pytest.fixture(scope="module")
 def hybrid(table, gbm, forest):
     return train.build_hybrid(table, [("ip_tan_cong", gbm, None), ("chiem_tai_khoan", gbm, En.gate_success_with_history), ("bat_thuong", forest, En.gate_success)])
@@ -260,7 +245,7 @@ def test_hybrid_explainer_uses_the_component_that_fired(table, hybrid, reference
 
     attack = table[table["is_attack_ip"] & (table["partition"] == "test")].head(40)
     strange = table[(table["partition"] == "test") & ~table["is_attack_ip"] & (table["cur_success"] == 1)].head(40).copy()
-    strange["rare_country"] += 14.0  # lạ ở đặc trưng mà LightGBM không được cài tín hiệu: chỉ rừng cô lập bắt
+    strange["rare_country"] += 14.0  # chỉ Isolation Forest bắt được
     strange["llr_country"] += 8.0
     mixed = pd.concat([attack, strange])
     explanations = explainer.explain(mixed)
@@ -273,7 +258,7 @@ def test_hybrid_explainer_uses_the_component_that_fired(table, hybrid, reference
     assert np.mean([e.factors[0].concept == "quoc_gia" for e in forest_hits]) > 0.9
     assert all(e.method == "shap" for e in explanations[:40] if e.component != "bat_thuong")
 
-    # thứ tự dòng được giữ: điểm hybrid của từng giải thích khớp với điểm hybrid tính trực tiếp
+    # điểm hybrid của từng giải thích khớp điểm tính trực tiếp
     assert np.allclose([e.score for e in explanations], hybrid(mixed))
     sample = forest_hits[0]
     assert sample.label == "đăng nhập bất thường" and sample.headline.startswith("đăng nhập bất thường — ") and sample.text in sample.headline
@@ -301,13 +286,10 @@ def test_explainer_passes_each_rows_own_context_through(table, hybrid, reference
     assert all("thường VN → nay RU" in e.text for e in with_context) and all("→" not in e.text for e in without)
 
 
-# ------------------------------------------------------------------------------------------------ bảng "thường thấy"
-
-
 def test_reference_uses_only_legit_successful_train_logins_and_survives_a_round_trip(table, tmp_path):
     df = table.copy()
     poisoned = df["partition"] == "test"
-    df.loc[poisoned, "rare_asn"] = 999.0  # ngoài train: không được lọt vào mức thường thấy
+    df.loc[poisoned, "rare_asn"] = 999.0  # ngoài train không được tính vào mức thường thấy
     df.loc[df["is_attack_ip"], "rare_asn"] = 999.0  # IP tấn công: loại
     reference = Ex.ExplainReference.fit(df)
     assert reference.typical["rare_asn"] < 10 and set(reference.typical) == set(FEATURE_NAMES)

@@ -1,4 +1,4 @@
-"""GET /login-events: bảng log đăng nhập phân trang, có bộ lọc, cho dashboard. Yêu cầu JWT admin."""
+"""Bảng log đăng nhập có phân trang và bộ lọc cho dashboard."""
 
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
@@ -29,7 +29,7 @@ def list_login_events(
     query = db.query(LoginEvent)
 
     if username:
-        # Tìm chuỗi con đúng nghĩa: "%" và "_" người dùng gõ là ký tự thường, không phải ký tự đại diện của LIKE.
+        # Thoát "%" và "_" để tìm chuỗi con đúng nghĩa trong LIKE.
         escaped = username.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
         query = query.filter(LoginEvent.attempted_username.ilike(f"%{escaped}%", escape="\\"))
     if success is not None:
@@ -37,11 +37,10 @@ def list_login_events(
     if is_synthetic is not None:
         query = query.filter(LoginEvent.is_synthetic.is_(is_synthetic))
     if action is not None:
-        # Lọc theo hành động đã lưu của từng lần thử, không tính lại từ điểm: hành động đã phản ánh ngưỡng riêng của tài
-        # khoản và hành động tối thiểu của luật, hai thứ một ngưỡng điểm cố định không thấy được.
+        # Lọc theo hành động đã lưu vì hành động còn phụ thuộc ngưỡng riêng và luật ép.
         query = query.filter(LoginEvent.hybrid_action == action)
 
-    query = query.order_by(LoginEvent.created_at.desc(), LoginEvent.id.desc())  # id: thứ tự ổn định giữa các trang khi trùng thời điểm
+    query = query.order_by(LoginEvent.created_at.desc(), LoginEvent.id.desc())  # id giữ thứ tự ổn định giữa các trang khi trùng thời điểm
     total = query.count()
     items = query.offset((page - 1) * page_size).limit(page_size).all()
     bands = hybrid_runtime.get_engine().profile.bands

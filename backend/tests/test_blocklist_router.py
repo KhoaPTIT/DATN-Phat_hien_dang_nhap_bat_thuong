@@ -1,5 +1,4 @@
-"""GET /blocklist (danh sách khoá tạm/chặn) + DELETE /blocklist/{id} ("nút mở khoá" của checklist). Test xác
-thực JWT admin có sẵn ở tests/test_admin.py; logic thực thi lock (tạo/gia hạn mục chặn) đã kiểm ở test_pipeline_mr12.py."""
+"""GET /blocklist và DELETE /blocklist/{id} (mở khoá)."""
 
 from datetime import datetime, timedelta, timezone
 
@@ -65,7 +64,7 @@ def test_delete_removes_the_entry_writes_an_audit_log_and_invalidates_the_cache(
     assert log.actor == "admin" and log.target_type == "blocklist" and log.target_id == entry_id
     assert log.detail["kind"] == "ip" and log.detail["value"] == "203.0.113.66"
 
-    # Mở khoá thật: đăng nhập lại từ IP vừa gỡ không còn bị precheck (auth.py) chặn nữa (cache 15s bị vô hiệu ngay).
+    # Sau khi mở khoá, đăng nhập lại từ IP đó không còn bị chặn (cache bị vô hiệu ngay).
     login = client.post("/login", json={"username": "alice", "password": PASSWORD})
     assert login.status_code != 423
 

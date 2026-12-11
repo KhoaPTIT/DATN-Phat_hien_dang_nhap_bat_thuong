@@ -1,5 +1,4 @@
-"""GET /users/{id}/profile: gộp login_events, alerts, known_devices, known_locations, user_risk_profiles của
-một tài khoản thành một hồ sơ xem nhanh cho admin (checklist "hồ sơ rủi ro theo user")."""
+"""GET /users/{id}/profile gộp lần đăng nhập, cảnh báo, thiết bị, vị trí quen và ngưỡng riêng của tài khoản."""
 
 from datetime import datetime, timedelta, timezone
 
@@ -57,7 +56,7 @@ def test_assembles_timeline_alerts_devices_locations_and_risk_profile(client, db
     assert len(body["known_locations"]) == 1 and body["known_locations"][0]["country"] == "VN"
     assert body["risk_profile"] == {"threshold_delta": 8.0, "feedback_count": 3, "false_positive_count": 2}
     group = hybrid_runtime.get_engine().profile.bands
-    # Ngưỡng của riêng tài khoản này đã cộng phần nới 8 điểm (biểu đồ hồ sơ tô vùng theo ngưỡng này).
+    # Ngưỡng riêng đã cộng phần nới 8 điểm.
     assert body["action_bands"] == {"alert_at": group.alert_at + 8, "step_up_at": group.step_up_at + 8, "lock_at": group.lock_at + 8}
 
 

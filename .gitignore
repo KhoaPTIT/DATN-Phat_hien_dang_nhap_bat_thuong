@@ -1,57 +1,86 @@
-# ---------------------------------------------------------------- Môi trường / bí mật
+# Môi trường và bí mật
 .env
 .env.*
 !.env.example
 *.env.local
+.dev.vars
+.dev.vars.*
+*.pem
+*.key
+*.p12
+*.pfx
 deployment/public.env
 public-web/.env
 public-web/.env.*
 !public-web/.env.example
 
-# ---------------------------------------------------------------- Python
+# Python
 __pycache__/
 *.py[cod]
-.venv/
 venv/
+.venv/
 *.egg-info/
 .pytest_cache/
 .ruff_cache/
 .mypy_cache/
 .coverage
+coverage.xml
 htmlcov/
 
-# ---------------------------------------------------------------- Node / frontend
+# Node / frontend
 node_modules/
 dist/
 dist-ssr/
 .vite/
 .wrangler/
 npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
 
-# ---------------------------------------------------------------- Dữ liệu bên thứ ba tải riêng (không phân phối lại)
-# MaxMind GeoLite2: giấy phép GeoLite2 EULA không cho đăng lại công khai — tải theo docs/geoip-setup.md
+# Dữ liệu bên thứ ba tải riêng
+# GeoLite2 (giấy phép MaxMind không cho phân phối lại), tải theo docs/geoip-setup.md
 backend/geoip/*.mmdb
 backend/geoip/*.tar.gz
-# Danh sách Tor/VPN/datacenter: tải bằng `python -m scripts.update_threat_feeds`
+# Danh sách Tor/VPN/datacenter, tải bằng: python -m scripts.update_threat_feeds
 backend/threat_intel/
 
-# ---------------------------------------------------------------- Mô hình / dữ liệu ML
-# Chỉ giữ 4 tệp mô hình hệ thống nạp khi chạy; kết quả huấn luyện/đo khác sinh lại được bằng script.
+# Mô hình và dữ liệu ML: chỉ giữ các tệp mô hình hệ thống nạp khi chạy và báo cáo của hybrid_cp2
 backend/ml/artifacts/*
-!backend/ml/artifacts/rba/
-backend/ml/artifacts/rba/*
-!backend/ml/artifacts/rba/hybrid_cp2.joblib
 !backend/ml/artifacts/isolation_forest.joblib
 !backend/ml/artifacts/scaler.joblib
 !backend/ml/artifacts/meta.json
-# Bộ dữ liệu RBA (~9 GB) và LANL: tải riêng (docs/rba-data-card.md, docs/lanl-validation.md)
-backend/ml/data/rba/
+!backend/ml/artifacts/rba/
+backend/ml/artifacts/rba/*
+!backend/ml/artifacts/rba/hybrid_cp2.joblib
+!backend/ml/artifacts/rba_reports/
+backend/ml/artifacts/rba_reports/*
+!backend/ml/artifacts/rba_reports/hybrid_cp2.json
+!backend/ml/artifacts/rba_reports/hybrid_cp2.md
+# Bộ dữ liệu RBA (~9 GB sau giải nén) và LANL tải riêng, xem docs/rba-data-card.md, docs/lanl-validation.md
+backend/ml/data/rba/*
+!backend/ml/data/rba/*.json
+!backend/ml/data/rba/rba-dataset.zip.sha256
 backend/ml/data/lanl/
 *.parquet
-*.db
-*.sqlite3
+duckdb_tmp/
 
-# ---------------------------------------------------------------- Log / tệp chạy
+# Cơ sở dữ liệu, bản dump, sao lưu
+*.db
+*.sqlite
+*.sqlite3
+*.dump
+*.sql.gz
+*.bak
+*.backup
+*.orig
+*.tmp
+*.zip
+*.7z
+*.rar
+*.tar.gz
+
+# Log và tệp lúc chạy
 *.log
 logs/
 backend/logs/
@@ -62,17 +91,22 @@ deployment/.pids_public
 deployment/.tunnel_url
 deployment/logs/
 
-# ---------------------------------------------------------------- Sao lưu / nén / dump / video
-*.zip
-*.7z
-*.rar
-*.bak
-*.dump
-*.sql.gz
+# Tài liệu văn phòng, video (báo cáo, slide, minh chứng không thuộc mã nguồn)
+*.docx
+*.doc
+*.pptx
+*.pdf
+*.xlsx
+~$*
 *.mp4
 *.mkv
+*.mov
+*.avi
 
-# ---------------------------------------------------------------- IDE / hệ điều hành
+# Công cụ AI, IDE, hệ điều hành
+.claude/
+CLAUDE.md
+.cursor/
 .vscode/
 .idea/
 .DS_Store

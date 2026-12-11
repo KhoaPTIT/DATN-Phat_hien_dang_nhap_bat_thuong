@@ -1,28 +1,6 @@
-"""Chốt mô hình ở CP2: python -m ml.rba.selection [search|train|all]
+"""Lựa chọn đặc trưng và mô hình trên bộ RBA.
 
-Chủ dự án đã duyệt ba việc ở CP2 (docs/checklist.md, D1 và D2):
-
-  D1. `gbm_attacker_sim` chỉ dùng nhóm đặc trưng QUAN hệ với lịch sử tài khoản (`novelty`, `freeman`, `rhythm`, `history`; 28 đặc trưng).
-      Không có tìm kiếm và không dựa vào kết quả huấn luyện: kiểm định dấu vân tay có điều kiện (ml/rba/audit.py `conditional`) cho thấy hạ
-      tầng IP và độ hiếm còn tách được đăng nhập giả khỏi đăng nhập hợp lệ dùng IP mới; hai nhóm đó vốn do `ip_tan_cong` và `bat_thuong` đảm nhiệm.
-  D2a. Isolation Forest (không nhãn): loại trừ lùi từng nhóm đặc trưng, đo trên 92 ca ATO quá khứ (trước 09/2020) so với đăng nhập hợp lệ thành
-      công của val. 38 ca ATO tương lai không tham gia chọn (chỉ để báo cáo cuối), nhưng đã bị nhìn, phải ghi rõ khi báo cáo.
-  D2b. `gbm_attack_ip`: cùng loại trừ lùi, đo bằng PR-AUC của nhãn IP tấn công trên val (không dùng ATO).
-
-Loại trừ lùi (`backward_select`): mỗi vòng thử bỏ một nhóm còn lại; nhận nhóm cho điểm tốt nhất chỉ khi hiệu số so với cấu hình hiện tại
-dương một cách có ý nghĩa (cận dưới một phía của bootstrap ghép cặp trên cùng các cụm dương tính lấy lại mẫu > 0); dừng khi không còn nhóm nào
-đạt hoặc hết số vòng tối đa (mặc định 2, mức 5%) để hạn chế chọn theo nhiễu của 92 ca.
-
-Phủ quyết theo `late` (`late_guard`, thêm sau khi đã thấy kết quả nói rõ để chủ dự án có thể đảo lại): thay đổi đặc trưng chọn trên val bị loại nếu
-recall@FPR 1% ở `attack_ip/late` (12/2020–02/2021, giai đoạn phân phối trôi, không dùng để chọn) giảm có ý nghĩa (cận trên một phía của hiệu số ghép cặp < 0).
-Lý do: mục đích của `gbm_attack_ip` là chạy được nhiều tháng sau khi huấn luyện; cải thiện +0,007 PR-AUC trên một tháng val không đáng đổi lấy suy giảm khi trôi. Chỉ áp dụng
-được cho `gbm_attack_ip` (Isolation Forest không có ATO ở `late`; `gbm_attacker_sim` không qua tìm kiếm).
-
-ATO của bộ RBA tổng hợp đến từ nhà mạng/quốc gia cực hiếm (dấu hiệu nhân tạo, docs/ml-holdout-ablation.md mục 5.1): chọn nhóm đặc trưng để bắt
-ATO của bộ dữ liệu này thiên về nhóm phát hiện độ hiếm, kết quả chọn là đúng cho dữ liệu này, chưa chắc đúng ngoài đời.
-
-Mô hình cuối lưu cùng thư mục với mô hình nhưng có hậu tố `_cp2` (`hybrid_cp2`, `gbm_attack_ip_cp2`, `gbm_attacker_sim_cp2`, `isolation_forest_cp2`)
-để so trước/sau trong cùng một bảng (`python -m ml.rba.report ...`).
+Phương pháp lựa chọn (loại trừ lùi theo nhóm, bootstrap ghép cặp, phủ quyết theo `late`): docs/ml-model-selection.md.
 """
 
 from __future__ import annotations
@@ -51,7 +29,7 @@ ALL_GROUPS = tuple(FEATURE_GROUPS)
 ALPHA = 0.05
 MAX_ROUNDS = 2
 N_BOOT = 300
-FOREST_KWARGS = dict(n_estimators=100, max_samples=1024, sample_rows=200_000)  # như ablation nhẹ để thử nhiều cấu hình
+FOREST_KWARGS = dict(n_estimators=100, max_samples=1024, sample_rows=200_000)  # như ablation, nhẹ để thử nhiều cấu hình
 
 METRICS: dict[str, Callable] = {
     "roc_auc": M.roc_auc,
@@ -70,10 +48,7 @@ USER_RELATIVE_FEATURES = groups_features(USER_RELATIVE_GROUPS)
 
 
 def _n_features(groups: Sequence[str]) -> int:
-    return sum(len(FEATURE_GROUPS.get(g, ())) for g in groups)  # dung sai tên nhóm lạ để thử bằng dữ liệu tổng hợp
-
-
-# ------------------------------------------------------------------------------------------ bootstrap ghép cặp
+    return sum(len(FEATURE_GROUPS.get(g, ())) for g in groups)  # cho phép tên nhóm lạ khi thử bằng dữ liệu tổng hợp
 
 
 def _metric_value(metric: str, scores: np.ndarray, y: np.ndarray, weight: np.ndarray) -> float:
@@ -84,9 +59,10 @@ def _metric_value(metric: str, scores: np.ndarray, y: np.ndarray, weight: np.nda
 def paired_bootstrap(
     y: np.ndarray, score_a: np.ndarray, score_b: np.ndarray, weight: np.ndarray, cluster: np.ndarray, metric: str, n_boot: int = N_BOOT, seed: int = 0
 ) -> np.ndarray:
-    """Các giá trị `metric(b) − metric(a)` qua `n_boot` lần lấy lại mẫu cùng các cụm dương tính cho cả hai mô hình (ghép cặp: mô hình
-    tốt hơn ở ca khó nào thì được ghi nhận ở đúng ca đó, nên hiệu số ổn định hơn hai khoảng tin cậy riêng lẻ). Như `metrics.evaluate`, chỉ lấy
-    mẫu lại phía dương tính; tham chiếu âm tính cố định."""
+    """Hiệu số `metric(b) − metric(a)` qua `n_boot` lần lấy lại cùng các cụm dương tính cho cả hai mô hình.
+
+    Ghép cặp nên hiệu số ổn định hơn so với hai khoảng tin cậy riêng; âm tính cố định.
+    """
     y = np.asarray(y, dtype=bool)
     weight = np.asarray(weight, dtype=float)
     ref_a = M.NegativeReference.build(score_a[~y], weight[~y])
@@ -117,8 +93,10 @@ def backward_select(
     n_boot: int = N_BOOT,
     log=print,
 ) -> dict:
-    """Loại trừ lùi theo nhóm. `score_fn(nhóm_giữ_lại) -> điểm cho từng dòng của task.frame` (huấn luyện + chấm). Trả về mọi ứng viên đã thử ở
-    mỗi vòng (giá trị, hiệu số so với cấu hình hiện tại, cận dưới một phía của hiệu số) và các nhóm được chọn giữ lại."""
+    """Loại trừ lùi theo nhóm. `score_fn(nhóm_giữ_lại)` huấn luyện và chấm từng dòng của task.frame.
+
+    Trả mọi ứng viên đã thử ở mỗi vòng (giá trị, hiệu số, cận dưới một phía) và các nhóm được giữ.
+    """
     frame = task.frame
     y, weight, cluster = frame["y"].to_numpy(), frame["pop_weight"].to_numpy(dtype=float), frame["cluster"].to_numpy()
     cache: dict[tuple[str, ...], np.ndarray] = {}
@@ -162,12 +140,8 @@ def backward_select(
     }
 
 
-# ---------------------------------------------------------------------------------------- hai cuộc chọn
-
-
 def past_ato_task(df: pd.DataFrame) -> Task:
-    """Tập chọn ngoài cho Isolation Forest: ATO quá khứ (trước `VAL_END`, không warm-up) so với đăng nhập hợp lệ thành công của val. ATO tương lai
-    (09–11/2020) không có ở đây. Âm tính lấy ở val (Isolation Forest học từ train nên âm tính val là ngoài mẫu)."""
+    """Tập chọn cho Isolation Forest: ATO quá khứ (trước `VAL_END`) so với đăng nhập hợp lệ thành công của val."""
     frame = df[~df["in_warmup"]]
     ato = frame[frame["is_ato"] & (frame["ts"] < splits.VAL_END)]
     legit = frame[(frame["partition"] == "val") & eval_tasks._legit_success(frame)]
@@ -202,8 +176,10 @@ def select_attack_ip_groups(df: pd.DataFrame, log=print, n_boot: int = N_BOOT, r
 
 
 def late_guard(df: pd.DataFrame, old_scorer, new_scorer, n_boot: int = N_BOOT, alpha: float = ALPHA) -> dict:
-    """Phủ quyết theo `late`: recall@FPR 1% ở `attack_ip/late` của mô hình mới so với mô hình cũ, bootstrap ghép cặp theo IP. `veto` = mô hình mới tệ hơn có ý nghĩa
-    (cận trên một phía 1 − alpha của hiệu số mới − cũ < 0)."""
+    """Phủ quyết theo `late`: so recall@FPR 1% của mô hình mới và cũ ở `attack_ip/late`, bootstrap ghép cặp theo IP.
+
+    `veto` khi cận trên một phía 1 − alpha của hiệu số mới − cũ < 0.
+    """
     frame = eval_tasks.build_tasks(df)["attack_ip/late"].frame
     y, weight, cluster = frame["y"].to_numpy(), frame["pop_weight"].to_numpy(dtype=float), frame["cluster"].to_numpy()
     old, new = np.asarray(old_scorer(frame), dtype=float), np.asarray(new_scorer(frame), dtype=float)
@@ -215,20 +191,17 @@ def late_guard(df: pd.DataFrame, old_scorer, new_scorer, n_boot: int = N_BOOT, a
     }
 
 
-# ------------------------------------------------------------------------------------------ mô hình cuối
-
-
 def train_final(df: pd.DataFrame, trainval: pd.DataFrame, forest_groups: Sequence[str], attack_ip_groups: Sequence[str], log=print, rounds: int = 1500, forest_kwargs: dict | None = None) -> dict:
-    """Huấn luyện ba thành phần với đặc trưng đã chốt, dựng hybrid (hiệu chỉnh lại trên val), lưu với hậu tố `_cp2` cạnh mô hình."""
+    """Huấn luyện ba thành phần với đặc trưng đã chốt, dựng hybrid và lưu với hậu tố `_cp2`."""
     out = models.ARTIFACT_DIR
     out.mkdir(parents=True, exist_ok=True)
     started = time.time()
 
     ip_features = groups_features(attack_ip_groups)
-    baseline_ip = models.GbmScorer.load("gbm_attack_ip")  # bản trước, 50 đặc trưng (python -m ml.rba.train)
+    baseline_ip = models.GbmScorer.load("gbm_attack_ip")  # bản 50 đặc trưng từ ml.rba.train
     guard = None
     if ip_features == list(FEATURE_NAMES):
-        gbm_ip = baseline_ip  # cuộc chọn không bỏ nhóm nào: giữ nguyên bản trước
+        gbm_ip = baseline_ip  # không bỏ nhóm nào thì giữ nguyên bản trước
         log(f"  [{time.time() - started:4.0f}s] gbm_attack_ip: giữ bản MR6 (không bỏ nhóm nào)")
     else:
         ip_train, ip_val = models.attack_ip_sets(df)
@@ -264,11 +237,8 @@ def train_final(df: pd.DataFrame, trainval: pd.DataFrame, forest_groups: Sequenc
     }
 
 
-# ------------------------------------------------------------------------------------------ bảng tài liệu
-
-
 def selection_markdown(result: dict, title: str) -> str:
-    """Bảng vòng đầu (mọi nhóm bỏ riêng lẻ) và các vòng tiếp theo nếu có."""
+    """Bảng vòng đầu và các vòng tiếp theo nếu có."""
     metric = result["metric"]
     lines = [f"**{title}** — {result['n_pos']:,} ca dương, {result['n_neg']:,} âm; chỉ số chọn: `{metric}`; nhận nhóm khi cận dưới một phía {1 - result['alpha']:.0%} của hiệu số ghép cặp > 0", ""]
     for i, r in enumerate(result["rounds"], 1):
@@ -289,9 +259,6 @@ def selection_markdown(result: dict, title: str) -> str:
     dropped = [g for g in ALL_GROUPS if g not in result["selected_groups"]]
     lines.append("Kết quả: giữ " + ", ".join(f"`{g}`" for g in result["selected_groups"]) + ("; bỏ " + ", ".join(f"`{g}`" for g in dropped) if dropped else " (không bỏ nhóm nào)"))
     return "\n".join(lines)
-
-
-# ------------------------------------------------------------------------------------------ dòng lệnh
 
 
 def _load_inputs():

@@ -1,23 +1,5 @@
-"""Soak test, tải nhẹ nhưng liên tục lên POST /login trong nhiều phút, tìm dấu hiệu suy giảm theo thời gian (rò rỉ
-bộ nhớ/kết nối, độ trễ tăng dần, tỉ lệ lỗi tăng dần) mà benchmark ngắn (`scripts/benchmark_login.py`) không thấy được
-(trước đó dự án chưa có loại kiểm thử này).
-
-Chạy (backend phải đang chạy ở port 8000, cần 25 tài khoản demo user001-025/Demo@12345, xem `docs/getting-started.md`):
-    cd backend
-    venv\\Scripts\\python.exe -m scripts.soak_test --minutes 15
-    venv\\Scripts\\python.exe -m scripts.soak_test --minutes 60 --base-url http://127.0.0.1:8010 --server-pid 1234 #
-
-`--base-url` (đo trên server tạm, DB tạm); User-Agent của trình duyệt thật (UA mặc định của httpx khớp luật `scripted_client`
-tải "người dùng hợp lệ" mà bị coi là công cụ tự động thì đo lẫn hành vi phát hiện); `--server-pid`: ghi bộ nhớ (working set) của
-tiến trình server theo thời gian qua `tasklist`, rò rỉ bộ nhớ là dấu hiệu chính một soak test phải tìm.
-
-Thiết kế để không tự gây nhiễu cho chính phép đo:
-  - Luân phiên đều qua 25 tài khoản demo (không dùng lặp lại một tài khoản như `benchmark_login.py`, tránh vừa đo
-    vừa làm phình lịch sử của chính tài khoản đang đo, xem phát hiện ở `docs/performance.md` mục "Đo lại về sau-18").
-  - 90% mật khẩu đúng / 10% sai, rải đều qua nhiều tài khoản, đủ để tạo hỗn hợp thật nhưng không tài khoản nào gần
-    ngưỡng brute_force (5 sai/5 phút) nên không tự khoá tài khoản giữa chừng (khoá thật không phải lỗi, nhưng sẽ làm
-    "tỉ lệ lỗi" đo được lẫn giữa lỗi hệ thống và hành vi phát hiện đúng như thiết kế).
-  - Nhịp mặc định 1 request/giây, đủ chậm để không tự tạo tải giả tạo, đủ lâu để thấy xu hướng theo thời gian.
+"""Soak test: tải nhẹ liên tục lên POST /login trong nhiều phút để tìm dấu hiệu suy giảm theo thời gian
+(rò rỉ bộ nhớ/kết nối, độ trễ hoặc tỉ lệ lỗi tăng dần). Cần backend ở cổng 8000 và dữ liệu demo user001-025.
 """
 
 from __future__ import annotations
@@ -33,15 +15,15 @@ from pathlib import Path
 
 import httpx
 
-BASE_URL = "http://127.0.0.1:8000"  # 127.0.0.1, không phải "localhost" (Windows thử IPv6 trước, +2 s mỗi kết nối mới, docs/performance.md)
+BASE_URL = "http://127.0.0.1:8000"  # 127.0.0.1: Windows thử IPv6 trước khi dùng "localhost"
 CHROME_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
-ACCOUNTS = [f"user{i:03d}" for i in range(1, 26)]  # Dữ liệu demo chỉ có user001-025 (scripts/generate_labeled_anomalies.py), trước đó 1/6 lưu lượng vào tài khoản không tồn tại
+ACCOUNTS = [f"user{i:03d}" for i in range(1, 26)]  # dữ liệu demo chỉ có user001-025
 CORRECT_PASSWORD = "Demo@12345"
 WRONG_PASSWORD = "sai_mat_khau_co_y"
 WRONG_RATE = 0.10
 
 REPORT_PATH = Path(__file__).resolve().parents[2] / "docs" / "soak-test.md"
-RAW_PATH = Path(__file__).resolve().parents[1] / "ml" / "artifacts" / "soak_test_raw.json"  # Số liệu thô không vào git (ml/artifacts bị bỏ qua)
+RAW_PATH = Path(__file__).resolve().parents[1] / "ml" / "artifacts" / "soak_test_raw.json"  # số liệu thô không vào git
 
 
 @dataclass
@@ -51,7 +33,7 @@ class Sample:
     status: int
     latency_ms: float
     expected_lock: bool = False
-    server_mb: float | None = None  # bộ nhớ tiến trình server lúc đo (chỉ mẫu /health, khi có --server-pid)
+    server_mb: float | None = None  # chỉ có ở mẫu /health khi có --server-pid
 
 
 @dataclass
@@ -74,7 +56,7 @@ def _one_login(client: httpx.Client, rng: random.Random, t0: float) -> Sample:
 
 
 def _server_memory_mb(pid: int | None) -> float | None:
-    """Working set của tiến trình server (MB) theo `tasklist` của Windows; None nếu không đọc được."""
+    """Working set của tiến trình server (MB) theo `tasklist`; None nếu không đọc được."""
     if pid is None:
         return None
     try:

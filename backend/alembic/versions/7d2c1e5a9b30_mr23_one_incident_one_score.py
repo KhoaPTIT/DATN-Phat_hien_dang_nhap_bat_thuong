@@ -1,18 +1,13 @@
 """mr23_one_incident_one_score
 
-MR23 — một sự cố = một cảnh báo, một điểm rủi ro:
-  - `alerts.alert_type` bị xoá: chỉ còn một loại cảnh báo (sự cố của hybrid risk engine). Cảnh báo cũ giữ loại gốc trong
-    `explanation.legacy_alert_type`; cảnh báo cũ của luật tầng 1 (brute_force, credential_stuffing, impossible_travel) chưa
-    có `rule_id` thì nhận luôn mã luật cùng tên (luật v2 thay thế, docs/rule-unification.md).
-  - Chỉ mục tra sự cố đang mở: (user_id, status, last_seen_at) thay cho (user_id, attack_family, status) — từ MR23 họ tấn
-    công không còn nằm trong khoá gộp.
-  - `login_events.risk_score` (điểm cộng tay của tầng 2, Tuần 4; từ MR21 chỉ là bản sao điểm hybrid) và
-    `login_events.ml_anomaly_score` (tầng 3, Tuần 7; từ MR22 là nguồn `ml_geo` bên trong điểm hybrid) bị xoá — điểm duy nhất
-    là `hybrid_risk_score`.
+Một sự cố = một cảnh báo, một điểm rủi ro:
+  - Xoá `alerts.alert_type`; loại gốc lưu trong `explanation.legacy_alert_type`. Cảnh báo cũ của luật brute_force,
+    credential_stuffing, impossible_travel chưa có `rule_id` thì nhận mã luật cùng tên (docs/rule-unification.md).
+  - Chỉ mục tra sự cố đang mở đổi thành (user_id, status, last_seen_at) vì họ tấn công không còn nằm trong khoá gộp.
+  - Xoá `login_events.risk_score` và `login_events.ml_anomaly_score`; điểm duy nhất là `hybrid_risk_score`.
 
-Downgrade tạo lại các cột: `alert_type` lấy lại từ `legacy_alert_type` (cảnh báo mới thành `hybrid_risk`), `risk_score`
-chép lại từ `hybrid_risk_score` (đúng với mọi lần thử từ MR21); điểm tầng 2 cũ hơn MR21 và `ml_anomaly_score` KHÔNG khôi
-phục được — sao lưu DB trước khi nâng cấp nếu cần giữ.
+Downgrade tạo lại các cột: `alert_type` lấy từ `legacy_alert_type`, `risk_score` chép từ `hybrid_risk_score`.
+Điểm cũ của tầng 2 và `ml_anomaly_score` không khôi phục được, cần sao lưu DB trước khi nâng cấp nếu muốn giữ.
 
 Revision ID: 7d2c1e5a9b30
 Revises: 832bb849e97d
@@ -31,7 +26,7 @@ down_revision: Union[str, None] = '832bb849e97d'
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
-_RULE_TYPES = ("brute_force", "credential_stuffing", "impossible_travel")  # loại cảnh báo tầng 1 = mã luật v2 cùng tên
+_RULE_TYPES = ("brute_force", "credential_stuffing", "impossible_travel")  # loại cảnh báo cũ = mã luật cùng tên
 
 _alerts = sa.table(
     "alerts",
@@ -73,7 +68,7 @@ def downgrade() -> None:
         legacy_type = explanation.pop("legacy_alert_type", None)
         values = {"alert_type": legacy_type or "hybrid_risk"}
         if legacy_type is not None:
-            # sa.null(): cột JSON nhận None của Python thành JSON `null`, không phải NULL của SQL như trước khi nâng cấp.
+            # sa.null(): cột JSON coi None của Python là JSON `null`, cần NULL của SQL.
             values["explanation"] = explanation if explanation else sa.null()
             if legacy_type in _RULE_TYPES and row.rule_id == legacy_type:
                 values["rule_id"] = None

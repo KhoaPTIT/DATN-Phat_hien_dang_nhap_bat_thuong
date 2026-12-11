@@ -1,22 +1,6 @@
-"""Đặc trưng v2 bằng DuckDB, đường NHANH cho toàn bộ dữ liệu.
+"""Tính đặc trưng v2 bằng DuckDB cho toàn bộ dữ liệu, cho kết quả bằng đặc tả `features.py`.
 
-Tính đúng các đặc trưng được định nghĩa trong `features.py` (đặc tả Python), nhưng bằng window
-function trên hàng chục triệu dòng. `tests/test_rba_features_equivalence.py` chứng minh hai bên
-cho kết quả bằng nhau trên dữ liệu ngẫu nhiên (có sự kiện trùng micro-giây và sát biên cửa sổ).
-
-Đầu vào `events_sql` là một câu SELECT trả các cột:
-    row_id, t (micro-giây epoch, BIGINT), uid (BIGINT, NULL = tài khoản không tồn tại), ip, asn
-    (BIGINT, có thể NULL), country, ua (định danh UA, dạng chuỗi), browser, os, device_type,
-    success (BOOLEAN).
-`output_ids_sql` (tuỳ chọn) là câu SELECT trả cột row_id các dòng cần đặc trưng; bỏ trống = mọi dòng.
-
-Kết quả: bảng tạm `features(row_id, <FEATURE_NAMES>)` trong `con`.
-
-Bốn giai đoạn, mỗi giai đoạn nhìn phần dữ liệu nó cần:
-  - toàn cục: đếm lũy kế lần đăng nhập thành công của tài khoản thật (chỉ cần các dòng đó + dòng đầu ra);
-  - hạ tầng: cửa sổ theo IP / ASN trên mọi sự kiện (kể cả tài khoản không tồn tại);
-  - theo user: cửa sổ theo tài khoản, chỉ trên user có dòng đầu ra (lịch sử của họ nằm đủ trong dữ liệu);
-  - ghép: công thức LLR/độ hiếm/tỉ lệ.
+`tests/test_rba_features_equivalence.py` kiểm tra hai bên bằng nhau trên dữ liệu ngẫu nhiên.
 """
 
 from __future__ import annotations
@@ -46,21 +30,21 @@ _PRIOR = "RANGE BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING"
 
 
 def _count_where(condition: str, window: str) -> str:
-    # Không dùng COUNT(*) FILTER (...) OVER: trên partition lớn DuckDB chạy theo đường bậc hai
-    # (347 giây so với 12 giây cho 3 triệu dòng); SUM(CASE ...) cho cùng kết quả và nhanh hơn ~30 lần.
+    # Không dùng COUNT(*) FILTER (...) OVER: trên partition lớn DuckDB chạy bậc hai
+    # (347 s so với 12 s cho 3 triệu dòng); SUM(CASE ...) cho cùng kết quả.
     return f"COALESCE(SUM(CASE WHEN {condition} THEN 1 ELSE 0 END) OVER {window}, 0)"
 
 
 def _within(window_us: int) -> str:
-    # (t - W, t): strictly trước và strictly trong cửa sổ, mở ở đầu cũ
+    # (t - W, t): trước sự kiện và trong cửa sổ
     return f"RANGE BETWEEN {window_us - 1} PRECEDING AND 1 PRECEDING"
 
 
 def _stage_global(con: duckdb.DuckDBPyConnection) -> None:
-    """Đếm lũy kế "trước đó strictly" theo từng thuộc tính: gom theo (giá trị, thời điểm) rồi cộng dồn
-    bằng ROWS. Cộng dồn qua các nhóm thời điểm cho đúng ngữ nghĩa "sự kiện cùng micro-giây không tính
-    là trước đó" và nhanh hơn window RANGE 3-11 lần trên partition lớn (cửa sổ "tổng": 27 giây -> 2,4 giây
-    cho 3 triệu dòng)."""
+    """Đếm luỹ kế "trước đó" theo từng thuộc tính: gom theo (giá trị, thời điểm) rồi cộng dồn bằng ROWS.
+
+    Sự kiện cùng micro-giây không tính là trước đó; nhanh hơn window RANGE 3-11 lần trên partition lớn.
+    """
     key_cols = ", ".join(f"{_KEY_EXPR[a]} AS k_{a}" for a in FREEMAN_ATTRS)
     con.execute(
         f"""
@@ -112,11 +96,9 @@ def _infra_chunk_bounds(con: duckdb.DuckDBPyConnection, chunk_rows: int) -> list
 def _stage_infra(
     con: duckdb.DuckDBPyConnection, chunk_rows: int = 3_000_000, say: Callable[[str], None] | None = None
 ) -> None:
-    """Cửa sổ theo IP và ASN chỉ nhìn lại tối đa 24h nên có thể tính theo từng khối thời gian (mỗi khối
-    cộng thêm 24h ngữ cảnh phía trước) mà cho kết quả giống hệt tính một lượt. Tính một lượt trên 31 triệu
-    dòng chạy siêu tuyến tính và tranh RAM (hơn 30 phút, có lúc treo); theo khối thì thời gian gần tuyến tính
-    và bộ nhớ bị chặn. Riêng số lần IP từng xuất hiện (mọi thời điểm) cần toàn bộ lịch sử nên tính một lượt
-    riêng, window đơn giản, rất rẻ."""
+    """Cửa sổ IP/ASN chỉ nhìn lại 24h nên tính theo từng khối thời gian (kèm 24h ngữ cảnh phía trước) cho kết quả
+    giống hệt tính một lượt; tính một lượt trên 31 triệu dòng chạy siêu tuyến tính và tranh RAM.
+    """
     con.execute(
         "CREATE OR REPLACE TEMP TABLE ev_i AS SELECT row_id, t, uid, ip, asn, success, COALESCE(ua, '"
         + NULL_KEY
@@ -162,7 +144,7 @@ def _stage_infra(
                 FROM (SELECT * FROM ev_ic)
                 {windows.format(p=partition)}
             """
-            # chỉ giữ dòng thuộc khối này và là dòng đầu ra (phần 24h phía trước chỉ là ngữ cảnh)
+            # phần 24h phía trước chỉ là ngữ cảnh
             filtered = f"""
                 SELECT * FROM ({query}) w
                 WHERE row_id IN (SELECT row_id FROM out_rows WHERE t >= {lower} AND t < {upper})

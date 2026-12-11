@@ -1,8 +1,6 @@
-"""Vị trí dữ liệu RBA. File zip ~1.1GB (CSV bên trong ~9GB) được đọc thẳng từ
-zip theo từng chunk, không giải nén ra đĩa.
+"""Vị trí dữ liệu RBA; file zip được đọc thẳng theo chunk, không giải nén.
 
-Thứ tự tìm file zip: biến môi trường RBA_ZIP_PATH, rồi backend/ml/data/rba/,
-rồi thư mục Downloads của người dùng.
+Thứ tự tìm: biến môi trường RBA_ZIP_PATH, backend/ml/data/rba/, rồi thư mục Downloads.
 """
 
 from __future__ import annotations

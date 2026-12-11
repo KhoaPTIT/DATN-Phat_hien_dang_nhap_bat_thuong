@@ -1,7 +1,6 @@
-"""Nhóm "Danh tiếng hạ tầng": Tor, datacenter, VPN thương mại và blocklist của quản trị viên.
+"""Nhóm luật danh tiếng hạ tầng: Tor, datacenter, VPN thương mại và blocklist của quản trị viên.
 
-Nguồn: danh sách công khai (backend/threat_intel/, tải bằng scripts/update_threat_feeds.py) và Blocklist trong bộ nhớ ( lưu DB). Thiếu danh sách thì
-luật bị bỏ QUA với lý do rõ ràng (engine ghi vào `Evaluation.skipped`), không báo động sai.
+Thiếu danh sách thì luật bị bỏ qua kèm lý do (`Evaluation.skipped`), không báo động sai.
 """
 
 from __future__ import annotations

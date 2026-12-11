@@ -1,20 +1,6 @@
-"""Ngữ cảnh đăng nhập dùng chung: mọi lịch sử mà các bộ phát hiện cần cho một lần đăng nhập, dựng một lần.
+"""Dựng một lần mọi lịch sử đăng nhập mà luật, đặc trưng RBA và novelty cần.
 
-Mọi phép đếm do DB làm, Python chỉ nhận vài con số (số đo ở `docs/performance.md`). Ba mảnh, dùng chung cho rule engine v2, đặc trưng RBA của mô
-hình `hybrid_cp2` và novelty của cảnh báo:
-  - `AccountSnapshot`, lịch sử một tài khoản trước lần thử: một truy vấn đếm (số lần thử/thành công, các mốc thời gian,
-    chuỗi thất bại, cửa sổ 1 giờ/24 giờ/7 ngày, toạ độ lần gần nhất) và một truy vấn gom các lần thành công theo 7
-    thuộc tính (tài khoản bình thường chỉ có vài nhóm), đều qua chỉ mục `ix_login_events_user_created`.
-    `InfraStats` của IP và của ASN, mỗi bên một truy vấn đếm.
-  - `GlobalCountsCache`, một bộ đếm toàn cục cho cả đặc trưng lẫn luật, có khoá: khi hết hạn chỉ một request tính lại,
-    các request đến cùng lúc chờ rồi dùng chung kết quả. DB cũng gom nhóm sẵn nên mỗi lần tính lại chỉ còn vài trăm dòng.
-  - `LoginContext`, lần thử đã chuẩn hoá (`LoginAttempt` cho luật, `EventRecord` cho đặc trưng) + các mảnh trên. GeoIP,
-    ASN và phân tích UA đã được tra một lần trước khi ghi `LoginEvent` (app/detection/pipeline.py) và nằm sẵn trong các
-    cột của dòng đó, ngữ cảnh đọc lại từ đây, không tra lại.
-
-Đặc trưng tính ra giống hệt cách cũ: `tests/test_login_context.py` so từng lần đăng nhập trên dữ liệu ngẫu nhiên với đặc
-tả `ml/rba/features.py` (chính đặc tả đã được so với DuckDB) và với mã cũ của rule engine/novelty. Quy ước "chỉ
-nhìn quá khứ" giữ nguyên: mọi truy vấn lấy `created_at < before`, cửa sổ là (before − W, before).
+Phép đếm chạy trong DB; mọi truy vấn chỉ nhìn quá khứ (`created_at < before`, cửa sổ là (before − W, before)).
 """
 
 from __future__ import annotations
@@ -50,8 +36,7 @@ WINDOW_1H = timedelta(hours=1)
 WINDOW_24H = timedelta(hours=24)
 WINDOW_7D = timedelta(days=7)
 GLOBAL_COUNTS_CACHE_TTL_SECONDS = 30.0
-# Request đồng thời đến pipeline không theo đúng thứ tự thời điểm đăng nhập (bcrypt mỗi request nhanh chậm khác nhau):
-# khi làm mới, mốc cắt lùi lại chừng này giây để các lần thử "đến muộn" trong khoảng đó vẫn dùng chung được bản đếm.
+# Lùi mốc cắt khi làm mới để lần thử đến muộn (request đồng thời) vẫn dùng chung bản đếm.
 GLOBAL_COUNTS_OUT_OF_ORDER_SECONDS = 5.0
 
 _EPOCH = datetime(1970, 1, 1, tzinfo=timezone.utc)
@@ -59,13 +44,12 @@ _ONE_US = timedelta(microseconds=1)
 
 
 def to_us(moment: datetime) -> int:
-    """Epoch micro-giây UTC, tính bằng số nguyên (không qua số thực), so sánh cửa sổ trong DB (`created_at > before − W`)
-    và trong đặc tả (`ts_us > t − W`) khớp nhau theo đúng định nghĩa, không phụ thuộc làm tròn."""
+    """Epoch micro-giây UTC dạng số nguyên để so cửa sổ trong DB và đặc tả không lệch do làm tròn."""
     return (ensure_utc(moment) - _EPOCH) // _ONE_US
 
 
 def before_of(record: EventRecord) -> datetime:
-    """Mốc "trước" (datetime UTC) của một `EventRecord`, so được với `LoginEvent.created_at` (timezone=True, lưu UTC)."""
+    """Mốc "trước" (UTC) của `EventRecord`, so được với `LoginEvent.created_at`."""
     return _EPOCH + timedelta(microseconds=record.ts_us)
 
 
@@ -77,7 +61,7 @@ def event_record_for(event: LoginEvent) -> EventRecord:
     )
 
 
-# 7 thuộc tính mà đặc trưng Freeman/độ hiếm, novelty và luật v2 so sánh, DB gom các lần thành công theo đúng bộ này.
+# 7 thuộc tính dùng cho đặc trưng độ hiếm, novelty và luật v2; DB gom lần thành công theo đúng bộ này.
 _PROFILE_COLUMNS = (
     LoginEvent.ip_address, LoginEvent.country, LoginEvent.asn, LoginEvent.user_agent, LoginEvent.browser_name,
     LoginEvent.os_name, LoginEvent.device_type,
@@ -86,8 +70,7 @@ _PROFILE_COLUMNS = (
 
 @dataclass(frozen=True)
 class SuccessGroup:
-    """Các lần đăng nhập thành công giống hệt nhau ở cả 7 thuộc tính của `_PROFILE_COLUMNS`, đơn vị mà DB gom sẵn
-    (`GROUP BY`) thay cho từng dòng lịch sử. Tài khoản bình thường chỉ có vài nhóm (vài thiết bị, vài mạng quen)."""
+    """Nhóm các lần thành công giống nhau ở 7 thuộc tính của `_PROFILE_COLUMNS`."""
 
     ip: str
     country: str | None
@@ -99,7 +82,7 @@ class SuccessGroup:
     count: int
 
     def as_record(self) -> EventRecord:
-        """`EventRecord` đại diện cho cả nhóm (thời điểm không dùng tới), để lấy `attr_key` đúng như đặc tả."""
+        """`EventRecord` đại diện cho nhóm, để lấy `attr_key` đúng như đặc tả."""
         return EventRecord(
             ts_us=0, user_id=None, ip=self.ip, asn=self.asn, country=self.country, ua=self.user_agent, browser=self.browser,
             os=self.os, device_type=self.device_type, success=True,
@@ -119,19 +102,13 @@ def _counts_by_attr(groups: Iterable[SuccessGroup]) -> tuple[int, dict[str, Coun
 
 
 def _distinct_count(column, *window):
-    """`count(DISTINCT coalesce(column, '∅')) FILTER (WHERE window)`, thiếu dữ liệu tính là một giá trị, đúng như
-    `attr_key` của đặc tả; cột không bao giờ NULL (ip_address) thì coalesce không đổi gì."""
+    """`count(DISTINCT coalesce(column, '∅'))` trong cửa sổ; thiếu dữ liệu tính là một giá trị như `attr_key` của đặc tả."""
     return func.count(distinct(func.coalesce(column, NULL_KEY))).filter(*window)
-
-
-# Lịch sử một tài khoản
 
 
 @dataclass(frozen=True)
 class AccountSnapshot:
-    """Lịch sử một tài khoản trước lần thử đang chấm, dạng tổng hợp, nguồn duy nhất cho mọi bộ phát hiện cần lịch sử tài
-    khoản: đặc trưng RBA (`user_history`), rule engine v2 (`account_history`), novelty của cảnh báo (đọc qua
-    `HistorySummary.user`)."""
+    """Lịch sử tổng hợp của tài khoản trước lần thử."""
 
     n_attempts: int
     n_success: int
@@ -167,7 +144,7 @@ class AccountSnapshot:
         )
 
     def account_history(self) -> AccountHistory | None:
-        """Dạng mà rule engine v2 (`app/detection/engine`) đọc; `None` nếu tài khoản chưa có lần thử nào trước đó."""
+        """Dạng mà rule engine v2 đọc; `None` nếu tài khoản chưa có lần thử nào."""
         if self.n_attempts == 0:
             return None
         countries: list[str] = []
@@ -193,14 +170,12 @@ class AccountSnapshot:
         )
 
 
-# Các câu truy vấn được dựng một lần khi nạp module, mỗi lần đăng nhập chỉ truyền tham số (`bindparam`): dựng lại cây
-# biểu thức SQLAlchemy (bí danh, truy vấn con) ở mỗi lần gọi tốn nhiều thời gian hơn chính DB thực thi, đo được ~5 ms
-# so với ~1,5 ms (docs/performance.md, mục trước). Tham số chung: `before` và các mốc đầu cửa sổ `since_*` (= before − W).
+# Dựng truy vấn một lần khi nạp module: dựng lại cây SQLAlchemy mỗi lần tốn hơn thời gian DB thực thi.
+# SQLAlchemy tốn hơn cả thời gian DB thực thi. Tham số: `before` và các mốc `since_*` (= before − W).
 _IN_1H = LoginEvent.created_at > bindparam("since_1h")
 _IN_24H = LoginEvent.created_at > bindparam("since_24h")
 _IN_7D = LoginEvent.created_at > bindparam("since_7d")
-# "Thành công" trong lịch sử = đã thật sự đăng nhập vào được (`completed_login`), không phải chỉ "mật khẩu đúng": lần đang chờ
-# OTP hoặc bị khoá không được làm IP/thiết bị/quốc gia thành "quen" (nếu không, bỏ qua OTP rồi đăng nhập lại sẽ được cho qua).
+# Chỉ lần đã vào được mới tính là thành công; lần chờ OTP hoặc bị khoá không làm IP/thiết bị thành "quen".
 _SUCCEEDED = completed_login()
 _FAILED = LoginEvent.success.is_(False)
 
@@ -208,8 +183,7 @@ _FAILED = LoginEvent.success.is_(False)
 def _build_account_statements():
     in_past = (LoginEvent.user_id == bindparam("user_id"), LoginEvent.created_at < bindparam("before"))
 
-    # Truy vấn con dùng bí DANH riêng: nếu dùng chính bảng `login_events` của truy vấn ngoài, SQLAlchemy tự tương quan
-    # (correlate) hai bên và truy vấn con chỉ còn thấy đúng một dòng đang xét.
+    # Bí danh riêng để SQLAlchemy không tự correlate với truy vấn ngoài.
     def past_rows():
         past = aliased(LoginEvent)
         return past, (past.user_id == bindparam("user_id"), past.created_at < bindparam("before"))
@@ -248,8 +222,7 @@ def _window_params(before: datetime) -> dict[str, datetime]:
 
 
 def fetch_account_snapshot(db: Session, user_id: int, before: datetime) -> AccountSnapshot:
-    """`AccountSnapshot` của tài khoản `user_id` từ mọi lần thử có `created_at < before`: một truy vấn đếm, thêm một truy
-    vấn gom nhóm khi tài khoản đã từng đăng nhập thành công. Số dòng chuyển sang Python không phụ thuộc độ dài lịch sử."""
+    """`AccountSnapshot` của `user_id` trước `before`; số dòng trả về không phụ thuộc độ dài lịch sử."""
     params = {"user_id": user_id, **_window_params(ensure_utc(before))}
     connection = db.connection()
     row = connection.execute(_ACCOUNT_COUNTS, params).one()
@@ -260,12 +233,8 @@ def fetch_account_snapshot(db: Session, user_id: int, before: datetime) -> Accou
     return AccountSnapshot(**row._asdict(), success_groups=groups)
 
 
-# IP / ASN gần đây
-
-
 def _build_infra_statement(column, *, with_all_time: bool):
-    """Một truy vấn đếm cho mọi lần thử có `column == value` và `created_at < before`. Không cần số "mọi thời điểm" (ASN)
-    thì chỉ đọc 24 giờ gần nhất, không đếm toàn bộ lịch sử của một nhà mạng (có thể là phần lớn bảng)."""
+    """Đếm lần thử có `column == value` trước `before`. ASN chỉ đọc 24 giờ gần nhất vì một nhà mạng có thể chiếm phần lớn bảng."""
     where = [column == bindparam("value"), LoginEvent.created_at < bindparam("before")]
     if not with_all_time:
         where.append(_IN_24H)
@@ -273,7 +242,7 @@ def _build_infra_statement(column, *, with_all_time: bool):
         func.count().filter(_IN_1H).label("attempts_1h"),
         func.count().filter(_IN_24H).label("attempts_24h"),
         func.count().filter(_IN_24H, _FAILED).label("fails_24h"),
-        func.count(distinct(LoginEvent.user_id)).filter(_IN_24H).label("distinct_users_24h"),  # count(DISTINCT) bỏ qua NULL = tên không tồn tại
+        func.count(distinct(LoginEvent.user_id)).filter(_IN_24H).label("distinct_users_24h"),  # count(DISTINCT) bỏ qua NULL (tên không tồn tại)
         func.count().filter(_IN_24H, LoginEvent.user_id.is_(None)).label("unknown_attempts_24h"),
         _distinct_count(LoginEvent.user_agent, _IN_24H).label("distinct_uas_24h"),
         _distinct_count(LoginEvent.ip_address, _IN_24H).label("distinct_ips_24h"),
@@ -286,36 +255,29 @@ _ASN_STATS = _build_infra_statement(LoginEvent.asn, with_all_time=False)
 
 
 def fetch_ip_stats(db: Session, ip: str, before: datetime) -> InfraStats:
-    """`InfraStats` của IP `ip` từ mọi lần thử trước `before` (mọi tài khoản), một truy vấn đếm, trả một dòng."""
+    """`InfraStats` của IP trước `before`, tính trên mọi tài khoản."""
     return InfraStats(**db.connection().execute(_IP_STATS, {"value": ip, **_window_params(ensure_utc(before))}).one()._asdict())
 
 
 def fetch_asn_stats(db: Session, asn: int, before: datetime) -> InfraStats:
-    """Như `fetch_ip_stats` cho ASN, chỉ 24 giờ gần nhất (`attempts_all` là None)."""
+    """Như `fetch_ip_stats` cho ASN, chỉ 24 giờ gần nhất."""
     stats = db.connection().execute(_ASN_STATS, {"value": asn, **_window_params(ensure_utc(before))}).one()._asdict()
     return InfraStats(**{**stats, "attempts_all": None})
 
 
-# Đếm toàn cục, dùng chung
-
-
 class GlobalCountsCache:
-    """`GlobalCounts` của mọi đăng nhập thành công vào tài khoản có thật, toàn bảng, dùng chung cho độ hiếm/Freeman
-    của đặc trưng RBA và luật `rare_network_login`.
+    """Bộ đếm toàn cục các lần đăng nhập thành công, dùng cho độ hiếm và luật `rare_network_login`.
 
-    Bảo đảm: (1) không bao giờ thừa, bản đếm chỉ gồm dòng có `created_at` trước mốc cắt, và chỉ được dùng cho lần thử có
-    `before` không sớm hơn mốc cắt, nên không thể lẫn chính lần thử đang chấm hay lần thử sau nó; (2) có thể thiếu các dòng
-    gần nhất, tối đa `ttl_seconds` tính theo thời gian sự kiện (không phải giờ hệ thống, nên kịch bản mô phỏng nhảy nhiều
-    ngày vẫn đúng), ảnh hưởng không đáng kể tới độ hiếm của vài nghìn lượt; (3) khi hết hạn chỉ một luồng tính lại (khoá),
-    luồng khác chờ rồi dùng chung kết quả. Mốc cắt khi làm mới lùi `out_of_order_seconds` so với lần thử kích hoạt, để lần
-    thử đến pipeline muộn hơn một chút (request đồng thời) vẫn dùng chung được thay vì bắt tính lại."""
+    Không lẫn lần thử đang chấm vì chỉ gồm dòng trước mốc cắt; có thể thiếu các dòng trong `ttl_seconds` gần nhất.
+    Khi hết hạn chỉ một luồng tính lại.
+    """
 
     def __init__(self, ttl_seconds: float = GLOBAL_COUNTS_CACHE_TTL_SECONDS, out_of_order_seconds: float = GLOBAL_COUNTS_OUT_OF_ORDER_SECONDS) -> None:
         self.ttl_seconds = ttl_seconds
         self.out_of_order_seconds = out_of_order_seconds
-        self.refreshes = 0  # số lần đã thực sự quét lại bảng (chẩn đoán, test)
+        self.refreshes = 0  # số lần quét lại bảng, dùng cho test
         self._lock = threading.Lock()
-        self._snapshot: tuple[GlobalCounts, datetime] | None = None  # (bản đếm, mốc cắt), gán cả cặp một lần, luồng khác không đọc lệch
+        self._snapshot: tuple[GlobalCounts, datetime] | None = None  # gán cả cặp một lần để luồng khác không đọc lệch
 
     def _usable(self, snapshot: tuple[GlobalCounts, datetime] | None, before: datetime) -> bool:
         if snapshot is None:
@@ -324,7 +286,7 @@ class GlobalCountsCache:
         return cutoff <= before and (before - cutoff).total_seconds() <= self.ttl_seconds
 
     def get(self, db: Session, before: datetime) -> GlobalCounts:
-        """Bản đếm dùng được cho lần thử tại `before` (xem bảo đảm ở docstring lớp)."""
+        """Bản đếm dùng được cho lần thử tại `before`."""
         before = ensure_utc(before)
         snapshot = self._snapshot
         if self._usable(snapshot, before):
@@ -350,7 +312,6 @@ class GlobalCountsCache:
         return GlobalCounts(total=total, by_attr=counts)
 
 
-# Mọi lần thành công vào tài khoản có thật trước mốc cắt, DB gom sẵn theo 7 thuộc tính (vài trăm nhóm thay vì hàng nghìn dòng).
 _GLOBAL_SUCCESS_GROUPS = (
     select(*_PROFILE_COLUMNS, func.count())
     .where(_SUCCEEDED, LoginEvent.user_id.isnot(None), LoginEvent.created_at < bindparam("cutoff"))
@@ -366,18 +327,14 @@ def shared_global_counts(db: Session, before: datetime) -> GlobalCounts:
 
 
 def invalidate_global_counts() -> None:
-    """Bỏ bản đếm toàn cục dùng chung (test dùng giữa các DB khác nhau; luồng thật không cần, đã có TTL)."""
+    """Bỏ bản đếm toàn cục dùng chung; dùng trong test khi đổi DB."""
     _global_counts_cache.invalidate()
-
-
-# Tổng hợp + ngữ cảnh
 
 
 def build_history_summary(
     db: Session, record: EventRecord, *, account: AccountSnapshot | None = None, cache: GlobalCountsCache | None = None
 ) -> HistorySummary:
-    """`HistorySummary` cho `record`. `account`: lịch sử tài khoản đã dựng sẵn (bỏ qua thì tự truy vấn); `cache`:
-    bộ đếm toàn cục riêng (bỏ qua thì dùng bộ dùng chung của tiến trình)."""
+    """`HistorySummary` cho `record`; `account`, `cache` truyền sẵn thì không truy vấn lại."""
     before = before_of(record)
     if record.user_id is not None and account is None:
         account = fetch_account_snapshot(db, record.user_id, before)
@@ -391,9 +348,7 @@ def build_history_summary(
 
 @dataclass(frozen=True)
 class LoginContext:
-    """Một lần đăng nhập đã chuẩn hoá + mọi lịch sử liên quan, dựng một lần bởi `build_login_context` rồi đưa cho rule
-    engine v2 (`attempt`, `account_history`, `summary.global_counts`), đặc trưng RBA của mô hình (`rba_features`) và
-    novelty của cảnh báo (`record`, `summary`)."""
+    """Lần đăng nhập đã chuẩn hoá cùng lịch sử liên quan."""
 
     attempt: LoginAttempt
     record: EventRecord
@@ -402,7 +357,7 @@ class LoginContext:
     summary: HistorySummary
 
     def rba_features(self) -> dict[str, float] | None:
-        """50 đặc trưng RBA, `None` nếu lỗi (không bao giờ raise, thiếu đặc trưng chỉ tắt thành phần ML, luật vẫn chạy)."""
+        """50 đặc trưng RBA; `None` nếu lỗi (chỉ tắt thành phần ML, luật vẫn chạy)."""
         try:
             return features_from_summary(self.record, self.summary)
         except Exception:  # noqa: BLE001
@@ -411,7 +366,7 @@ class LoginContext:
 
 
 def build_login_context(db: Session, event: LoginEvent, *, username: str, cache: GlobalCountsCache | None = None) -> LoginContext:
-    """`event`: lần thử vừa ghi (đã `flush`); `username`: tên người dùng gõ (kể cả tên không tồn tại)."""
+    """`event`: lần thử vừa ghi (đã flush); `username`: tên người dùng gõ, kể cả tên không tồn tại."""
     record = event_record_for(event)
     account = None if event.user_id is None else fetch_account_snapshot(db, event.user_id, before_of(record))
     attempt = LoginAttempt(

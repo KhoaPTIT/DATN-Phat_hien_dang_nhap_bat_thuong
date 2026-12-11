@@ -1,6 +1,6 @@
 # Replay rule engine v2 trên RBA
 
-> **Ghi chép theo thời điểm**: mô tả và số đo lúc đó, giữ để truy vết; hệ thống đã thay đổi ở các MR sau (đến). Bản hiện hành: [`architecture.md`](architecture.md) · mục lục tài liệu: [`README.md`](README.md).
+> **Ghi chép theo thời điểm**: mô tả thiết kế và số đo tại thời điểm thực hiện; hệ thống đã thay đổi sau đó. Bản hiện hành: [`architecture.md`](architecture.md) · mục lục: [`README.md`](README.md).
 
 > Báo cáo tự SINH, đừng sửa tay. Sinh lại: `python -m app.detection.engine.replay rba --start 2020-02-03 --end 2020-08-01 --out <tệp.md>`
 

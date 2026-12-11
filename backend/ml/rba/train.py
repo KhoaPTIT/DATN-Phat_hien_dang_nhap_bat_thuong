@@ -1,12 +1,4 @@
-"""Huấn luyện và lưu mọi mô hình: python -m ml.rba.train
-
-Thứ tự: (1) LightGBM nhãn IP tấn công, (2) LightGBM kẻ tấn công mô phỏng, (3) LightGBM gộp hai nguồn dương tính
-(chọn tỉ trọng rho trên val), (4) biến thể chỉ dùng đặc trưng toàn cục (để đo giá trị của cá nhân hoá), (5) kNN-distance,
-Autoencoder, Isolation Forest, (6) hybrid "bất kỳ bộ phát hiện nào báo động" với hiệu chỉnh trên val.
-
-Quy tắc chống rò rỉ: mô hình học từ `train`; dừng sớm, chọn rho và hiệu chỉnh chỉ dùng `val`; 141 ATO thật không bao
-giờ được đưa vào (kể cả để chọn). Kết quả và thời gian ghi ở backend/ml/artifacts/rba/train_report.json.
-"""
+"""Huấn luyện và lưu mọi mô hình RBA: các biến thể LightGBM, kNN-distance, Autoencoder, Isolation Forest và hybrid."""
 
 from __future__ import annotations
 
@@ -39,7 +31,7 @@ def selection_tasks(df: pd.DataFrame, trainval: pd.DataFrame) -> dict[str, eval_
 
 
 def selection_score(scorer, tasks: dict[str, eval_tasks.Task]) -> dict:
-    """Chỉ số dùng để chọn mô hình (chỉ trên val): trung bình của AP bài IP tấn công và recall@FPR 1% của 3 kiểu kẻ tấn công."""
+    """Chỉ số chọn mô hình trên val: trung bình AP bài IP tấn công và recall@FPR 1% của 3 kiểu kẻ tấn công."""
     scores = eval_tasks.score_all_tasks(scorer, tasks)
     per_task = {name: eval_tasks.point_metrics(task, scores[name]) for name, task in tasks.items()}
     ap = per_task["attack_ip/val"]["pr_auc"]
@@ -53,7 +45,7 @@ def _val_reference(df: pd.DataFrame, success_only: bool) -> pd.DataFrame:
 
 
 def build_hybrid(df: pd.DataFrame, components: list[tuple[str, object, object]]) -> En.HybridMinTail:
-    """components: (tên, mô hình, cổng hoặc None). Hiệu chỉnh trên đăng nhập hợp lệ của val QUA cổng của chính nó."""
+    """`components`: (tên, mô hình, cổng hoặc None); hiệu chỉnh trên đăng nhập hợp lệ của val qua cổng của chính nó."""
     built = []
     for name, scorer, gate in components:
         reference = _val_reference(df, success_only=False)

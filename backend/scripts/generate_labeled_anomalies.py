@@ -1,17 +1,6 @@
-"""Mở rộng dữ liệu lịch sử giả lập + gắn nhãn is_anomaly.
+"""Sinh lại dữ liệu giả lập (user001-user025, 60 ngày) có chèn ca bất thường về giờ và vị trí.
 
-Sinh lại toàn bộ tập dữ liệu synthetic (user001-user025, 20 kế thừa từ
-Tuần 2 + 5 user mới) từ đầu: log trải dài hơn (60 ngày thay vì 30) và có
-chèn có chủ đích các ca bất thường (giờ lạ / vị trí lạ).
-
-Nhãn ground-truth (is_anomaly) được lưu ở file CSV riêng
-(backend/ml/data/labels.csv), không thêm cột vào login_events, để nhãn
-không "rò rỉ" vào dữ liệu mà detection engine sẽ đọc (tránh cheat khi đánh
-giá precision/recall).
-
-Chạy:
-    cd backend
-    venv\\Scripts\\python.exe -m scripts.generate_labeled_anomalies --reset
+Nhãn lưu riêng ở backend/ml/data/labels.csv để không lọt vào dữ liệu mà bộ phát hiện đọc.
 """
 
 from __future__ import annotations
@@ -27,13 +16,13 @@ from app.models import LoginEvent, User
 from app.security import hash_password
 from scripts.generate_historical_data import LOCATIONS, LOCATION_WEIGHTS, random_ip
 
-TOTAL_USERS = 25  # 20 kế thừa tuần 2.3 (user001-020) + 5 user mới (user021-025)
+TOTAL_USERS = 25  # 20 tài khoản ban đầu (user001-020) + 5 tài khoản mới (user021-025)
 EXTENDED_DAYS_BACK = 60
 NORMAL_LOGINS_PER_USER_RANGE = (20, 45)
 ANOMALIES_PER_USER_RANGE = (3, 6)
 DEFAULT_PASSWORD = "Demo@12345"
 
-# Vị trí "lạ" dùng riêng cho ca bất thường, khác hẳn LOCATIONS (nơi ở quen thuộc).
+# Vị trí lạ chỉ dùng cho ca bất thường.
 FAR_LOCATIONS = [
     ("RU", "Moscow", 55.75, 37.62),
     ("US", "New York", 40.71, -74.01),
@@ -83,11 +72,7 @@ def make_normal_events(user: User, profile: dict, count: int) -> list[LoginEvent
 
 
 def make_anomalous_events(user: User, profile: dict, count: int) -> list[tuple[LoginEvent, str]]:
-    """Trả về list (event, anomaly_type). anomaly_type chỉ dùng để ghi nhãn
-    ra file riêng, cố tình không lưu bất kỳ dấu hiệu nào vào chính bản ghi
-    LoginEvent (user_agent giống hệt dữ liệu bình thường) để không lộ nhãn
-    vào dữ liệu detection engine sẽ đọc.
-    """
+    """Trả list (event, anomaly_type); LoginEvent không mang dấu hiệu nào của nhãn."""
     events = []
     now = datetime.now(timezone.utc)
     country, city, lat, lon = profile["home_location"]
@@ -97,7 +82,7 @@ def make_anomalous_events(user: User, profile: dict, count: int) -> list[tuple[L
         ts = now - timedelta(days=random.uniform(0, EXTENDED_DAYS_BACK))
 
         if anomaly_type == "unusual_hour":
-            # Giờ đối lập hoàn toàn với khung giờ quen thuộc (VD quen ban ngày -> đăng nhập lúc 2-4h sáng).
+            # Giờ đối lập với khung quen thuộc (quen ban ngày -> 2-4h sáng).
             odd_hour = (profile["home_hour"] + 12 + random.uniform(-1, 1)) % 24
             ts = ts.replace(hour=int(odd_hour), minute=random.randint(0, 59), second=random.randint(0, 59), microsecond=0)
             ev_country, ev_city, ev_lat, ev_lon, ev_ip = country, city, lat, lon, profile["home_ip"]

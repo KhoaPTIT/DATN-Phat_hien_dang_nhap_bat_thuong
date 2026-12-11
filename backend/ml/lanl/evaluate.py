@@ -1,21 +1,6 @@
-"""Đánh giá trên log thật LANL, cùng cách chia với Tuor et al. 2018 (arXiv:1712.00557): ngày 1–12 phát triển (học), ngày 13–58 kiểm
-tra; hai mức: từng sự kiện và USER-ngày (điểm của user-ngày = điểm cao nhất trong ngày, như bài báo). Không giám sát: nhãn red team chỉ dùng
-để đo.
+"""Đánh giá trên log LANL theo cách chia của Tuor et al. 2018: ngày 1-12 để học, ngày 13-58 để kiểm tra.
 
-Chỉ số: AUC (có khoảng tin cậy 95% bootstrap theo ca dương), recall ở FPR 1%, và "AP" theo đúng định nghĩa của Tuor et al., AVERAGE
-PERCENTILE: với mỗi ca red team, thứ hạng phần trăm của điểm nó trong mọi điểm cùng ngày, lấy trung bình (không phải average precision). Hai
-phương án tập kiểm tra: mọi ngày, và bỏ cuối tuần/ngày lễ như bài báo (dữ liệu đã ẩn ngày tháng nên nhận ra từ số lần đăng nhập mỗi ngày:
-cuối tuần = hai "thứ" trong chu kỳ 7 ngày có trung bình thấp nhất; ngày lễ = ngày thường < 70% trung vị ngày thường).
-
-Các bộ chấm (điểm cao = bất thường hơn):
-  - `isolation_forest`: Isolation Forest học trên 1 triệu lần đăng nhập ngẫu nhiên của ngày 1–12 (không dùng nhãn), cùng họ mô hình với
-    thành phần `bat_thuong` của `hybrid_cp2` và mô hình địa lý-thời gian của đồ án;
-  - `novelty_count`: số cờ "mới với tài khoản" (máy nguồn, máy đích, loại xác thực, kiểu đăng nhập), baseline kiểu luật, không học;
-  - từng đặc trưng một (vd `new_dst_1h`: số máy đích mới trong 1 giờ, dấu hiệu di chuyển ngang).
-Số đo có trọng số lấy mẫu người dùng (`features.py`); bộ đo dùng chung với RBA (`ml/rba/metrics.py`).
-
-    cd backend
-    venv\\Scripts\\python.exe -m ml.lanl.evaluate # in bảng, ghi ml/artifacts/lanl/evaluation.json
+Đo ở mức sự kiện và user-ngày (điểm cao nhất trong ngày); nhãn red team chỉ dùng để đo. Chi tiết: docs/lanl-validation.md.
 """
 
 from __future__ import annotations
@@ -42,7 +27,7 @@ HOLIDAY_SHARE = 0.7
 N_BOOT = 200
 REVIEW_BUDGETS = (10, 50, 200)  # số user-ngày người phân tích xem mỗi ngày
 SEED = 0
-PUBLISHED = {  # Tuor et al. 2018, tập kiểm tra ngày 13–58 (bỏ cuối tuần/ngày lễ), mọi dòng log gắn với người dùng
+PUBLISHED = {  # Tuor et al. 2018: ngày 13-58, bỏ cuối tuần/ngày lễ
     "user_day": {"PCA": {"auc": 0.754, "avg_percentile": 0.739}, "Isolation Forest": {"auc": 0.763, "avg_percentile": 0.750},
                  "RNN tốt nhất (BEM, từ)": {"auc": 0.876, "avg_percentile": 0.870}},
     "event": {"RNN ký tự tốt nhất": {"auc": 0.98}},
@@ -50,7 +35,7 @@ PUBLISHED = {  # Tuor et al. 2018, tập kiểm tra ngày 13–58 (bỏ cuối t
 
 
 def off_days(counts: dict[int, int]) -> list[int]:
-    """Cuối tuần + ngày lễ từ số lần đăng nhập mỗi ngày (ngày 1 = phần tử đầu)."""
+    """Cuối tuần và ngày lễ suy từ số lần đăng nhập mỗi ngày."""
     by_residue = {r: np.mean([n for d, n in counts.items() if d % 7 == r]) for r in range(7)}
     weekend = sorted(by_residue, key=by_residue.get)[:2]
     weekdays = {d: n for d, n in counts.items() if d % 7 not in weekend}
@@ -64,7 +49,7 @@ def daily_logons(con) -> dict[int, int]:
 
 
 def _avg_percentile(scores: np.ndarray, weights: np.ndarray, positive: np.ndarray, day: np.ndarray) -> float:
-    """Trung bình (theo ca dương) thứ hạng phần trăm của điểm trong mọi điểm cùng ngày (có trọng số; điểm bằng nhau tính một nửa)."""
+    """Thứ hạng phần trăm trung bình của ca dương trong mọi điểm cùng ngày (có trọng số; điểm bằng nhau tính một nửa)."""
     out = []
     for d in np.unique(day[positive]):
         in_day = day == d
@@ -77,8 +62,9 @@ def _avg_percentile(scores: np.ndarray, weights: np.ndarray, positive: np.ndarra
 
 
 def _caught_in_daily_top(scores: np.ndarray, weights: np.ndarray, positive: np.ndarray, day: np.ndarray, budget: int) -> float:
-    """Tỉ lệ (kỳ vọng) ca dương nằm trong `budget` user-ngày điểm cao nhất của ngày đó; thứ hạng có trọng số, các ca bằng điểm xếp ngẫu
-    nhiên (điểm nhị phân như `new_dst` hoà hàng nghìn ca, không được tính là "lọt top" chỉ vì không ai cao hơn)."""
+    """Tỉ lệ kỳ vọng ca dương nằm trong `budget` user-ngày điểm cao nhất; các ca bằng điểm xếp ngẫu nhiên
+    để điểm nhị phân không được tính là lọt top.
+    """
     caught = []
     for d in np.unique(day[positive]):
         in_day = day == d

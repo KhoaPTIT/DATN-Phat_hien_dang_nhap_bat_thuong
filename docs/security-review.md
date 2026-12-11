@@ -54,6 +54,20 @@ Chi tiết đáng hỏi:
   quản trị viên: khoá tự động theo IP sẽ khoá luôn người cần vào để mở khoá.
 - Đổi lại: kẻ tấn công vẫn khoá được cửa IP lạ, nên quản trị viên đăng nhập lần đầu từ máy mới trong lúc bị tấn công phải chờ 15 phút.
 
+### Proxy công khai (`backend/public_gateway/`)
+
+Khi mở trang đăng nhập ra Internet qua Cloudflare Tunnel, chỉ proxy này được đưa ra tunnel; backend, PostgreSQL, Redis và
+dashboard quản trị vẫn chỉ nghe trên 127.0.0.1.
+
+- Chỉ chuyển tiếp các API đăng nhập trong `ALLOWED_ROUTES`; API quản trị, WebSocket, `/docs`, `/health` trả 404. Đường dẫn
+  phải ở dạng chuẩn (không `%`, `//`, `..`) và khớp chính xác.
+- IP người dùng lấy từ `CF-Connecting-IP`, chỉ khi kết nối đến từ `GATEWAY_TRUSTED_PEERS` (mặc định `127.0.0.1,::1`, nơi
+  chạy cloudflared). Header IP do client tự gửi bị bỏ; `X-Forwarded-For` gửi sang backend chỉ gồm IP đó.
+- Request khác nguồn phải có `Origin` thuộc `GATEWAY_ALLOWED_ORIGINS` (mục `https://*.domain` khớp đúng một nhãn con, dùng
+  cho bản preview của Pages). Không chuyển Cookie/Authorization; body tối đa 4 KB.
+- Mã OTP demo (`demo_otp_code`, chỉ có khi backend chạy chế độ `mock`) bị gỡ khỏi response, trừ tài khoản thử nghiệm trong
+  `GATEWAY_DEMO_OTP_USERS`. Mặc định danh sách trống nên mã OTP không ra Internet.
+
 ## 3. Kiểm chứng
 
 - **Test** (`tests/test_security_mr32.py`, 16 test; cập nhật `test_admin.py`, `test_auth.py`, `test_network.py`): khoá sau 5 lần sai kể cả
@@ -77,7 +91,7 @@ Chi tiết đáng hỏi:
 | Dữ liệu | Nơi lưu | Mục đích | Ai xem được |
 |---|---|---|---|
 | Tên đăng nhập, thời điểm, thành công/thất bại | `login_events` | phát hiện tấn công, điều tra | quản trị viên (JWT) |
-| Địa chỉ IP, ASN/nhà mạng, thành phố–quốc gia ước lượng từ IP (GeoLite2) | `login_events`, `known_locations` | luật theo IP, vị trí lạ, di chuyển bất khả thi | quản trị viên |
+| Địa chỉ IP, ASN/nhà mạng, thành phố-quốc gia ước lượng từ IP (GeoLite2) | `login_events`, `known_locations` | luật theo IP, vị trí lạ, di chuyển bất khả thi | quản trị viên |
 | User-Agent, dấu vân tay thiết bị | `login_events`, `known_devices` | thiết bị lạ, công cụ tự động | quản trị viên |
 | Điểm rủi ro, cảnh báo, phản hồi của quản trị viên | `alerts`, `user_risk_profiles`, `audit_log` | phát hiện, học từ phản hồi | quản trị viên |
 | Lần đăng nhập quản trị (IP, User-Agent) | `audit_log` | bảo vệ cửa quản trị | quản trị viên |

@@ -1,4 +1,4 @@
-"""Script tải danh sách threat-intel: kiểm tra định dạng, ghi nguyên tử, giữ file cũ khi lỗi."""
+"""Script tải threat intel: kiểm tra định dạng, ghi nguyên tử, giữ file cũ khi lỗi."""
 
 import pytest
 

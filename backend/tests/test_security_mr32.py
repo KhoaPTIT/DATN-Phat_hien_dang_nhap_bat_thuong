@@ -1,6 +1,7 @@
-"""Hệ thống tự bảo vệ: giới hạn/khoá/ghi vết đăng nhập quản trị (`app/admin_guard.py`), JWT, CORS, OTP demo, độ dài mật khẩu.
+"""Bảo vệ đăng nhập quản trị (giới hạn, khoá, ghi vết), JWT, CORS, OTP demo và độ dài mật khẩu.
 
-IP nguồn trong test lấy từ header `x-test-ip` (TestClient luôn kết nối từ "testclient")."""
+IP nguồn trong test lấy từ header `x-test-ip`.
+"""
 
 from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
@@ -37,7 +38,7 @@ def _login(client, password, ip, username="admin"):
 
 
 def _age_rows(db_session, minutes, actions=(admin_guard.FAILURE,)):
-    """Đẩy các dòng audit về quá khứ, mô phỏng thời gian trôi mà không phải chờ."""
+    """Đẩy các dòng audit về quá khứ thay vì chờ thật."""
     old = datetime.now(timezone.utc) - timedelta(minutes=minutes)
     db_session.query(AuditLog).filter(AuditLog.action.in_(actions)).update({AuditLog.created_at: old}, synchronize_session=False)
     db_session.commit()
@@ -48,14 +49,11 @@ def _outcomes(db_session):
     return [row.action for row in db_session.query(AuditLog).filter(AuditLog.action.in_(admin_guard.ACTIONS)).order_by(AuditLog.id)]
 
 
-# ------------------------------------------------------------------------------------------ khoá theo tài khoản
-
-
 def test_five_wrong_passwords_lock_the_account_even_for_the_right_password(client, db_session, admin):
     for _ in range(admin_guard.MAX_FAILURES_PER_ACCOUNT):
         assert _login(client, "sai", ATTACKER).status_code == 401
 
-    locked = _login(client, ADMIN_PASSWORD, OTHER)  # IP khác nhưng cũng lạ: cùng cửa "IP lạ" của tài khoản
+    locked = _login(client, ADMIN_PASSWORD, OTHER)  # IP khác nhưng cũng lạ: cùng nhóm "IP lạ" của tài khoản
 
     assert locked.status_code == 429
     assert 0 < int(locked.headers["Retry-After"]) <= 15 * 60
@@ -78,8 +76,8 @@ def test_smart_lockout_attacker_from_a_new_ip_cannot_lock_out_the_admin_at_a_fam
     for _ in range(admin_guard.MAX_FAILURES_PER_ACCOUNT):
         _login(client, "sai", ATTACKER)
 
-    assert _login(client, ADMIN_PASSWORD, ATTACKER).status_code == 429  # cửa IP lạ đã khoá
-    assert _login(client, ADMIN_PASSWORD, HOME).status_code == 200      # cửa IP quen vẫn mở
+    assert _login(client, ADMIN_PASSWORD, ATTACKER).status_code == 429  # nhóm IP lạ đã khoá
+    assert _login(client, ADMIN_PASSWORD, HOME).status_code == 200  # nhóm IP quen vẫn mở
 
 
 def test_failures_from_the_familiar_ip_are_counted_on_their_own(client, db_session, admin):
@@ -106,22 +104,18 @@ def test_the_lock_expires_after_the_window_and_rejected_attempts_do_not_extend_i
     for _ in range(3):
         assert _login(client, "sai", ATTACKER).status_code == 429  # cứ thử tiếp trong lúc khoá
 
-    _age_rows(db_session, minutes=16)  # chỉ các lần sai già đi; các lần bị từ chối vẫn là "vừa xong"
+    _age_rows(db_session, minutes=16)  # chỉ lần sai được lùi thời gian; lần bị từ chối vẫn là vừa xong
 
     assert _login(client, ADMIN_PASSWORD, ATTACKER).status_code == 200
 
 
 def test_attempts_still_in_flight_count_before_the_password_check(db_session):
-    """Chống vượt giới hạn bằng request song song: lần thử được ghi (tạm là sai) trước khi đếm và trước bcrypt, 6 lần `begin` chưa
-    lần nào kiểm xong mật khẩu thì lần thứ 6 đã bị từ chối."""
+    """Lần thử được ghi (tạm là sai) trước khi đếm và trước bcrypt, nên request song song không vượt giới hạn."""
     now = datetime.now(timezone.utc)
     attempts = [admin_guard.begin(db_session, username="admin", ip=ATTACKER, user_agent=None, now=now) for _ in range(admin_guard.MAX_FAILURES_PER_ACCOUNT + 1)]
 
     assert [a.refusal is None for a in attempts] == [True] * admin_guard.MAX_FAILURES_PER_ACCOUNT + [False]
     assert attempts[-1].refusal.scope == "account"
-
-
-# ----------------------------------------------------------------------------------------------- giới hạn theo IP
 
 
 def test_one_ip_spraying_many_usernames_is_throttled(client, db_session, admin):
@@ -149,9 +143,6 @@ def test_unknown_admin_username_costs_a_bcrypt_check_too(client, db_session, adm
     assert len(calls) == 2
 
 
-# ------------------------------------------------------------------------------------------------------ ghi vết
-
-
 def test_every_attempt_is_audited_and_visible_to_admins(client, db_session, admin):
     _login(client, ADMIN_PASSWORD, HOME)
     _login(client, "sai", ATTACKER, username="root")
@@ -168,9 +159,6 @@ def test_every_attempt_is_audited_and_visible_to_admins(client, db_session, admi
     assert "password" not in str(success.detail).lower()
 
 
-# --------------------------------------------------------------------------------------------------------- JWT
-
-
 def _settings(**overrides):
     return Settings(_env_file=None, **overrides)
 
@@ -184,7 +172,8 @@ def test_a_public_placeholder_jwt_secret_is_replaced_outside_production():
 def test_a_public_placeholder_jwt_secret_refuses_to_start_in_production():
     with pytest.raises(ValueError):
         _settings(app_env="production", jwt_secret_key="doi-chuoi-nay-thanh-random-secret-that-dai")
-    assert _settings(app_env="production", jwt_secret_key="x" * 48).jwt_secret_key == "x" * 48
+    smtp = {"otp_delivery_mode": "smtp", "smtp_username": "u@example.com", "smtp_password": "p", "smtp_from_email": "u@example.com"}
+    assert _settings(app_env="production", jwt_secret_key="x" * 48, **smtp).jwt_secret_key == "x" * 48
 
 
 def test_tokens_without_expiry_are_rejected(client, db_session):
@@ -194,9 +183,6 @@ def test_tokens_without_expiry_are_rejected(client, db_session):
     no_exp = jwt.encode({"sub": "1", "role": "admin", "iat": datetime.now(timezone.utc)}, settings.jwt_secret_key, algorithm=settings.jwt_algorithm)
 
     assert client.get("/login-events", headers={"Authorization": f"Bearer {no_exp}"}).status_code == 401
-
-
-# ---------------------------------------------------------------------------------------- CORS, OTP, độ dài mật khẩu
 
 
 def test_cors_allows_only_the_frontend_origin_without_credentials(client):

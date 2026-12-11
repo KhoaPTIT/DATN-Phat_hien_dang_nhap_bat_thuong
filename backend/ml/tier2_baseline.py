@@ -1,12 +1,6 @@
-"""Phương pháp đối chứng "tầng 2": luật cộng điểm tay, chỉ để tái lập phép so sánh tầng 2 với
-ML ở `ml/evaluate.py` (số liệu đã đưa vào docs/ml-evaluation.md).
+"""Phương pháp đối chứng tầng 2 (luật cộng điểm tay), chỉ dùng để tái lập phép so sánh với ML ở `ml/evaluate.py`.
 
-công thức này không còn chạy trên luồng đăng nhập (`app/detection/scoring.py` đã xoá): các thành phần của nó là
-luật v2 hoặc đặc trưng ML tương ứng (ánh xạ: docs/rule-unification.md). Giữ nguyên văn ở đây, cùng chỗ với các mô hình
-khác của phép so sánh (Isolation Forest, LOF, Autoencoder), để con số "tầng 2" trong báo cáo vẫn chạy lại được từ mã.
-
-Trọng số và ngưỡng lấy nguyên văn checklist mục 4.2: lệch giờ +20, IP lạ +30, fail liên tiếp +40, đăng nhập thành công
-ngay sau chuỗi fail +50. Dưới 40 = bình thường, 40-70 = trung bình, trên 70 = cao.
+Công thức này không còn chạy trên luồng đăng nhập.
 """
 
 from __future__ import annotations
@@ -23,9 +17,9 @@ SUCCESS_AFTER_FAIL_STREAK_WEIGHT = 50
 LOW_RISK_MAX = 40  # < 40: bình thường
 MEDIUM_RISK_MAX = 70  # 40-70: trung bình, > 70: cao
 
-# Giả định (docs/api-contract.md mục 6), không có trong checklist gốc.
+# Giả định, xem docs/api-contract.md 
 UNUSUAL_HOUR_STDDEV_MULTIPLIER = 2.5
-MIN_STDDEV_HOURS = 0.5  # tránh stddev quá nhỏ khiến mọi lệch nhỏ đều bị tính bất thường
+MIN_STDDEV_HOURS = 0.5  # tránh stddev quá nhỏ làm mọi lệch nhỏ đều thành bất thường
 
 
 @dataclass
@@ -49,12 +43,12 @@ class RiskFactors:
 
 
 def is_unusual_hour(baseline, login_hour: float) -> bool:
-    """False khi đang ở chế độ học hoặc thiếu baseline, không đủ dữ liệu để kết luận."""
+    """False khi đang ở chế độ học hoặc thiếu baseline."""
     if baseline is None or is_in_learning_mode(baseline) or baseline.avg_login_hour is None:
         return False
 
     stddev = max(baseline.stddev_login_hour or 0.0, MIN_STDDEV_HOURS)
-    # Khoảng cách theo đường tròn 24h (23h và 1h chỉ cách nhau 2h, không phải 22h).
+    # Khoảng cách trên vòng 24h (23h và 1h cách nhau 2h).
     diff = abs(login_hour - baseline.avg_login_hour)
     diff = min(diff, 24 - diff)
     return diff > UNUSUAL_HOUR_STDDEV_MULTIPLIER * stddev
@@ -72,7 +66,7 @@ def compute_risk_score(
 
     factors = RiskFactors(
         unusual_hour=is_unusual_hour(baseline, login_hour),
-        # Chế độ học: chưa đủ dữ liệu để biết "vị trí quen thuộc" là gì -> không tính lạ.
+        # Chế độ học: chưa biết vị trí quen thuộc nên không tính lạ.
         unknown_location=is_new_location and not in_learning_mode,
         consecutive_fail=consecutive_fail,
         success_after_fail_streak=success_after_fail_streak,

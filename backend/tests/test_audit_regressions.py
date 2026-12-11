@@ -1,12 +1,4 @@
-"""Test hồi quy cho các lỗi tìm ra trong đợt rà soát cuối (FINAL_CODE_AUDIT/BUG_FIX_CHANGELOG.md).
-
-BUG-02  Lần thử đang chờ OTP (hoặc bị khoá) được tính là "đăng nhập thành công" trong lịch sử chấm điểm: bỏ qua OTP rồi đăng nhập
-        lại thì IP/thiết bị của kẻ có mật khẩu đã thành "quen".
-AUD-01  Nhiều request `verify-otp` song song vượt giới hạn OTP_MAX_ATTEMPTS lượt đoán (đọc-rồi-cộng trong Python).
-AUD-02  Mã OTP vẫn mở được tài khoản đã bị khoá sau khi mã được phát.
-AUD-03  Đăng nhập lại N lần là có N mã OTP còn hiệu lực song song.
-BUG-01  Phản ứng tự động chỉ thực thi ở lần "tăng mức" đầu tiên của sự cố: IP thứ 2 trở đi của kẻ xoay IP không bị chặn.
-"""
+"""Test hồi quy cho các lỗi đã phát hiện ở luồng xác thực và phản ứng tự động."""
 
 from __future__ import annotations
 
@@ -67,7 +59,6 @@ def _spy_contexts(monkeypatch):
     return seen
 
 
-# ------------------------------------------------------------------------------------------------- BUG-02
 
 
 def test_skipping_the_otp_and_logging_in_again_does_not_make_the_ip_or_device_familiar(client, db_session, monkeypatch):
@@ -77,7 +68,7 @@ def test_skipping_the_otp_and_logging_in_again_does_not_make_the_ip_or_device_fa
 
     first = _login(client, ua=ATTACKER_UA).json()
     assert first["step_up_required"] is True
-    _login(client, ua=ATTACKER_UA)  # không nhập mã, đăng nhập lại ngay, cùng IP + cùng trình duyệt
+    _login(client, ua=ATTACKER_UA)  # không nhập mã, đăng nhập lại ngay cùng IP và trình duyệt
 
     second = contexts[1]
     assert second.account.n_success == 0
@@ -105,7 +96,7 @@ def test_after_the_right_otp_the_login_counts_as_a_success(client, db_session, m
     contexts = _spy_contexts(monkeypatch)
     _force(monkeypatch, _result("step_up", 60), _result("allow", 5))
     login = _login(client).json()
-    verified = client.post("/login/verify-otp", json={"challenge_id": login["challenge_id"], "code": login["demo_otp_code"]})
+    verified = client.post("/login/verify-otp", json={"challenge_id": login["challenge_id"], "challenge_token": login["challenge_token"], "code": login["demo_otp_code"]})
     assert verified.json()["success"] is True
 
     _login(client)
@@ -127,18 +118,17 @@ def test_the_pipeline_records_whether_each_attempt_actually_got_in(db_session, m
     assert outcomes == [True, True, False, False, False]
 
 
-# ------------------------------------------------------------------------------------------------- AUD-01..03
 
 
 def test_an_otp_guess_uses_up_its_attempt_before_the_code_is_compared(client, db_session, monkeypatch):
-    """Lượt đoán được giữ bằng UPDATE nguyên tử TRƯỚC khi so mã: request song song không còn cùng đọc thấy 0 lượt đã dùng."""
+    """Lượt đoán được giữ bằng UPDATE nguyên tử trước khi so mã, nên request song song không dùng chung lượt."""
     _create_user(db_session)
     _force(monkeypatch, _result("step_up", 60))
     login = _login(client).json()
 
     seen_in_db = []
 
-    def compare(code, code_hash):
+    def compare(code, code_hash, challenge_id):
         with db_session.get_bind().connect() as conn:
             from sqlalchemy import text
 
@@ -147,7 +137,7 @@ def test_an_otp_guess_uses_up_its_attempt_before_the_code_is_compared(client, db
 
     monkeypatch.setattr("app.routers.auth.otp_code_matches", compare)
     for _ in range(OTP_MAX_ATTEMPTS + 3):
-        client.post("/login/verify-otp", json={"challenge_id": login["challenge_id"], "code": "123456"})
+        client.post("/login/verify-otp", json={"challenge_id": login["challenge_id"], "challenge_token": login["challenge_token"], "code": "123456"})
 
     assert seen_in_db == list(range(1, OTP_MAX_ATTEMPTS + 1))  # đúng OTP_MAX_ATTEMPTS lần so mã, mỗi lần đã thấy lượt của mình
     db_session.expire_all()
@@ -164,7 +154,7 @@ def test_an_otp_cannot_open_an_account_locked_after_the_code_was_issued(client, 
 
     invalidate_blocklist_cache()
 
-    response = client.post("/login/verify-otp", json={"challenge_id": login["challenge_id"], "code": login["demo_otp_code"]})
+    response = client.post("/login/verify-otp", json={"challenge_id": login["challenge_id"], "challenge_token": login["challenge_token"], "code": login["demo_otp_code"]})
 
     assert response.status_code == 423 and response.json()["locked"] is True
     db_session.expire_all()
@@ -181,13 +171,12 @@ def test_a_new_otp_challenge_invalidates_the_previous_unused_one(client, db_sess
     second = _login(client).json()
     assert first["challenge_id"] != second["challenge_id"]
 
-    old = client.post("/login/verify-otp", json={"challenge_id": first["challenge_id"], "code": first["demo_otp_code"]})
+    old = client.post("/login/verify-otp", json={"challenge_id": first["challenge_id"], "challenge_token": first["challenge_token"], "code": first["demo_otp_code"]})
     assert old.json()["success"] is False
-    new = client.post("/login/verify-otp", json={"challenge_id": second["challenge_id"], "code": second["demo_otp_code"]})
+    new = client.post("/login/verify-otp", json={"challenge_id": second["challenge_id"], "challenge_token": second["challenge_token"], "code": second["demo_otp_code"]})
     assert new.json()["success"] is True
 
 
-# ------------------------------------------------------------------------------------------------- BUG-01
 
 
 def _wrong_password_from(db, user, ip, minute, base):
@@ -239,11 +228,10 @@ def test_every_executed_step_up_has_its_own_response_record(client, db_session, 
     assert len(actions) == 2 and all(a.status == "executed" for a in actions)
 
 
-# ------------------------------------------------------------------------------------------------- AUD-04
 
 
 def test_an_automatic_lock_on_an_account_with_capitals_in_its_name_is_enforced(client, db_session, monkeypatch):
-    """Pipeline ghi mục khoá bằng tên như người dùng gõ ("NguyenVanA"), `Blocklist.match` tra dạng chữ thường."""
+    """Pipeline ghi mục khoá theo tên người dùng gõ, `Blocklist.match` tra dạng chữ thường."""
     user = User(username="NguyenVanA", password_hash=hash_password(PASSWORD))
     db_session.add(user)
     db_session.commit()
@@ -271,7 +259,6 @@ def test_an_ipv6_block_stored_in_long_form_still_matches(db_session):
 
 
 
-# ------------------------------------------------------------------------------------------------- BUG-04, CORS
 
 
 def test_the_demo_check_sees_a_server_listening_only_on_ipv6_localhost():
@@ -298,7 +285,6 @@ def test_frontend_origin_accepts_a_comma_separated_list():
 
 
 
-# ------------------------------------------------------------------------------------------------- AUD-06
 
 
 def test_the_username_filter_treats_like_wildcards_as_plain_characters(client, db_session):
@@ -329,7 +315,6 @@ def test_the_geoip_cache_stays_bounded(monkeypatch):
 
 
 
-# ------------------------------------------------------------------------------------------------- AUD-08 (IP nguồn)
 
 
 class _Req:
@@ -339,7 +324,7 @@ class _Req:
 
 
 def test_a_peer_address_that_is_not_an_ip_is_never_used_as_the_source(monkeypatch):
-    """uvicorn --proxy-headers chép X-Forwarded-For vào địa chỉ kết nối mà không kiểm tra; chuỗi tuỳ ý/dài 80 ký tự từng thành "IP"."""
+    """Địa chỉ kết nối không phải IP (do --proxy-headers chép nguyên X-Forwarded-For) không được dùng làm IP nguồn."""
     from app.utils.network import resolve_client_ip
 
     assert resolve_client_ip(_Req("khong-phai-ip")) == "unknown"
@@ -359,11 +344,10 @@ def test_forwarded_for_is_read_right_to_left_only_from_a_trusted_proxy(monkeypat
 
 
 
-# ------------------------------------------------------------------------------------------------- AUD-19 (demo ensure)
 
 
 def test_demo_ensure_applies_new_migrations_to_an_existing_demo_db(monkeypatch):
-    """`start.ps1` gọi `ensure`: DB demo còn tốt thì giữ dữ liệu, nhưng phải nâng lược đồ (trước đây chỉ `reset` mới chạy alembic)."""
+    """`ensure` giữ dữ liệu demo nhưng vẫn phải áp migration mới."""
     import sqlalchemy
 
     import scripts.demo as demo

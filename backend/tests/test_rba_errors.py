@@ -1,4 +1,4 @@
-"""Phân tích lỗi: ATO bị bỏ sót/bắt được, kiểu báo nhầm, giới hạn với Targeted theo khoảng cách thời gian."""
+"""Phân tích lỗi: ATO bị bỏ sót, kiểu báo nhầm và giới hạn với Targeted."""
 
 import numpy as np
 import pandas as pd
@@ -36,14 +36,14 @@ def build(seed=0):
     legit_test = df[(df["partition"] == "test") & (df["cur_success"] == 1)].index.to_numpy()
     rng = np.random.default_rng(seed + 1)
 
-    # kiểu báo nhầm được cài sẵn: 2% đăng nhập hợp lệ ở test có quốc gia mới và nhà mạng cực hiếm (chỉ ở test, để ngưỡng chọn trên val không bị kéo)
+    # Cài sẵn kiểu báo nhầm: 2% đăng nhập hợp lệ ở test có quốc gia mới và nhà mạng cực hiếm.
     planted = rng.choice(legit_test, int(0.02 * len(legit_test)), replace=False)
     df.loc[planted, "new_country"] = 1.0
     df.loc[planted, "u_n_success"] = df.loc[planted, "u_n_success"].clip(lower=3)
     df.loc[planted, "rare_asn"] += 14.0
     rest = np.setdiff1d(legit_test, planted)
 
-    # 60 ca ATO trong giai đoạn "tương lai": 25 lộ ở độ hiếm ASN (bat_thuong), 15 ở độ hiếm quốc gia (chiem_tai_khoan), 20 không lộ gì
+    # 60 ca ATO: 25 lộ ở độ hiếm ASN, 15 ở độ hiếm quốc gia, 20 không lộ gì.
     picks = rng.choice(rest, 60, replace=False)
     df.loc[picks, ["is_ato", "partition"]] = [True, "ato"]
     df.loc[picks[:25], "rare_asn"] += 15.0
@@ -124,7 +124,7 @@ def test_false_alert_archetypes_share_sums_and_show_the_planted_pattern(world):
     assert sum(r["ty_le_dang_nhap"] for r in rows.values()) == pytest.approx(1.0)
     assert sum(r["ty_le_trong_bao_nham"] for r in rows.values()) == pytest.approx(1.0)
     planted = rows["quoc_gia_hoac_mang_moi"]
-    assert planted["ty_le_trong_bao_nham"] > 0.5 and planted["gap_may_lan"] > 3  # kiểu cài sẵn chiếm phần lớn báo nhầm, gấp nhiều lần mức chung
+    assert planted["ty_le_trong_bao_nham"] > 0.5 and planted["gap_may_lan"] > 3  # kiểu cài sẵn chiếm phần lớn báo nhầm
     assert planted["theo_thanh_phan"]["bat_thuong"] > 0.8  # do đúng thành phần độ hiếm nhà mạng
     examples = result["vi_du"]["quoc_gia_hoac_mang_moi"]
     assert 0 < len(examples) <= 3 and examples[0]["diem"] >= examples[-1]["diem"]

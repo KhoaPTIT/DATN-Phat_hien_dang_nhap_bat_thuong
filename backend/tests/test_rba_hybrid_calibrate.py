@@ -1,4 +1,4 @@
-"""Hiệu chỉnh hybrid risk engine trên RBA: khớp theo luật, cầu nối với combine_risk, trọng số, ngưỡng, chuyển miền."""
+"""Hiệu chỉnh hybrid trên RBA: khớp theo luật, khớp với combine_risk, trọng số, ngưỡng, chuyển miền."""
 
 import json
 
@@ -21,9 +21,6 @@ def make_weights(seed=0) -> RuleWeights:
     return RuleWeights(entries)
 
 
-# ------------------------------------------------------------------------------------------------ fired_by_rule
-
-
 def test_fired_by_rule_unions_the_ladders_of_a_multi_scope_rule():
     ip_ladder, asn_ladder = next(l for l in LADDERS if l.name == "credential_stuffing/ip"), next(l for l in LADDERS if l.name == "credential_stuffing/asn")
     frame = pd.DataFrame({"row_id": [1, 2, 3, 4], ip_ladder.column: [0, ip_ladder.default_rung, 0, 0], asn_ladder.column: [0, 0, asn_ladder.default_rung, 0]})
@@ -44,7 +41,7 @@ def test_fired_by_rule_uses_the_default_rung_not_the_loosest_one():
     assert HC.fired_by_rule(frame)["brute_force"].tolist() == [False, False, True]
 
 
-# ------------------------------------------------------------------------------------------------ cầu nối với combine_risk (quan trọng: hai cách tính phải khớp)
+# hai cách tính phải khớp với combine_risk
 
 
 def test_rule_probability_of_matches_combine_risk_row_by_row():
@@ -78,11 +75,8 @@ def test_combined_probability_matches_the_manual_noisy_or():
     assert combined[0] == pytest.approx(1 - 0.7 * 0.5 * 1.0) and combined[1] == pytest.approx(1 - 1.0 * 0.8 * 0.9)
 
 
-# ------------------------------------------------------------------------------------------------ trọng số luật
-
-
 def synthetic_master(n: int = 20_000, seed: int = 0) -> pd.DataFrame:
-    """Khung nhỏ mô phỏng bảng đã ghép (build_master_frame): mỗi luật có bậc thang khớp thường xuyên hơn trên dòng tấn công."""
+    """Khung nhỏ mô phỏng bảng đã ghép: mỗi luật khớp thường xuyên hơn trên dòng tấn công."""
     rng = np.random.default_rng(seed)
     attack = rng.random(n) < 0.05
     frame = pd.DataFrame({
@@ -90,7 +84,7 @@ def synthetic_master(n: int = 20_000, seed: int = 0) -> pd.DataFrame:
         "cur_success": (rng.random(n) < 0.6).astype(int), "pop_weight": rng.choice([1.0, 3.0], n), "ip": rng.integers(0, 500, n).astype(str), "ts": pd.Timestamp("2020-05-01"),
     })
     for ladder in LADDERS:
-        p = np.where(attack, 0.3, 0.02)  # luật khớp trên tấn công thường xuyên hơn nhiều -> trọng số đo được phải cao hơn DEFAULT_WEIGHT
+        p = np.where(attack, 0.3, 0.02)  # khớp trên tấn công nhiều hơn nên trọng số phải cao hơn DEFAULT_WEIGHT
         frame[ladder.column] = np.where(rng.random(n) < p, ladder.default_rung, 0)
     return frame
 
@@ -122,14 +116,11 @@ def test_weight_calibration_only_reads_the_val_partition():
     assert all(entry == RuleWeightEntry(HC.DEFAULT_WEIGHT, False, 0, None) for entry in weights.values())  # không có val -> mọi luật rơi về mặc định
 
 
-# ------------------------------------------------------------------------------------------------ ngưỡng hành động
-
-
 @pytest.mark.parametrize(
     "raw,expected",
     [
         ([10.0, 40.0, 90.0], [10, 40, 90]),
-        ([10.2, 10.6, 11.1], [11, 12, 13]),  # ba mức sát nhau -> đẩy dần lên để tăng ngặt
+        ([10.2, 10.6, 11.1], [11, 12, 13]),  # ba mức sát nhau được đẩy lên để tăng ngặt
         ([-5.0, 3.0, 200.0], [0, 3, 100]),  # ngoài khoảng bị kẹp
         ([98.0, 99.4, 99.9], [98, 99, 100]),  # sát trần 100 vẫn tăng ngặt và không vượt 100
     ],
@@ -152,7 +143,7 @@ def test_calibrate_bands_hits_close_to_the_target_false_alert_rates():
     for name, target in (("alert_at", 0.05), ("step_up_at", 0.01), ("lock_at", 0.001)):
         cut = getattr(bands, name)
         fpr = float((legit_scores >= cut).mean())
-        assert fpr <= target * 1.5, (name, fpr, target)  # làm tròn lên nên có thể chặt hơn một chút, không được lỏng hơn nhiều
+        assert fpr <= target * 1.5, (name, fpr, target)  # làm tròn lên nên có thể chặt hơn, không được lỏng hơn nhiều
     assert bands.alert_at < bands.step_up_at < bands.lock_at
 
 
@@ -166,10 +157,7 @@ def test_calibrate_bands_ignores_rows_outside_legit_successful_val():
     tampered["partition"] = "test"  # không còn dòng val nào thoả điều kiện -> tập âm tính rỗng
     with pytest.raises(Exception):
         HC.calibrate_bands(tampered, combined)
-    assert baseline.alert_at < baseline.step_up_at  # (chỉ để chắc phần "trước" chạy được; phần chính là dòng trên raise)
-
-
-# ------------------------------------------------------------------------------------------------ render / run (giả lập, không cần dữ liệu RBA thật)
+    assert baseline.alert_at < baseline.step_up_at  # chỉ để chắc phần "trước" chạy được
 
 
 def fake_payload() -> dict:
@@ -201,7 +189,7 @@ def test_render_covers_every_section_and_the_document_reads_the_payload_not_the_
 
 
 def test_render_uses_the_ml_only_matched_budget_bands_not_the_deployed_ones_in_section_3():
-    """Bảo vệ khỏi lỗi đã sửa: cột "Chỉ ML" ở mục 3 phải nêu ngưỡng riêng (ml_only_bands), khác ngưỡng triển khai thật."""
+    """Cột "Chỉ ML" ở mục 3 phải dùng ml_only_bands, khác ngưỡng triển khai."""
     payload = fake_payload()
     text = HC.render(payload)
     assert "`alert_at`=18" in text and "`step_up_at`=60" in text and "`lock_at`=95" in text  # ba số của ml_only_bands, không phải bands (22/55/90)
@@ -222,7 +210,7 @@ def test_run_writes_the_profile_document_and_json(tmp_path, monkeypatch):
     assert (tmp_path / "doc.md").read_text(encoding="utf-8").startswith("# Hybrid risk engine")
 
 
-# ------------------------------------------------------------------------------------------------ trên dữ liệu RBA thật (nếu đã chạy collect + có hybrid_cp2)
+# cần dữ liệu RBA thật (collect + hybrid_cp2)
 
 
 _HYBRID_JOBLIB = models.ARTIFACT_DIR / "hybrid_cp2.joblib"
@@ -236,7 +224,7 @@ def test_build_payload_on_real_rba_data_gives_a_loadable_profile_with_sane_bands
     assert profile.bands.alert_at < profile.bands.step_up_at < profile.bands.lock_at
     assert profile.ml_calibration is not None and all(0.0 <= y <= 1.0 for y in profile.ml_calibration.ys)
     laddered_counts = {rid: e.n for rid, e in payload["rule_weights"].items() if rid in {l.rule_id for l in LADDERS}}
-    assert sum(1 for n in laddered_counts.values() if n > 0) >= 8, laddered_counts  # đa số phải khớp >=1 lần trên val; vài luật cực hiếm (bot_user_agent, ua_rotation...) có thể là 0
+    assert sum(1 for n in laddered_counts.values() if n > 0) >= 8, laddered_counts  # luật cực hiếm (bot_user_agent, ua_rotation...) có thể không khớp lần nào trên val
     for name in HC.TRANSFER_TASKS:
         assert payload["transfer"]["tasks"][name]["n_pos"] > 0
     text = HC.render(payload)

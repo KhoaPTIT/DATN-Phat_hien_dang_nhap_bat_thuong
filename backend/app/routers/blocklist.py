@@ -1,6 +1,4 @@
-"""Danh sách khoá tạm/chặn. GET /blocklist: xem; DELETE /blocklist/{id}: mở khoá trước hạn; POST /blocklist: quản trị viên chặn tay
-một IP, dải CIDR, ASN hoặc tên đăng nhập. Yêu cầu JWT admin.
-"""
+"""Xem, thêm tay và mở khoá trước hạn các mục chặn (IP, CIDR, ASN, tên đăng nhập)."""
 
 import ipaddress
 from datetime import datetime, timedelta, timezone
@@ -19,7 +17,7 @@ from app.utils.time import ensure_utc
 
 router = APIRouter()
 
-# Dải rộng hơn thế này chặn cả một phần lớn internet (gõ nhầm "/0" là khoá mọi người dùng, kể cả máy demo).
+# Dải rộng hơn sẽ chặn phần lớn internet (gõ nhầm "/0" là khoá mọi người dùng).
 _MIN_PREFIX = {4: 8, 6: 16}
 
 
@@ -48,8 +46,7 @@ def unlock_blocklist_entry(entry_id: int, db: Session = Depends(get_db), admin: 
     if entry is None:
         raise HTTPException(status_code=404, detail="Không thấy mục chặn")
 
-    # Ghi lại toàn bộ chi tiết vào audit log trước khi xoá, xoá hàng thật (giống Blocklist.remove() trong bộ nhớ,
-    # app/detection/engine/intel.py) nên đây là nơi duy nhất thông tin mục chặn còn được lưu lại sau khi mở khoá.
+    # Hàng bị xoá thật nên ghi đủ chi tiết vào audit log trước.
     db.add(AuditLog(
         actor=admin.get("username", "admin"), action="unlock", target_type="blocklist", target_id=entry.id,
         detail={"kind": entry.kind, "value": entry.value, "reason": entry.reason, "added_by": entry.added_by,
@@ -63,7 +60,7 @@ def unlock_blocklist_entry(entry_id: int, db: Session = Depends(get_db), admin: 
 @router.post("/blocklist", response_model=BlocklistEntryOut, status_code=201)
 def add_blocklist_entry(payload: BlocklistCreate, db: Session = Depends(get_db), admin: dict = Depends(require_admin)):
     try:
-        value = Blocklist._normalize(payload.kind, payload.value)  # cùng dạng chuẩn mà cửa chặn và luật tra theo
+        value = Blocklist._normalize(payload.kind, payload.value)  # cùng dạng chuẩn với cửa chặn và luật
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=f"Giá trị không hợp lệ cho loại {payload.kind}") from exc
     if payload.kind == "cidr":

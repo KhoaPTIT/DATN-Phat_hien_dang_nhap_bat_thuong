@@ -1,14 +1,4 @@
-"""Đặc trưng RBA (`ml/rba/features.py`) tính từ DB thật cho luồng /login.
-
-`ml/rba/features.py` là đặc tả thuần Python của 50 đặc trưng (`HistorySummary` + `features_from_summary`); module này
-chỉ dựng `HistorySummary` bằng truy vấn DB. phần truy vấn nằm ở `app/detection/login_context.py` (dùng chung
-với rule engine v2): lịch sử tài khoản ở dạng tổng hợp do DB tự đếm, IP/ASN 24 giờ, và một bộ đếm toàn cục có khoá.
-Pipeline gọi thẳng `build_login_context`; các hàm ở đây giữ cho nơi khác chỉ cần đặc trưng của một dòng (drift,
-`GET /model-health`, test), cùng một đường tính, không phải bản sao công thức.
-
-Giả định luồng thật: lần thử được chấm gần như ngay khi xảy ra (bộ đếm toàn cục có thể thiếu vài chục giây gần nhất,
-xem `GlobalCountsCache`). Không dùng để chấm lại log cũ hàng loạt, việc đó là của `backend/ml/rba/rule_replay.py`.
-"""
+"""Tính 50 đặc trưng RBA từ DB cho luồng /login; đặc tả nằm ở `ml/rba/features.py`."""
 
 from __future__ import annotations
 
@@ -36,8 +26,7 @@ logger = logging.getLogger("rba_live_features")
 def build_features_and_summary(
     db: Session, event: EventRecord, *, cache: GlobalCountsCache | None = None
 ) -> tuple[dict[str, float] | None, HistorySummary | None]:
-    """Như `compute_rba_features`, nhưng trả thêm `HistorySummary` ( tính novelty từ chính bản tóm tắt này, không
-    truy vấn DB lần hai). Không bao giờ raise: lỗi trả `(None, None)`."""
+    """Như `compute_rba_features` nhưng trả thêm `HistorySummary`; lỗi trả `(None, None)`."""
     try:
         summary = build_history_summary(db, event, cache=cache)
         return features_from_summary(event, summary), summary
@@ -47,7 +36,6 @@ def build_features_and_summary(
 
 
 def compute_rba_features(db: Session, event: EventRecord, *, cache: GlobalCountsCache | None = None) -> dict[str, float] | None:
-    """50 đặc trưng RBA (`ml.rba.features.FEATURE_NAMES`) của `event`, hoặc `None` nếu có lỗi (không bao giờ raise, không
-    được chặn/làm sập pipeline nền, cùng triết lý phần còn lại của `app/detection`)."""
+    """50 đặc trưng RBA của `event`, hoặc `None` nếu lỗi."""
     features, _summary = build_features_and_summary(db, event, cache=cache)
     return features

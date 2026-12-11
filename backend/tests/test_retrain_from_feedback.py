@@ -1,4 +1,4 @@
-"""Scripts/retrain_from_feedback.py: đọc Alert.status đã có phản hồi, tính lại UserRiskProfile.threshold_delta."""
+"""Đọc Alert đã có phản hồi và tính lại UserRiskProfile.threshold_delta."""
 
 from datetime import datetime, timezone
 
@@ -54,7 +54,7 @@ def test_retrain_creates_a_profile_with_the_correct_delta_for_a_user_with_mostly
     for _ in range(4):
         _alert(db_session, alice, "false_positive")
     _alert(db_session, alice, "resolved")
-    db_session.commit()  # 5 phan hoi, 4 bao nham, 1 dung -> rong = 3
+    db_session.commit()  # 5 phản hồi: 4 báo nhầm, 1 đúng -> ròng = 3
 
     changes = retrain(db_session)
     assert len(changes) == 1 and changes[0]["user_id"] == alice.id and changes[0]["new_delta"] == 3 * LEARNING_RATE
@@ -79,8 +79,7 @@ def test_dry_run_computes_but_does_not_write_to_the_database(db_session):
 
 
 def test_rerunning_retrain_recomputes_from_scratch_and_can_lower_the_delta_back_down(db_session):
-    """Không cộng dồn theo số lần chạy, chạy lại sau khi có thêm phản hồi "đúng" phải tính lại từ đầu trên toàn bộ
-    lịch sử hiện có, delta có thể giảm (kể cả về 0), không bị kẹt ở mức đã tăng từ lần chạy trước."""
+    """Mỗi lần chạy tính lại từ đầu, nên thêm phản hồi "đúng" có thể làm delta giảm về 0."""
     alice = _user(db_session, "alice")
     for _ in range(5):
         _alert(db_session, alice, "false_positive")
@@ -90,7 +89,7 @@ def test_rerunning_retrain_recomputes_from_scratch_and_can_lower_the_delta_back_
 
     for _ in range(5):
         _alert(db_session, alice, "resolved")
-    db_session.commit()  # giờ 10 phan hoi, 5 bao nham, 5 dung -> rong = 0
+    db_session.commit()  # 10 phản hồi: 5 báo nhầm, 5 đúng -> ròng = 0
 
     retrain(db_session)
     assert db_session.get(UserRiskProfile, alice.id).threshold_delta == 0.0

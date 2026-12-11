@@ -1,7 +1,4 @@
-"""Kiểm chứng thuần (không đụng DB/pipeline) rằng mỗi ScenarioSpec thực sự vượt đúng ngưỡng luật nó nhắm tới -
-đối chiếu trực tiếp với REGISTRY (không hard-code lại số, tự lệch nếu ai đó đổi ngưỡng mặc định của luật mà quên cập
-nhật kịch bản). Hành vi "có phát hiện được thật không qua pipeline thật" đo ở scripts/attack_scenario_runner.py
-(không chạy trong pytest, cùng lý do scripts/alert_intelligence_sim.py không chạy trong pytest, xem docstring ở đó)."""
+"""Mỗi ScenarioSpec phải vượt đúng ngưỡng luật nó nhắm tới, đối chiếu trực tiếp với REGISTRY."""
 
 import random
 
@@ -38,14 +35,14 @@ def test_slow_password_spray_beats_its_own_rule_but_not_credential_stuffing(spec
     attempts = s.attack_attempts
     distinct_users = {a.username for a in attempts}
     ips = {a.ip for a in attempts}
-    assert len(ips) == 1  # 1 IP duy nhất, đúng "rải" chứ không phải botnet
+    assert len(ips) == 1  # 1 IP: rải mật khẩu, không phải botnet
     assert len(distinct_users) >= _param("password_spray_slow", "min_users")
     span = max(a.offset_s for a in attempts) - min(a.offset_s for a in attempts)
     assert span <= _param("password_spray_slow", "window_s")
     fails_per_user = sum(1 for a in attempts if not a.success) / len(distinct_users)
     assert fails_per_user <= _param("password_spray_slow", "max_fails_per_user")
-    # Không được chạm ngưỡng credential_stuffing (min_fails trong một cửa sổ window_s ngắn hơn nhiều), mọi cửa sổ
-    # 300 giây (mặc định) chỉ có thể chứa tối đa 1 lần thử vì các lần cách nhau > 300 giây.
+    # Không chạm ngưỡng credential_stuffing: các lần thử cách nhau > 300 giây
+    # nên mỗi cửa sổ chỉ chứa tối đa 1 lần.
     min_gap = min(b.offset_s - a.offset_s for a, b in zip(attempts, attempts[1:]))
     assert min_gap > _param("credential_stuffing", "window_s")
 
@@ -53,7 +50,7 @@ def test_slow_password_spray_beats_its_own_rule_but_not_credential_stuffing(spec
 def test_distributed_botnet_beats_its_own_rule(specs):
     s = specs["distributed_botnet"]
     attempts = s.attack_attempts
-    assert len({a.username for a in attempts}) == 1  # Một tài khoản bị nhắm
+    assert len({a.username for a in attempts}) == 1
     ips = {a.ip for a in attempts}
     assert len(ips) >= _param("distributed_bruteforce", "min_ips")
     assert sum(1 for a in attempts if not a.success) >= _param("distributed_bruteforce", "min_fails")
@@ -71,8 +68,8 @@ def test_same_country_proxy_uses_a_different_ip_and_asn_but_the_same_country_as_
 
     home_geo, proxy_geo = lookup_ip(baseline_ip), lookup_ip(attack_ip)
     home_asn, proxy_asn = lookup_asn(baseline_ip), lookup_asn(attack_ip)
-    assert home_geo.country == proxy_geo.country  # Cùng nước
-    assert home_asn.asn != proxy_asn.asn  # Khác nhà mạng, mới/hiếm so với lịch sử
+    assert home_geo.country == proxy_geo.country
+    assert home_asn.asn != proxy_asn.asn  # khác nhà mạng, mới với lịch sử
 
 
 def test_ua_rotation_beats_its_own_rule(specs):
@@ -101,7 +98,7 @@ def test_dormant_account_reactivation_is_dormant_long_enough_and_changes_country
 def test_targeted_mimic_is_explicitly_marked_as_not_necessarily_detectable(specs):
     s = specs["targeted_mimic"]
     assert s.expect_detectable is False
-    assert s.rule_hint == "hybrid_ml"  # không phải một luật enforce cụ thể
+    assert s.rule_hint == "hybrid_ml"
 
 
 def test_account_enumeration_beats_its_own_rule_with_nonexistent_usernames_only(specs):
@@ -109,7 +106,7 @@ def test_account_enumeration_beats_its_own_rule_with_nonexistent_usernames_only(
     attempts = s.attack_attempts
     distinct = {a.username for a in attempts}
     assert len(distinct) >= _param("username_enumeration", "min_usernames")
-    assert distinct.isdisjoint(s.victim_usernames)  # đều không tồn tại, không trùng tài khoản có thật nào
+    assert distinct.isdisjoint(s.victim_usernames)  # không trùng tài khoản có thật nào
     assert all(not a.success for a in attempts)
     span = max(a.offset_s for a in attempts) - min(a.offset_s for a in attempts)
     assert span <= _param("username_enumeration", "window_s")
@@ -136,4 +133,4 @@ def test_impossible_travel_two_real_distant_ips_within_a_short_window(specs):
     distance_km = haversine_distance(geo_a.latitude, geo_a.longitude, geo_b.latitude, geo_b.longitude)
     elapsed_h = (attempts[1].offset_s - attempts[0].offset_s) / 3600
     speed_kmh = distance_km / elapsed_h
-    assert speed_kmh > _param("impossible_travel", "max_speed_kmh") * 5  # vượt xa, không sát ngưỡng
+    assert speed_kmh > _param("impossible_travel", "max_speed_kmh") * 5

@@ -1,18 +1,6 @@
-"""Bộ chuyển đổi RBA cho replay rule engine v2: đọc `rba_full.parquet` theo thứ tự thời gian và sinh `LoginAttempt`.
+"""Sinh `LoginAttempt` từ `rba_full.parquet` theo thứ tự thời gian để replay rule engine v2.
 
-Chạy replay (báo cáo sinh ra là docs/rule-replay.md):
-
-    cd backend
-    venv\\Scripts\\python.exe -m app.detection.engine.replay rba --start 2020-02-03 --end 2020-08-01 --out ../docs/rule-replay.md --json ml/artifacts/rule_replay/train.json
-
-Cách ánh xạ (mọi lựa chọn ở đây ảnh hưởng tới cách hiểu kết quả, xem `rba_notes` và `rba_caveats`, chúng được in vào báo cáo):
-  - RBA chỉ có `user_id` (số băm), không có tên đăng nhập: `username = str(user_id)`, `user_key = str(user_id)`.
-  - `user_id` "thùng chứa" -4324475583306591935 là mọi lần thử vào tên không tồn tại (45% số dòng của RBA): `user_key = None`. Không biết tên thật nên `username` là một
-    tên giả, và cách đặt tên giả quyết định luật theo tên đăng nhập thấy gì (`unknown_names`): giữ chung một tên cho tất cả thì luật theo tên coi hàng chục triệu lần thử từ
-    mọi nơi là dò một tài khoản. Hai lựa chọn còn lại là hai cận của sự thật (thực tế nằm giữa): mỗi lần thử một tên riêng (`"attempt"`, mặc định, số tên khác nhau lớn nhất)
-    và mỗi IP một tên chung (`"ip"`, số tên khác nhau nhỏ nhất).
-  - Nhãn `is_attack_ip`, `is_ato` đi vào `LoginAttempt.labels`, nơi luật không đọc được.
-  - Thời gian trong RBA không có múi giờ: coi là UTC (chỉ cần nhất quán, luật chỉ dùng khoảng cách giữa các mốc).
+Chi tiết về giới hạn của RBA với từng luật: docs/rule-replay.md.
 """
 
 from __future__ import annotations
@@ -26,10 +14,10 @@ from ml.rba.features import RBA_CATCHALL_USER_ID
 from ml.rba.paths import RBA_DATA_DIR
 
 BATCH_ROWS = 50_000
-DUCKDB_MEMORY_LIMIT = "1GB"  # sắp xếp (chỉ khi sort=True) tràn ra đĩa khi cần; phần còn lại của RAM dành cho engine (kho cửa sổ + lịch sử hàng triệu tài khoản)
+DUCKDB_MEMORY_LIMIT = "1GB"  # sort=True có thể tràn ra đĩa; phần RAM còn lại dành cho engine
 UNKNOWN_NAME_MODES = ("attempt", "ip")
 
-# Bốn tổ hợp nhãn dùng chung (chỉ đọc) thay vì tạo dict mới cho hàng chục triệu dòng.
+# Dùng chung bốn tổ hợp nhãn thay vì tạo dict mới cho hàng chục triệu dòng.
 _LABELS = {(a, b): {"is_attack_ip": a, "is_ato": b} for a in (False, True) for b in (False, True)}
 
 _COLUMNS = "row_id, epoch_us(ts) AS ts_us, user_id, ip, country, asn, ua, browser, os, device_type, success, is_attack_ip, is_ato"
@@ -53,7 +41,7 @@ def rba_notes(unknown_names: str = "attempt") -> tuple[str, ...]:
 
 
 def rba_caveats(unknown_names: str = "attempt") -> dict[str, str]:
-    """Lưu ý riêng cho từng luật: cái gì không đánh giá được hoặc bị méo trên RBA."""
+    """Lưu ý riêng cho từng luật: phần không đánh giá được hoặc bị méo trên RBA."""
     caveats = {
         "impossible_travel": "Không đánh giá được: RBA không có toạ độ nên luật bị bỏ qua vì thiếu `geo`.",
         "tor_exit": "Không đánh giá được: IP trong RBA là tổng hợp nên danh sách Tor công khai không áp dụng (mặc định chưa nạp danh sách → luật bị bỏ qua).",
@@ -93,7 +81,7 @@ RBA_CAVEATS = rba_caveats()
 
 
 def rba_attempts(*args, **kwargs) -> Iterator[LoginAttempt]:
-    """Như `rba_rows` nhưng chỉ trả `LoginAttempt` (không kèm `row_id`)."""
+    """Như `rba_rows` nhưng chỉ trả `LoginAttempt`."""
     for _, attempt in rba_rows(*args, **kwargs):
         yield attempt
 
@@ -108,14 +96,10 @@ def rba_rows(
     sort: bool = False,
     unknown_names: str = "attempt",
 ) -> Iterator[tuple[int, LoginAttempt]]:
-    """Các lần đăng nhập của RBA trong [`start`, `end`) theo thứ tự thời gian, mỗi lần kèm `row_id` của dòng trong RBA (khoá nối với bảng đặc trưng ML). `start`/`end`: ngày hoặc giờ dạng ISO (UTC).
+    """Các lần đăng nhập RBA trong [`start`, `end`) theo thứ tự thời gian, kèm `row_id` để nối với bảng đặc trưng ML.
 
-    Đọc từng lô bằng DuckDB (không nạp cả 31 triệu dòng vào bộ nhớ). Mặc định (`sort=False`) TIN thứ tự vật lý của tệp: `ml.rba.etl` ghi theo `index` gốc và
-    kiểm tra không có bước lùi thời gian (etl_stats.json: 0 bước), DuckDB giữ nguyên thứ tự khi quét parquet không có ORDER BY; nhờ đó không phải sắp xếp 13 triệu dòng
-    (tốn hàng GB và tràn ra đĩa). `replay()` đếm số lần thử đi ngược thời gian (`out_of_order`) nên nếu giả định sai thì báo cáo nói rõ. `sort=True` sắp theo (thời gian, row_id)
-    cho tệp không rõ thứ tự.
-
-    `unknown_names`: cách đặt tên giả cho lần thử vào tên không tồn tại, `"attempt"` (mỗi lần một tên) hoặc `"ip"` (mỗi IP một tên); xem docstring của module."""
+    Đọc từng lô bằng DuckDB. Mặc định (`sort=False`) tin thứ tự vật lý của tệp do `ml.rba.etl` ghi theo thời gian.
+    """
     import duckdb
     import pandas as pd
 

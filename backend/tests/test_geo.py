@@ -1,4 +1,4 @@
-"""app/utils/geo.py, khoảng cách great-circle (chuyển từ app/detection/rules.py của tầng 1 khi xoá tầng 1)."""
+"""Khoảng cách great-circle."""
 
 from app.utils.geo import haversine_distance
 

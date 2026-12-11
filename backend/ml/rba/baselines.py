@@ -1,19 +1,6 @@
-"""Baseline để so sánh: Freeman, luật Tier 2 hiện tại, luật đã tinh chỉnh, Isolation Forest.
+"""Baseline để so sánh: Freeman, luật Tier 2, luật đã tinh chỉnh, Isolation Forest.
 
-Mọi mô hình có tham số chỉ học từ phân vùng `train` (không warm-up); lựa chọn biến thể dùng `val`;
-`test` chỉ để báo cáo. Điểm càng cao càng đáng ngờ.
-
-| Tên | Là gì | Học từ |
-|---|---|---|
-| `freeman_all` | Freeman et al. 2016: tổng log-tỉ-số khả năng 7 thuộc tính (IP, quốc gia, ASN, UA, trình duyệt, OS, thiết bị) | không học |
-| `freeman_no_ip` | như trên nhưng bỏ IP (IP gần như duy nhất mỗi lần nên nhiễu) | không học |
-| `tier2_current` | luật chấm điểm Tier 2 hiện tại của hệ thống (trọng số +30/+40/+50), xấp xỉ bằng đặc trưng RBA | không học |
-| `rules_tuned` | ~18 luật ngưỡng do người viết, ngưỡng chọn trên train, trọng số học bằng hồi quy logistic | train |
-| `isolation_forest` | Isolation Forest học trên đăng nhập bình thường (không dùng nhãn) | train |
-
-Xấp xỉ `tier2_current`: RBA không có giờ đăng nhập đáng tin (timestamp có nhiễu) nên luật "lệch giờ +20" bị bỏ;
-"vị trí lạ" dùng `new_country` (RBA không có thành phố); "5 lần sai trong 5 phút" xấp xỉ bằng chuỗi thất bại liên
-tiếp vì không tách được cửa sổ 5 phút từ đặc trưng đã tính.
+Mọi tham số chỉ học từ `train`, chọn biến thể trên `val`, `test` chỉ để báo cáo. Điểm cao hơn = đáng ngờ hơn.
 """
 
 from __future__ import annotations
@@ -57,7 +44,7 @@ def tier2_scorer() -> Scorer:
     return score
 
 
-# (đặc trưng, kiểu): "flag" = đặc trưng 0/1, "eq0" = bằng 0, "ge" = ngưỡng chọn từ phân vị của train
+# "flag" = đặc trưng 0/1, "eq0" = bằng 0, "ge" = ngưỡng chọn từ phân vị của train
 RULE_CANDIDATES = [
     ("new_country", "flag"), ("new_asn", "flag"), ("new_ip", "flag"), ("new_ua", "flag"),
     ("new_browser_family", "flag"), ("new_os_family", "flag"), ("new_device", "flag"),
@@ -145,14 +132,14 @@ _COUNT_LIKE = [
 
 
 class IsolationForestScorer:
-    """Isolation Forest học trên đăng nhập bình thường của train (không IP tấn công, không ATO). Không dùng nhãn."""
+    """Isolation Forest học trên đăng nhập bình thường của train, không dùng nhãn."""
 
     def __init__(self, n_estimators: int = 300, max_samples: int = 2048, sample_rows: int = 400_000, features=None):
         self.n_estimators, self.max_samples, self.sample_rows = n_estimators, max_samples, sample_rows
-        self.features = list(features) if features else None  # None = cả 50 đặc trưng (dùng cho ablation theo nhóm)
+        self.features = list(features) if features else None  # None = cả 50 đặc trưng
 
     def _names(self) -> list[str]:
-        return getattr(self, "features", None) or FEATURE_NAMES  # đối tượng lưu trước đây không có thuộc tính `features`
+        return getattr(self, "features", None) or FEATURE_NAMES  # artifact cũ không có thuộc tính `features`
 
     def _prepare(self, frame: pd.DataFrame) -> np.ndarray:
         names = self._names()
@@ -167,8 +154,7 @@ class IsolationForestScorer:
         return list(self._names())
 
     def standardize(self, frame: pd.DataFrame) -> np.ndarray:
-        """Đặc trưng ở đúng không gian rừng nhìn thấy (log1p cho đặc trưng đếm, điền thiếu, chuẩn hoá theo tập huấn luyện):
-        mỗi giá trị là z-score so với đăng nhập bình thường, dùng để giải thích (ml/rba/explain.py)."""
+        """Đặc trưng trong không gian rừng nhìn thấy (log1p, điền thiếu, chuẩn hoá theo train), dùng để giải thích."""
         return self._prepare(frame)
 
     def fit(self, df: pd.DataFrame) -> "IsolationForestScorer":
@@ -191,7 +177,7 @@ class IsolationForestScorer:
         return self
 
     def __call__(self, frame: pd.DataFrame) -> np.ndarray:
-        # `_fast_forest`: bộ chấm trùng từng bit với sklearn (ml/fast_iforest.py), chỉ được gắn khi nạp ở luồng thật
-        # (app/detection/hybrid_runtime.py); đối tượng huấn luyện/nạp ngoại tuyến không có thuộc tính này -> dùng sklearn.
+        # `_fast_forest` chỉ được gắn khi nạp ở luồng thật; đối tượng huấn luyện ngoại tuyến không có
+        # thuộc tính này nên dùng sklearn.
         forest = getattr(self, "_fast_forest", None) or self.forest_
         return -forest.score_samples(self._prepare(frame))

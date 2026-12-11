@@ -1,15 +1,6 @@
-"""GET /model-health, "sức khoẻ model (drift, phiên bản)": danh sách phiên bản đã đăng ký
-(`model_registry`) + trôi (PSI, `ml/rba/drift.py`).
+"""Phiên bản mô hình đã đăng ký và độ trôi PSI giữa các cửa sổ log thật, so với dữ liệu train RBA.
 
-ba nhóm số, đọc được: (1) trôi của chính hệ thống: cửa sổ đầu của log thật so với cửa sổ gần nhất, theo đặc trưng và
-theo điểm mô hình (kèm tỉ lệ lần thử mà riêng `hybrid_cp2` đủ cảnh báo); (2) khoảng cách RBA → hệ thống (train RBA so với
-cửa sổ gần nhất), luôn lớn, là lý do của độ lệch miền chứ không phải "trôi"; (3) độ lệch miền đang dùng và ước lượng lại
-từ log thật.
-
-Tính PSI cần đọc parquet train RBA (cache trong tiến trình) và tính lại đặc trưng cho `login_events` thật, nên chỉ lấy
-`CURRENT_ROWS_LIMIT` dòng gần nhất và cache 10 phút; `?refresh=true` để tính lại ngay.
-
-Yêu cầu JWT admin hợp lệ.
+Chỉ lấy `CURRENT_ROWS_LIMIT` dòng gần nhất và cache 10 phút; `?refresh=true` để tính lại.
 """
 
 import logging
@@ -29,27 +20,22 @@ logger = logging.getLogger("model_health")
 
 DRIFT_CACHE_TTL_SECONDS = 600.0
 TOP_N_FEATURES = 15
-# Mỗi dòng tốn vài round-trip DB (compute_rba_features), đo trực tiếp: ~1.500 dòng khiến request treo >30s. Giới hạn
-# ở đây (endpoint LIVE, admin đang chờ), không giới hạn ở CLI script (python -m ml.rba.drift, chạy tay, chờ được).
-# Giới hạn mỗi cửa sổ (đầu và gần nhất), tối đa 2 × 300 dòng.
+# Mỗi dòng tốn vài round-trip DB (~1.500 dòng làm request treo hơn 30 s), nên giới hạn 300 dòng mỗi cửa sổ.
 CURRENT_ROWS_LIMIT = 300
 
-_drift_cache: ModelHealthOut | None = None  # chỉ phần drift được cache, versions luôn đọc DB mới (rẻ)
+_drift_cache: ModelHealthOut | None = None  # chỉ cache phần drift; versions luôn đọc DB
 _drift_cached_at = -1.0
-_reference_frame_cache = None  # pd.DataFrame train RBA, không đổi khi tiến trình đang chạy, cache vĩnh viễn (không TTL)
+_reference_frame_cache = None  # dữ liệu train RBA không đổi khi tiến trình chạy nên cache không TTL
 
 
 def invalidate_drift_cache() -> None:
-    """Xoá cache DRIFT (không đụng `_reference_frame_cache`, file train RBA không đổi, xem docstring module). Gọi
-    trong test setup (`conftest.py`) để một test không đọc nhầm kết quả đã cache từ DB của test khác (TTL 600s dài hơn
-    nhiều so với thời gian chạy một bộ test, nên rất dễ rò rỉ nếu không xoá)."""
+    """Xoá cache kết quả drift (giữ `_reference_frame_cache`); dùng giữa các test."""
     global _drift_cached_at
     _drift_cached_at = -1.0
 
 
 def _get_reference_frame():
-    """Bảng train RBA, hoặc None khi máy không có bộ RBA (~9 GB, không nằm trong repo, `.gitignore`). Thiếu nó chỉ mất nhóm số (2)
-    "khoảng cách RBA → hệ thống" thay vì làm hỏng cả `GET /model-health`."""
+    """Bảng train RBA, hoặc None khi máy không có bộ dữ liệu RBA."""
     global _reference_frame_cache
     if _reference_frame_cache is None:
         from ml.rba.drift import reference_frame
@@ -72,7 +58,7 @@ def _features_out(rows) -> list[FeatureDriftOut]:
 
 
 def _model_view(engine, reference, current) -> tuple[ScoreDriftOut | None, DomainShiftOut | None]:
-    """Trôi điểm `hybrid_cp2` giữa hai cửa sổ và độ lệch miền (đang dùng + ước lượng lại từ trung vị lần thành công)."""
+    """Trôi điểm `hybrid_cp2` giữa hai cửa sổ và độ lệch miền (đang dùng và ước lượng lại)."""
     import numpy as np
 
     from ml.rba.drift import MIN_CURRENT_ROWS, population_stability_index, verdict

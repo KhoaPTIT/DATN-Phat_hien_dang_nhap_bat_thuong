@@ -1,6 +1,6 @@
 # Data card: bộ dữ liệu RBA
 
-**Login Data Set for Risk-Based Authentication**: dùng cho giai đoạn mở rộng AI (–, xem [`checklist.md`](checklist.md)).
+**Login Data Set for Risk-Based Authentication**: dùng để huấn luyện và đánh giá các mô hình học máy của hệ thống.
 
 ## 1. Nguồn, giấy phép, trích dẫn
 
@@ -17,7 +17,7 @@
 
 Theo README của bộ dữ liệu:
 
-- Được **tổng hợp** từ hành vi đăng nhập thật của hơn 3,3 triệu người dùng một dịch vụ SSO lớn ở Na Uy (02/2020 – 02/2021).
+- Được **tổng hợp** từ hành vi đăng nhập thật của hơn 3,3 triệu người dùng một dịch vụ SSO lớn ở Na Uy (02/2020 - 02/2021).
 - Giá trị các trường "hợp lý nhưng **hoàn toàn nhân tạo**"; README khuyến cáo **không dùng cho hệ thống phát hiện xâm nhập thực tế**.
 - Phân phối thống kê của các đặc trưng dạng phân loại được giữ giống dữ liệu gốc (toàn cục và theo từng user). Các giá trị còn lại sinh ngẫu nhiên nhưng giữ quan hệ logic và thứ tự thời gian.
 - Cụ thể: quốc gia được gán ngẫu nhiên theo từng giá trị duy nhất; ASN và IP sinh theo quốc gia; thành phố/vùng suy ra từ IP sinh ra nên **không phản ánh quan hệ thật**; chuỗi User-Agent sinh từ dữ liệu công khai; RTT gán ngẫu nhiên theo địa lý; timestamp có thành phần ngẫu nhiên; loại thiết bị giữ nguyên như dữ liệu gốc.
@@ -53,11 +53,11 @@ Các ca ATO xuất hiện theo cụm (ví dụ 6 ca từ Romania trong ~30 phút
 - **45% dữ liệu là một "user" không có thật:** `-4324475583306591935` có 14.025.899 sự kiện, **0% thành công**, 2,05 triệu IP và 11.694 ASN khác nhau, 227 quốc gia → là "thùng chứa" các lần thử vào **tài khoản không tồn tại** (trong hệ thống của dự án tương ứng `user_id = NULL`). Chỉ 11,8% dòng của nó bị gắn `Is Attack IP`.
 - **Một client tự động thử lại liên tục:** `6998943612473066845` có 70.028 sự kiện, 0% thành công, chỉ 4 IP, 1 quốc gia, 1 thiết bị.
 - **Nhãn `Is Attack IP` nhất quán tuyệt đối theo IP:** 82.975 IP tấn công, không IP nào có nhãn lẫn → chia theo nhóm IP là hợp lệ.
-- **ATO chỉ có ở 02/2020–11/2020** (22, 11, 11, 15, 17, 10, 17, 16, 14, 8 ca theo tháng), không có ca nào từ 12/2020.
+- **ATO chỉ có ở 02/2020-11/2020** (22, 11, 11, 15, 17, 10, 17, 16, 14, 8 ca theo tháng), không có ca nào từ 12/2020.
 - **Trôi phân phối từ 11/2020:** lưu lượng tăng ~40% (2,3 → 3,1 triệu/tháng) và tỉ lệ thành công toàn cục tụt từ ~0,44 xuống ~0,30. Tách riêng giai đoạn này làm tập kiểm tra chịu trôi phân phối.
 - **Bỏ thùng chứa ra, lưu lượng của user thật thành công ~78%** (so với 40% toàn bộ).
 - **Loại thiết bị và tấn công:** `bot` có tỉ lệ thành công 0% nhưng chỉ 1,3% thuộc IP tấn công (không phải dấu hiệu của danh sách tấn công); `mobile` có 14,1% thuộc IP tấn công (cao nhất), `desktop` 2,9%, `tablet` 2,8%.
-- Phân tầng user (không kể 2 user trên): 1 lần = 1.707.596 user; 2–9 lần = 2.229.338 user (8,36 triệu sự kiện); ≥10 lần = 367.922 user (7,18 triệu sự kiện).
+- Phân tầng user (không kể 2 user trên): 1 lần = 1.707.596 user; 2-9 lần = 2.229.338 user (8,36 triệu sự kiện); ≥10 lần = 367.922 user (7,18 triệu sự kiện).
 
 ## 4. Cột nào dùng được làm đặc trưng
 
@@ -87,7 +87,7 @@ Các ca ATO xuất hiện theo cụm (ví dụ 6 ca từ Romania trong ~30 phút
 1. Không tuyên bố "dữ liệu thật"; luôn dùng cách nói ở mục 2.
 2. Không dùng địa lý, giờ trong ngày, RTT, region/city từ RBA. Phần địa lý-thời gian (impossible travel, giờ, khoảng cách) huấn luyện và đánh giá trên **simulator của dự án** (`backend/ml/generate_dataset.py`).
 3. Nhãn `Is Attack IP` chia train/val/test **theo nhóm IP** (không cho cùng một IP tấn công xuất hiện ở cả tập huấn luyện và tập đánh giá) để mô hình không học thuộc blocklist, chi tiết ở mục 8.
-4. ATO chỉ có 141 mẫu: dùng để **đánh giá**, kèm khoảng tin cậy bootstrap; không bao giờ vào tập huấn luyện. Chỉ 38 ca nằm ở giai đoạn "tương lai" (09–11/2020) so với train/val; con số công bố chính phải dùng 38 ca này, số trên cả 141 ca là "nhìn lại" và lạc quan hơn.
+4. ATO chỉ có 141 mẫu: dùng để **đánh giá**, kèm khoảng tin cậy bootstrap; không bao giờ vào tập huấn luyện. Chỉ 38 ca nằm ở giai đoạn "tương lai" (09-11/2020) so với train/val; con số công bố chính phải dùng 38 ca này, số trên cả 141 ca là "nhìn lại" và lạc quan hơn.
 5. `Is Attack IP` không được làm đặc trưng đầu vào của ML; danh sách IP tấn công chỉ xuất hiện ở lớp rule (blocklist), mô phỏng theo thời gian.
 6. Kết quả trên RBA không suy ra được cho hệ thống khác: ghi rõ trong báo cáo.
 
@@ -106,11 +106,11 @@ venv\Scripts\python.exe -m ml.rba.etl      # zip -> ml/data/rba/rba_full.parquet
 venv\Scripts\python.exe -m ml.rba.sample   # -> rba_sample.parquet (~30 giây) + sample_report.json
 ```
 
-**Mẫu:** lấy theo user, giữ nguyên toàn bộ lịch sử của user được chọn (đặc trưng theo user cần lịch sử đầy đủ). Tỉ lệ theo tầng: 1 lần = 5%, 2–9 lần = 10%, ≥10 lần = 25%, cộng **100% user có ATO** (138 user). Loại 2 user khổng lồ. Kết quả: **2.707.021 dòng, 401.092 user**. Cột `ua` thay bằng `ua_hash` (chỉ cần biết cùng/khác chuỗi UA).
+**Mẫu:** lấy theo user, giữ nguyên toàn bộ lịch sử của user được chọn (đặc trưng theo user cần lịch sử đầy đủ). Tỉ lệ theo tầng: 1 lần = 5%, 2-9 lần = 10%, ≥10 lần = 25%, cộng **100% user có ATO** (138 user). Loại 2 user khổng lồ. Kết quả: **2.707.021 dòng, 401.092 user**. Cột `ua` thay bằng `ua_hash` (chỉ cần biết cùng/khác chuỗi UA).
 
 **Chia dữ liệu (hai trục độc lập):**
 
-1. Theo thời gian: `train` 03/02–31/07/2020 · `val` 08/2020 · `test` 09–11/2020 · `late` 12/2020–02/2021.
+1. Theo thời gian: `train` 03/02-31/07/2020 · `val` 08/2020 · `test` 09-11/2020 · `late` 12/2020-02/2021.
 2. Theo nhóm IP tấn công: mỗi IP tấn công thuộc đúng một nhóm 70% / 15% / 15% (băm MD5 ổn định). Dòng tấn công chỉ được giữ khi nhóm IP khớp giai đoạn (`late` dùng nhóm của `test`); dòng còn lại vào `excluded`. Dòng ATO có phân vùng riêng `ato`.
 
 | Phân vùng | Dòng | User | Dòng tấn công | IP tấn công | Tỉ lệ tấn công (có trọng số) | Thành công |

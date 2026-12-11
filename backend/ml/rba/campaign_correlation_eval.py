@@ -1,22 +1,6 @@
-"""Kiểm chứng thuật toán tương quan chiến dịch (`app/detection/campaign_correlation.py`) trên 141 ATO thật của
-RBA (không phải kẻ tấn công mô phỏng, xem project_rba_dataset.md: chỉ có 38 ATO ở test, 141 toàn bộ; vẫn là dữ
-liệu tổng hợp theo Wiefling et al., không phải tấn công thật ngoài đời).
+"""Kiểm chứng thuật toán tương quan chiến dịch trên 141 ATO của RBA (dữ liệu tổng hợp, không phải tấn công thật).
 
-Câu hỏi: nhiều nạn nhân khác nhau có bị cùng một hạ tầng (IP/ASN) tấn công không, và thuật toán nối-theo-đồ-thị có
-phục hồi được các cụm đó không? Đo trực tiếp bằng cách chạy chính `correlate()` sẽ dùng ở luồng thật, không phải một
-bản mô phỏng riêng.
-
-IP trong RBA công khai có vẻ đã được ẩn danh một phần cho nhiều dòng (nhiều giá trị nằm trong dải riêng RFC1918:
-10.x.x.x, không thể là IP thật trên Internet) trong khi ASN vẫn là số nguyên thật; vì vậy báo cáo này dùng ASN làm
-tín hiệu chính (nhóm theo ASN thô cho biết mức trần khả dĩ), IP chỉ là tín hiệu phụ khi có sẵn, đúng thứ tự ưu tiên
-`correlate()` đã dùng (nối khi cùng IP hoặc cùng ASN, không yêu cầu cả hai).
-
-Cửa sổ thời gian dùng ở đây (nhiều ngày, khớp nhịp độ 141 ATO rải suốt gần 1 năm) là riêng cho báo cáo này, không
-phải cửa sổ dùng cho luồng thật (`CAMPAIGN_WINDOW` trong `app/detection/pipeline.py`, ngắn hơn nhiều, xem lý do ở
-`docs/campaign-correlation.md`): hai chế độ trả lời hai câu hỏi khác nhau (RBA: "hạ tầng có tái sử dụng qua nhiều
-tháng không", luồng thật: "có nên gộp NGAY hôm nay không").
-
-Chạy: cd backend && venv\\Scripts\\python.exe -m ml.rba.campaign_correlation_eval
+Chi tiết: docs/campaign-correlation.md.
 """
 
 from __future__ import annotations
@@ -31,7 +15,7 @@ from app.detection.campaign_correlation import CorrelationNode, correlate, group
 from ml.rba.etl import FULL_PARQUET
 
 WINDOWS_DAYS = (1, 7, 30, 90)
-REPORT_PATH = Path(__file__).resolve().parents[3] / "docs" / "campaign-correlation.md"  # backend/ml/rba/<file> -> lên 3 cấp = gốc repo
+REPORT_PATH = Path(__file__).resolve().parents[3] / "docs" / "campaign-correlation.md"  # lên 3 cấp = gốc repo
 PAYLOAD_PATH = Path(__file__).resolve().parent.parent / "artifacts" / "campaign_correlation_eval.json"
 
 
@@ -46,7 +30,7 @@ class AtoRow:
 
 
 def load_real_ato_rows(parquet: Path | None = None) -> list[AtoRow]:
-    """141 dòng `is_ato = true` thật của RBA (không phải kẻ tấn công mô phỏng)."""
+    """141 dòng `is_ato = true` của RBA (không gồm kẻ tấn công mô phỏng)."""
     import duckdb
 
     path = parquet or FULL_PARQUET
@@ -73,8 +57,7 @@ def load_real_ato_rows(parquet: Path | None = None) -> list[AtoRow]:
 
 
 def _raw_asn_sharing(rows: list[AtoRow]) -> dict:
-    """Mức trần không ràng buộc thời gian: bao nhiêu dòng ATO có CHUNG ASN với ít nhất 1 dòng ATO khác, cho biết hạ
-    tầng có được tái sử dụng qua nhiều nạn nhân hay không, trước khi thuật toán cắt bớt theo cửa sổ thời gian."""
+    """Số dòng ATO có chung ASN với ít nhất một dòng ATO khác, không ràng buộc thời gian (mức trần)."""
     by_asn: dict[int, list[AtoRow]] = {}
     for r in rows:
         if r.asn is not None:

@@ -1,6 +1,6 @@
-"""Trọng số luật đo lại trên bộ kịch bản có nhãn: công thức tỉ số khả năng -> xác suất, hai trần theo ngưỡng hành động, phát lại
-ngoại tuyến đúng bằng `combine_risk`, và chính sách của hồ sơ đang dùng (mọi trọng số có nguồn, không luật đo trên bộ tự
-dựng nào một mình bắt xác thực thêm/khoá). Dữ liệu thật (ml/artifacts/corpus, không commit) chỉ cần cho test cuối."""
+"""Trọng số luật đo lại trên bộ kịch bản có nhãn: công thức, hai trần theo ngưỡng hành động, phát lại bằng
+`combine_risk` và chính sách của hồ sơ đang dùng.
+"""
 
 import pytest
 
@@ -27,7 +27,7 @@ def test_a_rule_that_fires_equally_on_both_sides_carries_exactly_the_rba_prior()
 
 def test_zero_legit_hits_give_a_finite_weight_below_one_thanks_to_smoothing():
     weight = cr.posterior_weight(400, 3000, 0, 1300)
-    assert 0.9 < weight < 1.0  # chỉ bị chặn bởi cỡ mẫu, lý do của trần chung
+    assert 0.9 < weight < 1.0  # chỉ bị chặn bởi cỡ mẫu
 
 
 def test_caps_follow_the_action_bands():
@@ -102,7 +102,7 @@ def test_the_shipped_profile_names_a_source_for_every_weight_and_no_corpus_rule_
 
 
 def test_on_the_real_mr24_corpus_replay_reproduces_the_pipeline_actions():
-    """Phát lại với cấu hình lúc chạy phải ra đúng hành động pipeline thật đã ghi (trừ thay đổi gộp danh tiếng có chủ đích)."""
+    """Phát lại với cấu hình lúc chạy phải ra đúng hành động pipeline đã ghi."""
     if not (cr.CORPUS_DIR / "evaluation.jsonl").is_file() or not cr.REPORT_PATH.is_file():
         pytest.skip("cần ml/artifacts/corpus (python -m ml.corpus.run rồi python -m ml.corpus.calibrate_rules)")
     import json

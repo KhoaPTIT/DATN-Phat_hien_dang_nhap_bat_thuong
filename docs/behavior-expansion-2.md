@@ -1,6 +1,6 @@
 # Mở rộng hành vi, đợt 2: đoán mã OTP, cố thử khi đang bị khoá, một IP vào nhiều tài khoản
 
-> **Ghi chép theo thời điểm**: mô tả và số đo lúc đó, giữ để truy vết; hệ thống đã thay đổi ở các MR sau (đến). Bản hiện hành: [`architecture.md`](architecture.md) · mục lục tài liệu: [`README.md`](README.md).
+> **Ghi chép theo thời điểm**: mô tả thiết kế và số đo tại thời điểm thực hiện; hệ thống đã thay đổi sau đó. Bản hiện hành: [`architecture.md`](architecture.md) · mục lục: [`README.md`](README.md).
 
 Mã: [`app/detection/gate.py`](../backend/app/detection/gate.py) (cửa của `/login` và `/login/verify-otp`), ba luật cuối
 [`rules_auth.py`](../backend/app/detection/engine/rules_auth.py), chỉ mục mới trong [`indexes.py`](../backend/app/detection/engine/indexes.py),
@@ -41,26 +41,26 @@ Cả ba không đo được trên RBA (không có OTP, không có khoá; IP và 
 ## 3. Bộ dữ liệu: cửa `/login` và hai chế độ
 
 Bộ chạy tái hiện cửa `/login` bằng chính các hàm của `gate.py`: bước `otp_fail` ghi như `verify-otp`; khoá dựng sẵn của kịch bản
-(`Variant.locks`) chặn ở cửa. Thêm 7 họ: tấn công `otp_guessing` (1–4 lượt × 5 mã sai, rồi đăng nhập lại, giả định bị đòi OTP),
-`locked_hammering` (5–40 lần thử trong lúc khoá, rồi thử tiếp sau khi hết khoá), `account_checker` (3–12 tài khoản từ một IP, một công
-cụ); hợp lệ khó `otp_typo` (sai 1–5 mã, tối đa 7), `locked_owner` (chủ bị khoá nhầm thử lại 1–8 lần), `training_lab` (phòng máy đào tạo:
+(`Variant.locks`) chặn ở cửa. Thêm 7 họ: tấn công `otp_guessing` (1-4 lượt × 5 mã sai, rồi đăng nhập lại, giả định bị đòi OTP),
+`locked_hammering` (5-40 lần thử trong lúc khoá, rồi thử tiếp sau khi hết khoá), `account_checker` (3-12 tài khoản từ một IP, một công
+cụ); hợp lệ khó `otp_typo` (sai 1-5 mã, tối đa 7), `locked_owner` (chủ bị khoá nhầm thử lại 1-8 lần), `training_lab` (phòng máy đào tạo:
 IP và máy đều lạ), `event_wifi` (wifi hội nghị, máy của mình).
 
 **Phát hiện về phương pháp:** khi mọi khoá chặn ở cửa (như chạy thật), hệ thống thường đã khoá kẻ tấn công bằng tín hiệu khác trước khi
 tín hiệu riêng của hành vi đủ số lần để chấm: botnet phân tán 30/30 biến thể, nhịp đều như máy 25/30, đăng nhập dồn dập 22/30 bị "chặn
 sớm". Đo "tín hiệu riêng có bắt được không" phải ở chế độ cửa **`setup`** (chỉ khoá dựng sẵn chặn ở cửa; khoá hệ thống tạo trong biến thể
-chỉ là bằng chứng `blocklist_hit`: đúng ngữ nghĩa–); số của cả hệ thống báo thêm ở chế độ **`full`**.
+chỉ là bằng chứng `blocklist_hit`: đúng ngữ nghĩa-); số của cả hệ thống báo thêm ở chế độ **`full`**.
 
 ## 4. Kết quả (bộ đánh giá, cửa `setup`)
 
 | Hành vi | Phát hiện nhờ chính tín hiệu | Mọi nguồn | Báo nhầm của chính tín hiệu | Vững |
 |---|---|---|---|---|
-| **Đoán mã OTP liên tục** | **83%** (biến thể 1 lượt là dưới ngưỡng) | 100% | **0%** (gõ sai OTP: 0) | **✓** |
-| **Cố đăng nhập khi đang bị khoá** | **83%** (biến thể < 10 lần là dưới ngưỡng) | 100% | **0%** (chủ bị khoá nhầm thử lại: 0) | **✓** |
-| Một IP đăng nhập thành công vào nhiều tài khoản | 0% | 100% | 0% | ✗ |
+| **Đoán mã OTP liên tục** | **83%** (biến thể 1 lượt là dưới ngưỡng) | 100% | **0%** (gõ sai OTP: 0) | **Có** |
+| **Cố đăng nhập khi đang bị khoá** | **83%** (biến thể < 10 lần là dưới ngưỡng) | 100% | **0%** (chủ bị khoá nhầm thử lại: 0) | **Có** |
+| Một IP đăng nhập thành công vào nhiều tài khoản | 0% | 100% | 0% | Không |
 
-Trọng số (phương pháp trên bộ hiệu chỉnh): `otp_guessing`, `blocked_retry` LR → 0,79–0,93, giữ trần **0,57**; `multi_account_success`
-**0,056** (KTC 0,03–0,10), phòng máy đào tạo khớp gần như mọi lần (luật một mình không bao giờ cảnh báo, chỉ góp bằng chứng). Đây là giới
+Trọng số (phương pháp trên bộ hiệu chỉnh): `otp_guessing`, `blocked_retry` LR → 0,79-0,93, giữ trần **0,57**; `multi_account_success`
+**0,056** (KTC 0,03-0,10), phòng máy đào tạo khớp gần như mọi lần (luật một mình không bao giờ cảnh báo, chỉ góp bằng chứng). Đây là giới
 hạn thật: một IP vào nhiều tài khoản bằng IP và máy lạ thì phòng máy đào tạo và kẻ tấn công trông giống hệt, cần quản trị viên khai báo
 mạng nội bộ tin cậy (chưa làm). Kẻ tấn công trong họ này vẫn bị bắt 100% nhờ tín hiệu khác (vị trí/thiết bị lạ, công cụ tự động...).
 

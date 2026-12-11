@@ -1,8 +1,8 @@
 # Khung đánh giá trên bộ RBA
 
-> **Ghi chép theo thời điểm**: mô tả và số đo lúc đó, giữ để truy vết; hệ thống đã thay đổi ở các MR sau (đến). Bản hiện hành: [`architecture.md`](architecture.md) · mục lục tài liệu: [`README.md`](README.md).
+> **Ghi chép theo thời điểm**: mô tả thiết kế và số đo tại thời điểm thực hiện; hệ thống đã thay đổi sau đó. Bản hiện hành: [`architecture.md`](architecture.md) · mục lục: [`README.md`](README.md).
 
-Một lệnh sinh bảng kết quả chuẩn cho **mọi** mô hình hoặc luật chấm điểm, để so sánh công bằng–:
+Một lệnh sinh bảng kết quả chuẩn cho **mọi** mô hình hoặc luật chấm điểm, để so sánh công bằng-:
 
 ```bash
 cd backend
@@ -27,7 +27,7 @@ Kết quả in ra màn hình và lưu ở `backend/ml/artifacts/rba_reports/<tê
 | Bài | Dương tính | Âm tính |
 |---|---|---|
 | `attack_ip/val`, `/test`, `/late` | dòng thuộc IP tấn công (**IP chưa từng thấy ở train**) | dòng bình thường cùng giai đoạn |
-| `ato/future` | 38 ca ATO từ 09–11/2020 (tương lai so với train/val) | đăng nhập hợp lệ thành công giai đoạn test |
+| `ato/future` | 38 ca ATO từ 09-11/2020 (tương lai so với train/val) | đăng nhập hợp lệ thành công giai đoạn test |
 | `ato/all` | 130 ca ATO ngoài warm-up (nhìn lại, lạc quan hơn) | đăng nhập hợp lệ thành công train+val+test |
 | `attacker/naive`, `/vpn`, `/targeted` | 2.000 / 1.995 / 1.916 đăng nhập kẻ tấn công mô phỏng, nạn nhân giai đoạn test | đăng nhập hợp lệ thành công của giai đoạn test **của tài khoản đã có lịch sử** (`u_n_success ≥ 1`, đúng như nạn nhân) |
 | `attacker_val/*` | như trên, nạn nhân giai đoạn val, user khác | như trên, giai đoạn val, **chỉ để chọn mô hình, không báo cáo là kết quả** |
@@ -44,13 +44,13 @@ Cảnh báo khi điểm ≥ ngưỡng.
 | Recall @ FPR 1% và 0,1% | bắt được bao nhiêu tấn công nếu chỉ chịu báo nhầm 1% (0,1%) đăng nhập hợp lệ |
 | **Xác thực lại @ TPR 90% và 99%** | phải yêu cầu xác thực thêm bao nhiêu % đăng nhập hợp lệ để bắt được 90% (99%) tấn công, chỉ số chính của nghiên cứu RBA |
 | Cảnh báo / 1.000 đăng nhập và / ngày | ở ngưỡng bắt được 90% / 99% dòng tấn công, quy về toàn bộ dân số user được chấm điểm (nhân lại tỉ lệ lấy mẫu theo tầng) |
-| Theo mức lịch sử | với **một ngưỡng chung** cho FPR 1%: recall và tỉ lệ báo nhầm của user chưa có lịch sử / mỏng (1–4) / dày (≥5), user mới có bị thử thách oan nhiều hơn không |
+| Theo mức lịch sử | với **một ngưỡng chung** cho FPR 1%: recall và tỉ lệ báo nhầm của user chưa có lịch sử / mỏng (1-4) / dày (≥5), user mới có bị thử thách oan nhiều hơn không |
 
 ## 4. Khoảng tin cậy
 
 Bootstrap **theo cụm dương tính**: lấy mẫu lại các ca tấn công có hoàn lại (theo IP cho bài `attack_ip`, theo user cho ATO), giữ **cố định** tập âm tính. Lý do và giới hạn:
 
-- ATO chỉ có 38–141 ca nên bất định của số liệu đến từ số ca dương tính hữu hạn; tập âm tính hàng trăm nghìn dòng đóng góp không đáng kể.
+- ATO chỉ có 38-141 ca nên bất định của số liệu đến từ số ca dương tính hữu hạn; tập âm tính hàng trăm nghìn dòng đóng góp không đáng kể.
 - Giữ tập âm tính cố định cho phép tính mỗi lần lấy mẫu trong O(P log P), nên 500 lần bootstrap chỉ mất vài giây.
 - Các dòng cùng cụm (cùng IP tấn công, cùng user) không độc lập nên luôn được lấy cùng nhau.
 - Khoảng tin cậy **không** phản ánh bất định do chọn mẫu user (mẫu 401 nghìn trên 4,3 triệu) và do một tập huấn luyện cụ thể.
@@ -74,17 +74,17 @@ Chỉ có 38 ATO tương lai nên không đủ để kết luận chắc. Giao t
 
 ### 5.1 Bài học: bảy lỗi "dấu vân tay" trong bộ mô phỏng (đã sửa)
 
-Mô hình học từ kẻ tấn công mô phỏng dễ học **cách mô phỏng** thay vì cách tấn công. Phiên bản đầu của tôi cho mô hình có giám sát đạt recall 100% kể cả với Targeted, dấu hiệu chắc chắn của lối tắt, không phải của mô hình giỏi. Từ đó tôi viết `python -m ml.rba.audit` (mục 5.2) và lặp lại đến khi sạch. Mỗi lỗi bên dưới đều do audit chỉ ra:
+Mô hình học từ kẻ tấn công mô phỏng dễ học **cách mô phỏng** thay vì cách tấn công. Phiên bản mô phỏng đầu tiên cho mô hình có giám sát đạt recall 100% kể cả với Targeted, dấu hiệu chắc chắn của lối tắt, không phải của mô hình giỏi. Từ đó có thêm `python -m ml.rba.audit` (mục 5.2) và lặp lại đến khi sạch. Mỗi lỗi bên dưới đều do audit chỉ ra:
 
 | # | Thiết kế sai | Dấu hiệu audit | Sửa |
 |---|---|---|---|
-| 1 | Chèn 2–72 giờ sau một đăng nhập thật của nạn nhân | nhóm nhịp AUC 0,94 (khoảng cách giữa các lần đăng nhập ngắn hơn người thật) | thay thế đúng một đăng nhập thật, mốc chọn theo dòng |
+| 1 | Chèn 2-72 giờ sau một đăng nhập thật của nạn nhân | nhóm nhịp AUC 0,94 (khoảng cách giữa các lần đăng nhập ngắn hơn người thật) | thay thế đúng một đăng nhập thật, mốc chọn theo dòng |
 | 2 | Mượn IP của đăng nhập người khác ngay **trước** mốc | 100% có "IP vừa được người khác dùng" (đăng nhập hợp lệ 43%); nhóm IP AUC 0,92 | người cho lấy **sau** mốc (đặc trưng chỉ nhìn sự kiện trước nên đăng nhập của người cho không nằm trong ngữ cảnh của đăng nhập giả) |
-| 3 | IP hoàn toàn mới (chưa ai từng dùng) | nhóm IP AUC 0,96; độ hiếm 0,97–0,98 | IP thật của người cho |
+| 3 | IP hoàn toàn mới (chưa ai từng dùng) | nhóm IP AUC 0,96; độ hiếm 0,97-0,98 | IP thật của người cho |
 | 4 | Hồ sơ Targeted = giá trị **hay gặp nhất** của nạn nhân | Freeman tách 38,8%, độ hiếm 32,9% ở FPR 1% (quen thuộc tối đa) | - |
-| 5 | Hồ sơ Targeted = lần đăng nhập **gần nhất** | Freeman tách 31,6%: trong RBA tổng hợp **52% đăng nhập hợp lệ có UA mới** nên lần gần nhất là "quen mong manh" (llr_ua trung vị −5,1 so với +0,7 của đăng nhập hợp lệ) | hồ sơ = đúng đăng nhập gốc (không có lựa chọn nào của tôi để lệch phân phối) |
+| 5 | Hồ sơ Targeted = lần đăng nhập **gần nhất** | Freeman tách 31,6%: trong RBA tổng hợp **52% đăng nhập hợp lệ có UA mới** nên lần gần nhất là "quen mong manh" (llr_ua trung vị −5,1 so với +0,7 của đăng nhập hợp lệ) | hồ sơ = đúng đăng nhập gốc (không có lựa chọn nào làm lệch phân phối) |
 | 6 | Mỗi user một nạn nhân; bộ val loại các user đã là nạn nhân ở bộ khác | user hoạt động nhiều vắng ở dương tính nhưng có ở âm tính (theo dòng) | chọn đăng nhập gốc đều theo dòng, cho phép cùng user nhiều lần |
-| 7 | Chỉ **chèn** đăng nhập giả vào luồng sự kiện | nhóm độ hiếm tách 59–64% ở val (test ~6–9%, train ~15–18%): mỗi đăng nhập giả cộng thêm số đếm toàn cục mà đăng nhập thật không có; độ lệch vài phần vạn tích luỹ theo số đăng nhập giả và LightGBM (chia thùng theo phân vị, rất mịn ở vùng dày) học được | **bỏ đăng nhập gốc** khỏi luồng sự kiện (thay thế), tổng số đếm được bảo toàn |
+| 7 | Chỉ **chèn** đăng nhập giả vào luồng sự kiện | nhóm độ hiếm tách 59-64% ở val (test ~6-9%, train ~15-18%): mỗi đăng nhập giả cộng thêm số đếm toàn cục mà đăng nhập thật không có; độ lệch vài phần vạn tích luỹ theo số đăng nhập giả và LightGBM (chia thùng theo phân vị, rất mịn ở vùng dày) học được | **bỏ đăng nhập gốc** khỏi luồng sự kiện (thay thế), tổng số đếm được bảo toàn |
 
 ### 5.2 Kiểm định dấu vân tay (bắt buộc sau mỗi lần sinh)
 
@@ -113,16 +113,16 @@ Kết quả bộ **test** (5.911 đăng nhập giả từ 6.000 nạn nhân: 2.0
 | VPN | 48,3% | 0,0% | 1,3% | 1,0% | 1,2% | 0,8% | 1,2% | 7,2% | 27,3% |
 | Targeted | 33,4% | 0,0% | 0,5% | 0,2% | 1,3% | 1,1% | 1,1% | 0,0% | 15,4% |
 
-Sáu nhóm "không được phép tách" đều có AUC 0,48–0,56 và recall ≤ 1,6%. Bộ huấn luyện (11.739 đăng nhập giả ở train, 4.423 ở val) đạt cùng tiêu chí: các nhóm đó AUC 0,47–0,59, recall ≤ 1,7% (riêng `infra_asn` ở val 5,4–6,2%, còn chấp nhận được). Trước khi sửa lỗi 7 (chèn thay vì thay thế), nhóm `rarity` ở val có AUC 0,91–0,94 và recall 59–64%, đó là lý do kiểm định phải chạy **tách theo giai đoạn** và không thể bỏ qua.
+Sáu nhóm "không được phép tách" đều có AUC 0,48-0,56 và recall ≤ 1,6%. Bộ huấn luyện (11.739 đăng nhập giả ở train, 4.423 ở val) đạt cùng tiêu chí: các nhóm đó AUC 0,47-0,59, recall ≤ 1,7% (riêng `infra_asn` ở val 5,4-6,2%, còn chấp nhận được). Trước khi sửa lỗi 7 (chèn thay vì thay thế), nhóm `rarity` ở val có AUC 0,91-0,94 và recall 59-64%, đó là lý do kiểm định phải chạy **tách theo giai đoạn** và không thể bỏ qua.
 
 Tín hiệu còn lại của Targeted (recall 33% ở mô hình `tất cả`, đến chủ yếu từ nhóm Freeman 15,4%) là tương tác thật giữa IP mới và khoảng cách thời gian, không phải dấu vân tay, xem mục 5.3.
 
-**Kiểm định có điều kiện (`python -m ml.rba.audit conditional`, thêm `trainval` cho train/val).** Kẻ tấn công mô phỏng luôn dùng IP mới với tài khoản, còn chỉ ~41% đăng nhập hợp lệ như vậy; kiểm định trên chỉ so với *mọi* đăng nhập hợp lệ nên có thể bỏ sót chênh lệch chỉ lộ **trong số đăng nhập dùng IP mới**. Chế độ có điều kiện giữ lại ở cả hai phía chỉ các đăng nhập `new_ip = 1`. Kết quả (test; train và val tương tự): nhóm `infra_ip` AUC 0,67–0,72 (recall 10–13% ở FPR 1%), `rarity` 0,67–0,70 (7–8%), `rhythm` 0,65–0,67 (8–10%), `history` 0,57–0,59, `infra_asn` 0,57–0,59, `cur` 0,55. Theo tiêu chí ở trên (AUC ≥ 0,6 hoặc recall ≥ 10%), **bộ mô phỏng không đạt** ở `infra_ip` và `rarity`, lỗi thứ tám: IP mượn từ đăng nhập thật của người khác có lịch sử hoạt động nhiều hơn IP mới thật của người dùng hợp lệ (39–45% có lượt thử khác trong 24h so với 29%). `rhythm` chủ yếu là tương tác thật "IP mới × khoảng cách ngắn" (mục 5.3). Chi tiết, ảnh hưởng đến recall (tối đa khoảng 6–12 điểm) và cách sửa: [`ml-explanations.md`](ml-explanations.md) mục 6. **Bài học:** kiểm định tổng thể có thể ≈ 0,5 trong khi kiểm định có điều kiện vào đặc điểm xác định của kẻ tấn công lộ ra dấu vân tay, luôn kiểm cả hai.
+**Kiểm định có điều kiện (`python -m ml.rba.audit conditional`, thêm `trainval` cho train/val).** Kẻ tấn công mô phỏng luôn dùng IP mới với tài khoản, còn chỉ ~41% đăng nhập hợp lệ như vậy; kiểm định trên chỉ so với *mọi* đăng nhập hợp lệ nên có thể bỏ sót chênh lệch chỉ lộ **trong số đăng nhập dùng IP mới**. Chế độ có điều kiện giữ lại ở cả hai phía chỉ các đăng nhập `new_ip = 1`. Kết quả (test; train và val tương tự): nhóm `infra_ip` AUC 0,67-0,72 (recall 10-13% ở FPR 1%), `rarity` 0,67-0,70 (7-8%), `rhythm` 0,65-0,67 (8-10%), `history` 0,57-0,59, `infra_asn` 0,57-0,59, `cur` 0,55. Theo tiêu chí ở trên (AUC ≥ 0,6 hoặc recall ≥ 10%), **bộ mô phỏng không đạt** ở `infra_ip` và `rarity`, lỗi thứ tám: IP mượn từ đăng nhập thật của người khác có lịch sử hoạt động nhiều hơn IP mới thật của người dùng hợp lệ (39-45% có lượt thử khác trong 24h so với 29%). `rhythm` chủ yếu là tương tác thật "IP mới × khoảng cách ngắn" (mục 5.3). Chi tiết, ảnh hưởng đến recall (tối đa khoảng 6-12 điểm) và cách sửa: [`ml-explanations.md`](ml-explanations.md) mục 6. **Bài học:** kiểm định tổng thể có thể ≈ 0,5 trong khi kiểm định có điều kiện vào đặc điểm xác định của kẻ tấn công lộ ra dấu vân tay, luôn kiểm cả hai.
 
 
 ### 5.3 Giả định và giới hạn thẳng thắn
 
-- **Giả định thời điểm.** Kẻ tấn công đăng nhập *đúng nhịp của nạn nhân* (đúng thời điểm một đăng nhập thật của họ). Giả định này loại nhịp khỏi tín hiệu (bảo thủ với các luật/mô hình dựa nhịp) nhưng tạo ra tương tác "**IP mới × khoảng cách ngắn từ lần thành công trước**": đăng nhập hợp lệ hiếm khi đổi IP trong vài phút (P(IP mới) = 2,3% khi cách < 1 phút, 10,6% khi 10 phút–1 giờ, 74% khi > 30 ngày) còn kẻ tấn công mô phỏng có IP mới gần như 100% ở mọi khoảng cách. Đây là tín hiệu thật, nhưng độ lớn của nó phụ thuộc giả định. Kẻ tấn công đăng nhập ở thời điểm độc lập với nạn nhân sẽ tạo phân phối nhịp khác (dài hơn), không được đo ở đây.
+- **Giả định thời điểm.** Kẻ tấn công đăng nhập *đúng nhịp của nạn nhân* (đúng thời điểm một đăng nhập thật của họ). Giả định này loại nhịp khỏi tín hiệu (bảo thủ với các luật/mô hình dựa nhịp) nhưng tạo ra tương tác "**IP mới × khoảng cách ngắn từ lần thành công trước**": đăng nhập hợp lệ hiếm khi đổi IP trong vài phút (P(IP mới) = 2,3% khi cách < 1 phút, 10,6% khi 10 phút-1 giờ, 74% khi > 30 ngày) còn kẻ tấn công mô phỏng có IP mới gần như 100% ở mọi khoảng cách. Đây là tín hiệu thật, nhưng độ lớn của nó phụ thuộc giả định. Kẻ tấn công đăng nhập ở thời điểm độc lập với nạn nhân sẽ tạo phân phối nhịp khác (dài hơn), không được đo ở đây.
 - **Hoà lẫn về hạ tầng** (xem trên): kết quả **không** nói gì về khả năng bắt kẻ tấn công dùng IP/ASN có dấu hiệu bất thường (Tor, datacenter, proxy dùng chung nhiều tài khoản), phần đó thuộc luật hạ tầng và mô hình IP tấn công.
 - **Targeted là cận trên sức mạnh**: kẻ tấn công biết trọn hồ sơ phiên nhưng không biết IP. Kẻ tấn công bắt chước cả IP (proxy trên máy nạn nhân, đánh cắp phiên) là giới hạn đã biết của mọi hệ thống chấm điểm rủi ro theo thuộc tính đăng nhập.
 - Kết quả trên kẻ tấn công mô phỏng dùng để **so sánh các mô hình với nhau**, không phải bảo đảm ngoài đời. Bằng chứng ngoài duy nhất là 38 ca ATO thật của bộ dữ liệu (`ato/future`).
@@ -136,10 +136,10 @@ Tín hiệu còn lại của Targeted (recall 33% ở mô hình `tất cả`, đ
 
 | Bài (điểm ngẫu nhiên) | ROC-AUC | PR-AUC | Tỉ lệ tấn công (trọng số dân số) |
 |---|---|---|---|
-| `attack_ip/val` | 0,493 [0,478–0,507] | 0,081 | 8,4% |
-| `attack_ip/test` | 0,496 [0,490–0,503] | 0,077 | 7,9% |
-| `attack_ip/late` | 0,499 [0,492–0,506] | 0,109 | 10,9% |
-| `ato/future` | 0,471 [0,384–0,566] | 0,000 | (rất hiếm) |
+| `attack_ip/val` | 0,493 [0,478-0,507] | 0,081 | 8,4% |
+| `attack_ip/test` | 0,496 [0,490-0,503] | 0,077 | 7,9% |
+| `attack_ip/late` | 0,499 [0,492-0,506] | 0,109 | 10,9% |
+| `ato/future` | 0,471 [0,384-0,566] | 0,000 | (rất hiếm) |
 | `attacker/naive`, `/vpn`, `/targeted` | 0,490 / 0,501 / 0,508 | 0,001 | (rất hiếm) |
 
-PR-AUC của mô hình ngẫu nhiên trùng tỉ lệ tấn công có trọng số ở từng giai đoạn (`late` cao hơn: trôi phân phối thật), xác nhận cột `pop_weight` phục hồi đúng tỉ lệ. Recall tại FPR 1% = 0,8–1,5%, xác thực lại tại TPR 90% ≈ 89–91% và tại TPR 99% ≈ 96–99%, đúng như lý thuyết cho điểm không mang thông tin (số liệu sinh lại bằng `pop_weight`).
+PR-AUC của mô hình ngẫu nhiên trùng tỉ lệ tấn công có trọng số ở từng giai đoạn (`late` cao hơn: trôi phân phối thật), xác nhận cột `pop_weight` phục hồi đúng tỉ lệ. Recall tại FPR 1% = 0,8-1,5%, xác thực lại tại TPR 90% ≈ 89-91% và tại TPR 99% ≈ 96-99%, đúng như lý thuyết cho điểm không mang thông tin (số liệu sinh lại bằng `pop_weight`).

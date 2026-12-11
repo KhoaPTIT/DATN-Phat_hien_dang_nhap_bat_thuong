@@ -1,5 +1,4 @@
-"""Dữ liệu demo: luôn trỏ vào DB riêng `lad_demo` (không bao giờ DB dev), dữ liệu sinh ra giống nhau mỗi lần và mốc thời gian tính
-theo lúc chạy (không có lần đăng nhập nào ở tương lai)."""
+"""Dữ liệu demo luôn trỏ vào DB `lad_demo`, sinh giống nhau mỗi lần và không có lần đăng nhập ở tương lai."""
 
 from datetime import datetime, timedelta, timezone
 
@@ -40,7 +39,7 @@ def test_seed_is_repeatable_relative_to_now_and_builds_baselines(db_session):
     assert max(times) <= now - timedelta(hours=11)                       # không có lần đăng nhập ở tương lai
     assert min(times) >= now - timedelta(days=demo.HISTORY_DAYS + 2)
     assert all(e.is_synthetic and e.success for e in events)
-    # Trang hồ sơ đọc thiết bị/vị trí quen từ hai bảng này, lịch sử demo phải có, với mốc thời gian của lịch sử.
+    # Trang hồ sơ đọc thiết bị/vị trí quen từ hai bảng này.
     assert db_session.query(KnownDevice).filter(KnownDevice.user_id == events[0].user_id).count() >= 1
     locations = db_session.query(KnownLocation).filter(KnownLocation.user_id == events[0].user_id).all()
     assert locations and all(ensure_utc(loc.first_seen_at) <= ensure_utc(loc.last_seen_at) <= now - timedelta(hours=11) for loc in locations)

@@ -1,4 +1,4 @@
-"""PSI (Population Stability Index): công thức, NaN, đặc trưng gần hằng số, báo cáo, cờ mẫu quá nhỏ."""
+"""PSI: công thức, NaN, đặc trưng gần hằng số, báo cáo và cờ mẫu quá nhỏ."""
 
 import numpy as np
 import pandas as pd
@@ -21,7 +21,7 @@ def test_a_large_shift_gives_a_large_psi():
 
 
 def test_psi_is_symmetric_in_magnitude_but_not_in_sign_convention():
-    """PSI thật ra không đối xứng tuyệt đối (khoảng chia theo tham chiếu), nhưng đổi vai trò hai phân phối lệch tương đương vẫn phải cho số lớn cả hai chiều."""
+    """Đổi vai trò hai phân phối lệch vẫn phải cho PSI lớn ở cả hai chiều."""
     rng = np.random.default_rng(2)
     a, b = rng.normal(0, 1, 3000), rng.normal(3, 1, 3000)
     assert drift.population_stability_index(a, b) > 0.5 and drift.population_stability_index(b, a) > 0.5
@@ -73,9 +73,6 @@ def test_render_lists_every_feature_with_its_verdict_and_flags_low_confidence():
         assert expected in text, expected
 
 
-# ------------------------------------------------------------------------------------ current_frame(db=, limit=)
-
-
 def _make_user_and_events(db_session, *, count, ip="1.2.3.4"):
     from datetime import datetime, timedelta, timezone
 
@@ -95,10 +92,7 @@ def _make_user_and_events(db_session, *, count, ip="1.2.3.4"):
 
 
 def test_current_frame_uses_the_injected_session_not_the_real_configured_one(db_session, monkeypatch):
-    """Bug thật tự phát hiện khi dựng (GET /model-health): current_frame() tự mở app.database.SessionLocal bên
-    trong khi không truyền `db`, một endpoint/test đã monkeypatch SessionLocal Ở nơi khác (app.detection.pipeline,
-    app.main, như conftest.py làm) vẫn bị current_frame() lặng lẽ đọc nhầm DB thật. Kiểm bằng cách chặn hẳn
-    app.database.SessionLocal, nếu hàm cố mở nó, test này tự sập thay vì âm thầm đọc nhầm DB."""
+    """current_frame() phải dùng session được truyền vào, không tự mở SessionLocal."""
     from ml.rba.drift import current_frame
 
     def _boom():
@@ -109,13 +103,11 @@ def test_current_frame_uses_the_injected_session_not_the_real_configured_one(db_
 
     result = current_frame(db=db_session)
 
-    assert len(result) == 3  # đọc đúng DB được truyền vào (db_session, SQLite in-memory của test), không lỗi
+    assert len(result) == 3
 
 
 def test_current_frame_limit_keeps_the_most_recent_rows_not_the_oldest(db_session):
-    """10 lần đăng nhập liên tiếp của cùng tài khoản -> u_n_success (số lần thành công trước đó) tăng dần đều 0..9.
-    `limit=3` phải giữ lại 3 dòng cuối (u_n_success cao) chứ không phải 3 dòng đầu (u_n_success thấp), kiểm gián tiếp
-    qua đặc trưng vì DataFrame trả về không có cột created_at để so trực tiếp."""
+    """`limit` giữ các dòng gần nhất, kiểm qua u_n_success tăng dần."""
     from ml.rba.drift import current_frame
 
     _make_user_and_events(db_session, count=10)
@@ -127,7 +119,7 @@ def test_current_frame_limit_keeps_the_most_recent_rows_not_the_oldest(db_sessio
 
 
 def test_system_windows_compare_the_first_rows_with_the_most_recent_rows_without_overlap(db_session):
-    """Trôi của chính hệ thống, cửa sổ đầu (tham chiếu) và gần nhất (hiện tại) của log thật, không chồng nhau."""
+    """Cửa sổ đầu và cửa sổ gần nhất của log thật không chồng nhau."""
     from ml.rba.drift import system_windows
 
     _make_user_and_events(db_session, count=10)

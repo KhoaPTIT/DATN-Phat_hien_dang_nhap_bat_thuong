@@ -1,24 +1,11 @@
-"""Proxy công khai đặt trước backend FastAPI khi mở web người dùng ra Internet qua Cloudflare Tunnel.
+"""Proxy công khai đặt trước backend khi mở web người dùng ra Internet qua Cloudflare Tunnel.
 
-Chỉ chuyển tiếp đúng các API mà web người dùng cần (`ALLOWED_ROUTES`); mọi đường dẫn khác (API quản trị, WebSocket,
-/docs, /redoc, /openapi.json, /health...) trả 404 ngay tại đây, không tới backend.
+Chỉ chuyển tiếp API trong `ALLOWED_ROUTES`, đường dẫn khác trả 404. `CF-Connecting-IP` chỉ được tin khi kết nối đến
+từ `GATEWAY_TRUSTED_PEERS`; header IP do client tự gửi bị bỏ.
 
-Địa chỉ IP người dùng: Cloudflare ghi IP thật vào header `CF-Connecting-IP`. Proxy chỉ tin header này khi kết nối đến
-từ `GATEWAY_TRUSTED_PEERS` (mặc định 127.0.0.1, nơi cloudflared chạy), bỏ mọi header IP do client tự gửi
-(X-Forwarded-For, X-Real-IP, Forwarded...) rồi đặt lại `X-Forwarded-For` chỉ gồm IP đó trước khi gửi sang backend.
-Backend tin header này vì kết nối đến từ 127.0.0.1 (TRUSTED_PROXIES).
-
-Chạy (từ thư mục backend, dùng venv của backend):
-    venv\\Scripts\\python.exe -m uvicorn public_gateway.app:app --host 127.0.0.1 --port 8080 --no-proxy-headers --no-server-header
-
-Biến môi trường:
-    GATEWAY_BACKEND_URL     địa chỉ backend local (mặc định http://127.0.0.1:8000)
-    GATEWAY_ALLOWED_ORIGINS danh sách origin được gọi API, cách nhau bằng dấu phẩy, ví dụ
-                            https://datn-user-web.pages.dev,https://*.datn-user-web.pages.dev
-    GATEWAY_TRUSTED_PEERS   địa chỉ được phép gửi CF-Connecting-IP (mặc định 127.0.0.1,::1)
-    GATEWAY_DEMO_OTP_USERS  tài khoản THỬ NGHIỆM được nhận mã OTP demo trong response (cách nhau dấu phẩy). Mặc định trống: mã OTP
-                            không bao giờ ra Internet (FINAL_DEFENSE_RELEASE). Backend demo trả `demo_otp_code` cho mọi tài khoản khi không
-                            chạy production; proxy gỡ trường đó và câu thông báo có mã, trừ tài khoản trong danh sách này.
+Biến môi trường: GATEWAY_BACKEND_URL, GATEWAY_ALLOWED_ORIGINS (origin được gọi API, hỗ trợ `https://*.domain`),
+GATEWAY_TRUSTED_PEERS (mặc định 127.0.0.1,::1), GATEWAY_DEMO_OTP_USERS (tài khoản được nhận mã OTP demo,
+mặc định trống nên mã OTP không ra Internet).
 """
 
 from __future__ import annotations
@@ -38,12 +25,15 @@ from starlette.routing import Route
 
 logger = logging.getLogger("public_gateway")
 
-# Đường dẫn -> phương thức được phép. Web người dùng chỉ gọi hai API này.
+# Web người dùng chỉ gọi các API này.
 ALLOWED_ROUTES: dict[str, frozenset[str]] = {
     "/login": frozenset({"POST"}),
     "/login/verify-otp": frozenset({"POST"}),
+    "/login/resend-otp": frozenset({"POST"}),
 }
-# Header của client được chuyển sang backend. User-Agent cần cho nhận diện thiết bị; không chuyển Cookie/Authorization.
+# Response có thể chứa mã OTP demo khi backend chạy chế độ `mock`.
+OTP_ISSUING_ROUTES = frozenset({"/login", "/login/resend-otp"})
+# Không chuyển Cookie/Authorization.
 FORWARDED_REQUEST_HEADERS = ("content-type", "user-agent", "accept", "accept-language")
 ALLOWED_REQUEST_HEADERS = frozenset({"content-type"})  # header trình duyệt được phép gửi kèm (CORS)
 MAX_BODY_BYTES = 4096  # body đăng nhập/OTP chỉ vài chục byte
@@ -73,7 +63,7 @@ class GatewaySettings:
         )
 
     def origin_allowed(self, origin: str | None) -> bool:
-        """So khớp chính xác; mục dạng `https://*.ten-du-an.pages.dev` khớp đúng một nhãn con (bản preview của Pages)."""
+        """So khớp chính xác; `https://*.domain` khớp đúng một nhãn con."""
         if not origin:
             return False
         for allowed in self.allowed_origins:
@@ -99,7 +89,7 @@ def _valid_ip(value: str | None) -> str | None:
 
 
 def client_ip(request: Request, settings: GatewaySettings) -> str | None:
-    """IP người dùng: `CF-Connecting-IP` nếu kết nối đến từ cloudflared trên máy này, ngược lại là IP TCP."""
+    """`CF-Connecting-IP` nếu kết nối đến từ cloudflared trên máy này, ngược lại là IP TCP."""
     peer = request.client.host if request.client else None
     if peer in settings.trusted_peers:
         cf_ip = _valid_ip(request.headers.get("cf-connecting-ip"))
@@ -109,9 +99,8 @@ def client_ip(request: Request, settings: GatewaySettings) -> str | None:
 
 
 def _without_demo_otp(path: str, request_body: bytes, content: bytes, settings: GatewaySettings) -> bytes:
-    """Gỡ mã OTP demo khỏi response `/login`, trừ khi tài khoản nằm trong danh sách thử nghiệm. Không đọc được JSON thì trả nguyên văn
-    (backend chỉ đặt mã trong `demo_otp_code` và `message` của JSON)."""
-    if path != "/login":
+    """Gỡ mã OTP demo khỏi response, trừ tài khoản thử nghiệm (chỉ biết tên ở `/login` nên gửi lại luôn bị gỡ)."""
+    if path not in OTP_ISSUING_ROUTES:
         return content
     try:
         data = json.loads(content)
@@ -151,7 +140,7 @@ def create_app(settings: GatewaySettings | None = None, transport: httpx.AsyncBa
     async def handle(request: Request) -> Response:
         raw_path = request.scope.get("raw_path", b"").decode("latin-1")
         path = request.url.path
-        # Chỉ nhận đường dẫn ở dạng chuẩn (không mã hoá %, không "//", không ".."), khớp chính xác danh sách cho phép.
+        # Chỉ nhận đường dẫn dạng chuẩn (không %, "//", "..") và khớp chính xác.
         if raw_path != path or "//" in path or ".." in path or path not in ALLOWED_ROUTES:
             return _secure(JSONResponse({"detail": "Not Found"}, status_code=404))
         allowed_methods = ALLOWED_ROUTES[path]
@@ -170,7 +159,7 @@ def create_app(settings: GatewaySettings | None = None, transport: httpx.AsyncBa
 
         if request.method not in allowed_methods:
             return _secure(JSONResponse({"detail": "Method Not Allowed"}, status_code=405))
-        # Trình duyệt luôn gửi Origin với request khác nguồn; origin lạ bị từ chối ngay tại proxy.
+        # Request khác nguồn luôn có Origin; origin lạ bị từ chối.
         if origin is not None and not settings.origin_allowed(origin):
             return _secure(JSONResponse({"detail": "Origin not allowed"}, status_code=403))
         if not request.headers.get("content-type", "").lower().startswith("application/json"):

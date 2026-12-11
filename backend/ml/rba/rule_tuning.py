@@ -1,23 +1,7 @@
-"""Tinh chỉnh ngưỡng luật trên train RBA, báo cáo trên test.
+"""Tinh chỉnh ngưỡng luật trên train RBA và báo cáo trên test.
 
-    cd backend
-    venv\\Scripts\\python.exe -m ml.rba.rule_tuning collect # một lượt replay toàn bộ RBA (~30 phút): mức "bậc thang" của mọi luật cho mọi dòng của mẫu ML
-    venv\\Scripts\\python.exe -m ml.rba.rule_tuning tune # chọn bậc trên train, đo trên val/test/late -> docs/rule-tuning.md + hồ sơ cấu hình luật
-
-thiết kế (tại sao không chạy lại engine cho từng bộ ngưỡng):
-
-  Mỗi luật có một "bậc thang" (`Ladder`): dãy bộ tham số xếp từ lỏng đến chặt sao cho các lần khớp lồng nhau (khớp ở bậc chặt ⇒ khớp ở mọi bậc lỏng hơn). Engine chạy một lần trên toàn bộ
-  luồng RBA; với mỗi dòng thuộc mẫu ML, `collect_levels` hỏi cùng hàm luật ở từng bậc (`RuleEngine.probe`) và ghi lại số bậc mà luật còn khớp. Sau đó chọn bậc là phép tính trên mảng, không
-  cần chạy lại engine. Các dòng không thuộc mẫu chỉ đi qua `RuleEngine.observe` (cập nhật trạng thái, không chạy luật): 91% số dòng, gồm 45% là lần thử vào tên không tồn tại.
-
-  Đánh giá trên đúng các dòng, trọng số và định nghĩa dương/âm của khung đánh giá ML (`eval_tasks`): tài khoản có thật trong mẫu phân tầng, trọng số dân số `pop_weight`, dòng tấn công theo
-  nhóm IP của giai đoạn. Nhờ đó số của luật và số của mô hình so được trực tiếp, và bảng chồng lấn (rule_overlap.py) dùng cùng dòng.
-
-  Chọn bậc: chỉ trên phân vùng train, bậc lỏng nhất có tỉ lệ khớp trên dòng bình thường ≤ ngân sách (mặc định 5 lần khớp trên 10.000 đăng nhập hợp lệ thành công, đặt trước khi xem kết quả);
-  recall không tham gia chọn (lỏng hơn thì recall không giảm) nên nhãn tấn công/ATO không chọn ngưỡng, chỉ định nghĩa "dòng bình thường". val/test/late/ATO chỉ để báo cáo.
-
-Giới hạn đã biết: quét một chiều cho mỗi luật (các tham số còn lại giữ nguyên mặc định; luật hai điều kiện quét dọc một tia tỉ lệ), số tên khác nhau tối đa 200 (`indexes.CAP`), dòng không nhãn coi là
-bình thường nên số khớp trên chúng là cận trên của báo nhầm, và kết quả chỉ nói về RBA (tổng hợp).
+`collect` replay toàn bộ RBA một lượt để lấy mức bậc thang của mọi luật; `tune` chọn bậc trên train và đo trên
+val/test/late. Chi tiết: docs/rule-tuning.md.
 """
 
 from __future__ import annotations
@@ -50,38 +34,37 @@ DOCS_DIR = Path(__file__).resolve().parents[3] / "docs"
 DOC_PATH = DOCS_DIR / "rule-tuning.md"
 PROFILE_PATH = Path(__file__).resolve().parents[2] / "app" / "detection" / "engine" / "profiles" / "rba_train_tuned.json"
 
-BUDGETS = (2.0, 5.0, 10.0)  # số lần khớp trên dòng bình thường cho mỗi 10.000 đăng nhập hợp lệ thành công (chọn trên train)
-PRIMARY_BUDGET = 5.0  # đặt trước khi xem kết quả: 14 luật x 5 ≈ tối đa 70/10.000, giữa ngưỡng 0,1% (~11) và 1% (~93) của hybrid
+BUDGETS = (2.0, 5.0, 10.0)  # số lần khớp trên dòng bình thường mỗi 10.000 đăng nhập hợp lệ thành công
+PRIMARY_BUDGET = 5.0  # đặt trước: 14 luật x 5 ≈ tối đa 70/10.000, giữa ngưỡng 0,1% (~11) và 1% (~93) của hybrid
 PARTITIONS = ("train", "val", "test", "late")
 N_BOOT = 300
 
-_NO_STUFFING_IP = {"min_fails": 100_000, "min_users": 100_000}  # tắt phạm vi IP của credential_stuffing (đưa ngưỡng lên tối đa)
+_NO_STUFFING_IP = {"min_fails": 100_000, "min_users": 100_000}  # tắt phạm vi IP của credential_stuffing
 _NO_STUFFING_ASN = {"asn_min_fails": 1_000_000, "asn_min_users": 1_000_000}
 _NO_SPRAY_IP = {"min_users": 100_000}
 _NO_SPRAY_ASN = {"asn_min_users": 1_000_000}
 
 
-# ------------------------------------------------------------------------------------------------ bậc thang
-
-
 @dataclass(frozen=True)
 class Ladder:
-    """Dãy bộ tham số của một luật (hoặc một phạm vi của luật) từ lỏng đến chặt. `fixed` áp cho mọi bậc (tắt phạm vi còn lại); `default_rung` (từ 1) là bậc trùng với mặc định của luật."""
+    """Dãy bộ tham số của một luật (hoặc một phạm vi) từ lỏng đến chặt. `fixed` áp cho mọi bậc;
+    `default_rung` (từ 1) là bậc trùng mặc định.
+    """
 
     name: str
     rule_id: str
     rungs: tuple[Mapping[str, Any], ...]
     default_rung: int | None = None
     fixed: Mapping[str, Any] = field(default_factory=dict)
-    scope: str | None = None  # giá trị `evidence["scope"]` của lần khớp thuộc bậc thang này (luật nhiều phạm vi)
+    scope: str | None = None  # `evidence["scope"]` của lần khớp thuộc bậc thang này
     note: str = ""
 
     def params(self, rung: int) -> dict[str, Any]:
-        """Bộ tham số đầy đủ (ghi đè so với mặc định) của bậc `rung` (từ 1)."""
+        """Bộ tham số ghi đè của bậc `rung` (từ 1)."""
         return {**self.fixed, **self.rungs[rung - 1]}
 
     def resolved(self, registry=None) -> list[SimpleNamespace]:
-        """Tham số đã giải quyết và kiểm tra khoảng hợp lệ (qua `RuleConfig`) của từng bậc."""
+        """Tham số đã giải quyết và kiểm tra khoảng hợp lệ của từng bậc."""
         registry = REGISTRY if registry is None else registry
         spec = registry[self.rule_id]
         return [RuleConfig.from_dict({"rules": {self.rule_id: {"params": self.params(r)}}}, registry).resolved_params(spec) for r in range(1, len(self.rungs) + 1)]
@@ -98,7 +81,7 @@ def _ray(names: tuple[str, str], pairs) -> tuple[dict[str, int], ...]:
     return tuple({names[0]: a, names[1]: b} for a, b in pairs)
 
 
-# Các bậc chỉ dùng tham số "tối thiểu" (điều kiện dạng ≥ ngưỡng, hoặc ≤ ngưỡng với max_share) nên nhất quán đơn điệu; test kiểm tra tính lồng nhau trên lưu lượng ngẫu nhiên.
+# Các bậc chỉ dùng điều kiện dạng ≥ ngưỡng (hoặc ≤ với max_share) nên lồng nhau đơn điệu; test kiểm tra điều này.
 LADDERS: tuple[Ladder, ...] = (
     Ladder("brute_force", "brute_force", tuple({"threshold": v} for v in (3, 4, 5, 6, 8, 10, 15, 20, 30, 50)), default_rung=3),
     Ladder(
@@ -132,8 +115,8 @@ LADDERS: tuple[Ladder, ...] = (
     Ladder("scripted_client", "scripted_client", ({},), default_rung=1, note="không có tham số quét được (danh sách chuỗi công cụ cố định)"),
 )
 
-# Bậc thang không đưa vào hồ sơ cấu hình dù chọn được bậc, kèm lý do. Quyết định này được đưa ra sau khi thấy chúng không giữ được ngoài train (docs/rule-tuning.md mục 1 nói rõ điều đó và
-# đưa số liệu); lý do là cơ chế chứ không phải kết quả test: số tuyệt đối theo nhà mạng phụ thuộc lưu lượng, còn số ngày ngủ đông tăng theo tuổi của log.
+# Bậc thang không đưa vào hồ sơ cấu hình: số tuyệt đối theo nhà mạng phụ thuộc lưu lượng, còn số ngày
+# ngủ đông tăng theo tuổi của log (docs/rule-tuning.md mục 1).
 PROFILE_EXCLUDED = {
     "credential_stuffing/asn": "số lần sai và số tên tuyệt đối của một nhà mạng phụ thuộc lưu lượng của nó, mà lưu lượng thay đổi theo thời gian; cần điều kiện tương đối (tỉ lệ sai) chứ không phải ngưỡng tuyệt đối",
     "dormant_account_login": "số tài khoản đã có ≥ N ngày lịch sử tăng dần theo tuổi của log nên tỉ lệ khớp tăng dần: ngưỡng chọn trên đoạn đầu của log luôn quá lạc quan",
@@ -159,9 +142,6 @@ def ladder_by_name() -> dict[str, Ladder]:
     return {ladder.name: ladder for ladder in LADDERS}
 
 
-# ------------------------------------------------------------------------------------------------ thu thập: một lượt replay
-
-
 def collect_levels(
     rows: Iterable[tuple[int, LoginAttempt]],
     sample_row_ids: np.ndarray,
@@ -171,8 +151,9 @@ def collect_levels(
     progress=None,
     progress_every: int = 2_000_000,
 ) -> np.ndarray:
-    """Cho luồng `(row_id, lần thử)` theo thứ tự thời gian, trả mảng uint8 `(số bậc thang, số dòng mẫu)`: `[k, i]` = số bậc (từ 1) mà luật của bậc thang `k` còn khớp ở dòng mẫu thứ `i`
-    (thứ tự của `sample_row_ids`); 0 = không khớp ngay cả ở bậc lỏng nhất hoặc luật thiếu dữ liệu. Dòng ngoài mẫu chỉ được `observe`."""
+    """Trả mảng uint8 `(số bậc thang, số dòng mẫu)`: `[k, i]` là bậc cao nhất (từ 1) mà luật `k` còn khớp ở dòng i;
+    0 = không khớp hoặc thiếu dữ liệu. Dòng ngoài mẫu chỉ được `observe`.
+    """
     engine = RuleEngine() if engine is None else engine
     ids = np.asarray(sample_row_ids, dtype=np.int64)
     size = int(ids.max()) + 1 if len(ids) else 0
@@ -211,11 +192,8 @@ def save_levels(levels: np.ndarray, sample_row_ids: np.ndarray, ladders: Sequenc
     path.with_suffix(".ladders.json").write_text(json.dumps(definition, ensure_ascii=False, indent=1), encoding="utf-8")
 
 
-# ------------------------------------------------------------------------------------------------ khung dữ liệu và số đo
-
-
 def load_frame(levels_path: Path = LEVELS_PARQUET, ladders: Sequence[Ladder] = LADDERS) -> pd.DataFrame:
-    """Bảng mô hình (chỉ các cột cần), trọng số dân số và mức bậc thang của từng dòng, cùng dòng với khung đánh giá ML."""
+    """Bảng mô hình, trọng số dân số và mức bậc thang của từng dòng."""
     columns = ["row_id", "ts", "user_id", "stratum", "forced", "partition", "weight", "is_attack_ip", "is_ato", "in_warmup", "cur_success", "u_n_success"]
     df = pq.read_table(MODEL_TABLE_PARQUET, columns=columns).to_pandas()
     df = df.merge(pq.read_table(SAMPLE_PARQUET, columns=["row_id", "ip"]).to_pandas(), on="row_id", how="left")
@@ -228,7 +206,7 @@ def load_frame(levels_path: Path = LEVELS_PARQUET, ladders: Sequence[Ladder] = L
 
 
 class Part:
-    """Các mảng của một phân vùng (đã bỏ dòng warm-up) và phép đo tỉ lệ khớp / recall có trọng số dân số, đúng định nghĩa của `eval_tasks.attack_ip/<phân vùng>`."""
+    """Mảng của một phân vùng (đã bỏ warm-up) và phép đo tỉ lệ khớp/recall có trọng số như `eval_tasks.attack_ip`."""
 
     def __init__(self, frame: pd.DataFrame, part: str):
         mask = ((frame["partition"] == part) & ~frame["in_warmup"]).to_numpy()
@@ -244,7 +222,7 @@ class Part:
         self.den_recall = float(self.w[self.attack].sum())
 
     def metrics(self, flagged: np.ndarray) -> dict[str, float]:
-        """`flagged`: mảng bool theo thứ tự của phân vùng. fa10k = trọng số khớp trên dòng bình thường (mọi kết quả) / trọng số đăng nhập hợp lệ thành công x 10.000."""
+        """fa10k = trọng số khớp trên dòng bình thường / trọng số đăng nhập hợp lệ thành công × 10.000."""
         w = self.w
         return {
             "fa10k": float(w[flagged & self.normal].sum() / self.den_fa * 10_000) if self.den_fa else float("nan"),
@@ -254,7 +232,7 @@ class Part:
         }
 
     def ci(self, flagged: np.ndarray, n_boot: int = N_BOOT, seed: int = 0) -> dict[str, tuple[float, float]]:
-        """Khoảng tin cậy 95% (lấy mẫu lại theo cụm IP) của fa10k và recall."""
+        """Khoảng tin cậy 95% của fa10k và recall, lấy mẫu lại theo cụm IP."""
         codes, _ = pd.factorize(pd.Series(self.ip).fillna("?").to_numpy())
         n = codes.max() + 1
         by = lambda values: np.bincount(codes, weights=values, minlength=n)
@@ -270,7 +248,7 @@ class Part:
 
 
 class AtoSet:
-    """Các ca ATO (cả quá khứ lẫn tương lai) và số ca mà một mảng cờ bắt được; trọng số 1 (100% user có ATO được lấy mẫu)."""
+    """Các ca ATO và số ca một mảng cờ bắt được; trọng số 1."""
 
     def __init__(self, frame: pd.DataFrame):
         mask = (frame["is_ato"] & ~frame["in_warmup"]).to_numpy()
@@ -306,20 +284,18 @@ def rung_rows(frame: pd.DataFrame, ladder: Ladder, parts: Mapping[str, Part], at
 
 
 def select_rung(rows: Sequence[RungRow], budget: float, parts: Sequence[str] = ("train",)) -> int | None:
-    """Bậc lỏng nhất có fa10k ≤ ngân sách ở mọi phân vùng trong `parts` (mặc định chỉ train, quy trình đặt trước; `("train", "val")` là quy trình sửa, xem docs/rule-tuning.md mục 1);
-    None nếu ngay cả bậc chặt nhất vượt ngân sách (luật không dùng được ở ngân sách này)."""
+    """Bậc lỏng nhất có fa10k ≤ ngân sách ở mọi phân vùng trong `parts`; None nếu bậc chặt nhất vẫn vượt."""
     for row in rows:
         if all(row.by_part[part]["fa10k"] <= budget for part in parts):
             return row.rung
     return None
 
 
-# ------------------------------------------------------------------------------------------------ hồ sơ cấu hình
-
-
 def build_profile(selection: Mapping[str, int | None], ladders: Sequence[Ladder] = LADDERS, excluded: Mapping[str, str] = PROFILE_EXCLUDED) -> dict[str, Any]:
-    """`RuleConfig` JSON của bộ luật đã tinh chỉnh. Luật nhiều phạm vi gộp tham số của các bậc thang đã chọn; phạm vi không chọn được (hoặc thuộc `excluded`) thì bị tắt bằng cách đưa ngưỡng lên tối đa;
-    luật không còn phạm vi nào chuyển sang `shadow` (vẫn ghi nhận để đo, không tạo cảnh báo). Luật không có bậc thang giữ nguyên mặc định."""
+    """`RuleConfig` JSON của bộ luật đã tinh chỉnh.
+
+    Phạm vi không chọn được thì tắt bằng ngưỡng tối đa; luật không còn phạm vi nào chuyển sang `shadow`.
+    """
     selection = {name: (None if name in excluded else rung) for name, rung in selection.items()}
     by_rule: dict[str, list[Ladder]] = {}
     for ladder in ladders:
@@ -345,12 +321,9 @@ def build_profile(selection: Mapping[str, int | None], ladders: Sequence[Ladder]
 
 
 def _disable(ladder: Ladder, group: Sequence[Ladder]) -> dict[str, Any]:
-    """Tham số tắt phạm vi của `ladder`: chính là `fixed` của bậc thang KIA (tắt phạm vi này trong khi quét phạm vi kia)."""
+    """Tham số tắt phạm vi của `ladder` (chính là `fixed` của bậc thang kia)."""
     other = next(l for l in group if l is not ladder)
     return dict(other.fixed)
-
-
-# ------------------------------------------------------------------------------------------------ chạy
 
 
 def _progress(seen: int, ts: float, elapsed: float) -> None:

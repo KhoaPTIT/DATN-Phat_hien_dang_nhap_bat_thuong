@@ -1,4 +1,4 @@
-"""Hiệu chỉnh xác suất, hybrid "bất kỳ bộ phát hiện nào báo động" và chọn/chuyển ngưỡng."""
+"""Hiệu chỉnh xác suất, hybrid và chọn/chuyển ngưỡng."""
 
 import numpy as np
 import pandas as pd
@@ -48,7 +48,7 @@ def test_hybrid_score_grows_with_rarity_so_thresholds_transfer_across_scales():
     small_scale = _component("s", lambda f: f["x"].to_numpy(), rng.normal(0, 1, 20000))
     big_scale = _component("b", lambda f: 1000 * f["x"].to_numpy() + 50, rng.normal(0, 1, 20000) * 1000 + 50)
     frame = pd.DataFrame({"x": np.linspace(-2.5, 2.5, 50)})
-    # hai tập tham chiếu độc lập nên đuôi hiếm dao động do lấy mẫu; cùng hình dạng thì điểm hybrid phải gần nhau
+    # hai tập tham chiếu độc lập nên đuôi dao động do lấy mẫu; cùng hình dạng thì điểm phải gần nhau
     assert np.allclose(En.HybridMinTail([small_scale])(frame), En.HybridMinTail([big_scale])(frame), atol=0.3)
 
 

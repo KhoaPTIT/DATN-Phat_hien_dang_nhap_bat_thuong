@@ -14,7 +14,7 @@
 - **Quy mô:** 58 ngày; ~1,05 tỉ sự kiện xác thực. Sau khi chỉ giữ tài khoản người dùng (`U…@…`, bỏ tài khoản máy `C…$`, `SYSTEM`,
   `ANONYMOUS LOGON`…): 341.692.445 sự kiện, 12.414 người dùng; trong đó **125.885.289 lần đăng nhập** (`LogOn`) của 11.270 người dùng.
 - **Nhãn:** `redteam.txt`, 749 dòng (715 bộ (thời điểm, người dùng, máy nguồn, máy đích) khác nhau, 98 người dùng). Một sự kiện được gán
-  nhãn tấn công khi trùng đúng bộ bốn đó; **702 lần đăng nhập** khớp (316 ở ngày 1–12, 386 ở ngày 13–58). Nhãn chỉ dùng để đo, không dùng
+  nhãn tấn công khi trùng đúng bộ bốn đó; **702 lần đăng nhập** khớp (316 ở ngày 1-12, 386 ở ngày 13-58). Nhãn chỉ dùng để đo, không dùng
   để học.
 
 ## 2. Cách làm
@@ -42,48 +42,48 @@
 **Bộ chấm điểm** (không giám sát, điểm cao = bất thường hơn):
 
 - `isolation_forest`: Isolation Forest (200 cây, tham số mặc định, `random_state=0`) học trên 1.000.000 lần đăng nhập lấy ngẫu nhiên
-  của ngày 1–12; cùng họ mô hình với thành phần bất thường của `hybrid_cp2` và mô hình địa lý–thời gian của hệ thống.
+  của ngày 1-12; cùng họ mô hình với thành phần bất thường của `hybrid_cp2` và mô hình địa lý-thời gian của hệ thống.
 - `novelty_count`: tổng bốn cờ "mới" (`new_src + new_dst + new_auth + new_logon`): baseline kiểu luật, không học.
 - Từng đặc trưng một, để biết tín hiệu nào thật sự mang thông tin.
 
 **Cách chia và chỉ số: theo Tuor et al. 2018** (arXiv:1712.00557, công trình hay được trích trên đúng bộ dữ liệu này):
 
-- Ngày 1–12 là giai đoạn phát triển (mô hình học ở đây), **ngày 13–58 là tập kiểm tra**.
+- Ngày 1-12 là giai đoạn phát triển (mô hình học ở đây), **ngày 13-58 là tập kiểm tra**.
 - Hai mức: **từng sự kiện**, và **user-ngày** (điểm của một người dùng trong một ngày = điểm cao nhất trong ngày, như bài báo). User-ngày
   có tấn công: 57 ở giai đoạn phát triển, 119 ở tập kiểm tra.
 - Bài báo bỏ cuối tuần và ngày lễ. Dữ liệu đã ẩn ngày tháng nên nhận ra từ số lần đăng nhập mỗi ngày: số liệu có chu kỳ 7 ngày rõ ràng,
   cuối tuần = hai "thứ" có trung bình thấp nhất, ngày lễ = ngày thường dưới 70% trung vị ngày thường. Kết quả: 16 ngày cuối tuần
-  (4–5, 11–12, …, 53–54) và hai ngày lễ (20, 48). Mọi sự kiện red team đều rơi vào ngày thường.
+  (4-5, 11-12, …, 53-54) và hai ngày lễ (20, 48). Mọi sự kiện red team đều rơi vào ngày thường.
 - Chỉ số: AUC (khoảng tin cậy 95% bootstrap theo ca dương); **AvgPct**, "AP" của Tuor et al. là *average percentile*: với mỗi ca tấn
   công, thứ hạng phần trăm của điểm nó trong mọi điểm cùng ngày, lấy trung bình (không phải average precision); recall ở tỉ lệ báo
   nhầm 1%; và **"lọt top N mỗi ngày"**: nếu người phân tích mỗi ngày chỉ xem N user-ngày điểm cao nhất thì bắt được bao nhiêu phần trăm
   user-ngày bị tấn công (các ca bằng điểm xếp ngẫu nhiên). Mọi số đo có trọng số lấy mẫu, dùng chung bộ đo với RBA (`ml/rba/metrics.py`).
 
-## 3. Kết quả (tập kiểm tra ngày 13–58, bỏ cuối tuần/ngày lễ)
+## 3. Kết quả (tập kiểm tra ngày 13-58, bỏ cuối tuần/ngày lễ)
 
 **Mức user-ngày** (trung bình 8.260 người dùng hoạt động mỗi ngày thường, ~4 user-ngày bị tấn công mỗi ngày):
 
 | Bộ chấm | AUC [KTC 95%] | AvgPct | Lọt top 10 / 50 / 200 mỗi ngày |
 |---|---|---|---|
-| **Isolation Forest** | **0,873**[0,841–0,900] | 0,856 | 0% / 0% / 12,6% |
-| `novelty_count` (luật đếm cờ "mới") | 0,852 [0,816–0,887] | 0,830 | 0,0% / 0,2% / 5,0% |
-| `new_dst_1h` | 0,802 [0,760–0,841] | 0,787 | 0,8% / 9,2% / 24,1% |
-| `new_dst` | 0,789 [0,751–0,831] | 0,772 | 0,6% / 2,8% / 11,3% |
-| `new_src` | 0,771 [0,729–0,813] | 0,756 | 0,5% / 2,4% / 9,5% |
-| `events_1h` | 0,682 [0,627–0,747] | 0,678 | 4,2% / 10,9% / 17,1% |
-| `hour_rarity` | 0,588 [0,526–0,645] | 0,529 | 0% / 0% / 1,7% |
-| `new_auth` | 0,541 [0,516–0,570] | 0,530 | 0,3% / 1,3% / 5,2% |
+| **Isolation Forest** | **0,873**[0,841-0,900] | 0,856 | 0% / 0% / 12,6% |
+| `novelty_count` (luật đếm cờ "mới") | 0,852 [0,816-0,887] | 0,830 | 0,0% / 0,2% / 5,0% |
+| `new_dst_1h` | 0,802 [0,760-0,841] | 0,787 | 0,8% / 9,2% / 24,1% |
+| `new_dst` | 0,789 [0,751-0,831] | 0,772 | 0,6% / 2,8% / 11,3% |
+| `new_src` | 0,771 [0,729-0,813] | 0,756 | 0,5% / 2,4% / 9,5% |
+| `events_1h` | 0,682 [0,627-0,747] | 0,678 | 4,2% / 10,9% / 17,1% |
+| `hour_rarity` | 0,588 [0,526-0,645] | 0,529 | 0% / 0% / 1,7% |
+| `new_auth` | 0,541 [0,516-0,570] | 0,530 | 0,3% / 1,3% / 5,2% |
 
 **Mức từng sự kiện** (386 lần đăng nhập tấn công):
 
 | Bộ chấm | AUC [KTC 95%] | AvgPct | Recall @ báo nhầm 1% |
 |---|---|---|---|
-| Isolation Forest | 0,824 [0,793–0,852] | 0,849 | 31,4% |
-| `new_dst_1h` | **0,840**[0,820–0,863] | 0,834 | **41,2%** |
-| `novelty_count` | 0,696 [0,673–0,718] | 0,695 | 39,4% |
-| `hour_rarity` | 0,426 [0,407–0,451] | 0,443 | 2,1% |
+| Isolation Forest | 0,824 [0,793-0,852] | 0,849 | 31,4% |
+| `new_dst_1h` | **0,840**[0,820-0,863] | 0,834 | **41,2%** |
+| `novelty_count` | 0,696 [0,673-0,718] | 0,695 | 39,4% |
+| `hour_rarity` | 0,426 [0,407-0,451] | 0,443 | 2,1% |
 
-Giai đoạn phát triển (ngày 1–12, cùng phương án bỏ cuối tuần): Isolation Forest user-ngày AUC 0,776 [0,746–0,809], AvgPct 0,898; sự
+Giai đoạn phát triển (ngày 1-12, cùng phương án bỏ cuối tuần): Isolation Forest user-ngày AUC 0,776 [0,746-0,809], AvgPct 0,898; sự
 kiện AUC 0,848. Phương án giữ mọi ngày cho số gần như nhau (user-ngày Isolation Forest kiểm tra 0,887). Toàn bộ số trong
 `ml/artifacts/lanl/evaluation.json`.
 
@@ -95,7 +95,7 @@ kiện AUC 0,848. Phương án giữ mọi ngày cho số gần như nhau (user-
 | Tuor et al. 2018, Isolation Forest | 0,763 | 0,750 | - |
 | Tuor et al. 2018, RNN tốt nhất (BEM, mức từ) | 0,876 | 0,870 | - |
 | Tuor et al. 2018, RNN mức ký tự tốt nhất | - | - | 0,98 |
-| **Đồ án, Isolation Forest** | **0,873**[0,841–0,900] | 0,856 | 0,824 |
+| **Đồ án, Isolation Forest** | **0,873**[0,841-0,900] | 0,856 | 0,824 |
 | Đồ án, `novelty_count` | 0,852 | 0,830 | 0,696 |
 
 **Đọc bảng này thế nào: không phải so sánh "cùng điều kiện":**
@@ -152,7 +152,7 @@ user-ngày Isolation Forest 0,889 (mọi ngày), lần cuối 0,887.
   sử tài khoản mang nhiều thông tin hơn vector đếm theo ngày; và cả hai đều cách xa mức dùng được để báo động tự động.
 - **"Recall 12,6% ở top 200 thì có ích gì?"**: Đó là giới hạn chung của phát hiện không giám sát trên log xác thực với tỉ lệ tấn công
   ~0,05% user-ngày; vì vậy hệ thống kết hợp luật (hành động tối thiểu), ML (bằng chứng) và phản hồi của người phân tích.
-- **"Có dùng nhãn để học không?"**: Không. Nhãn red team chỉ dùng để đo; Isolation Forest học trên ngày 1–12 có lẫn cả tấn công, như
+- **"Có dùng nhãn để học không?"**: Không. Nhãn red team chỉ dùng để đo; Isolation Forest học trên ngày 1-12 có lẫn cả tấn công, như
   bài báo.
 - **"Lấy mẫu 20% người dùng có làm sai số không?"**: Mọi người dùng bị tấn công đều được giữ; người dùng còn lại chọn bằng băm tên
   (không theo kết quả), trọng số 5. Khoảng tin cậy bootstrap chỉ tính dao động của ca dương, không tính dao động do lấy mẫu người dùng.

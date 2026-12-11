@@ -1,6 +1,6 @@
 # Một sự cố = một cảnh báo, một điểm rủi ro
 
-> **Ghi chép theo thời điểm**: mô tả và số đo lúc đó, giữ để truy vết; hệ thống đã thay đổi ở các MR sau (đến). Bản hiện hành: [`architecture.md`](architecture.md) · mục lục tài liệu: [`README.md`](README.md).
+> **Ghi chép theo thời điểm**: mô tả thiết kế và số đo tại thời điểm thực hiện; hệ thống đã thay đổi sau đó. Bản hiện hành: [`architecture.md`](architecture.md) · mục lục: [`README.md`](README.md).
 
 (một bộ luật) và (một lớp ML), một lần đăng nhập đã chỉ có **một** điểm và **một** hành động, nhưng dữ liệu
 và giao diện vẫn mang dấu vết của năm cơ chế cũ: hai cột điểm song song trên `login_events`, cột `alert_type` với sáu giá
@@ -20,7 +20,7 @@ migration [`7d2c1e5a9b30`](../backend/alembic/versions/7d2c1e5a9b30_mr23_one_inc
 | 1. Ghi lần thử + ngữ cảnh | `_record_attempt`, `build_login_context` | GeoIP, ASN, User-Agent; lịch sử tài khoản/IP/ASN dựng một lần |
 | 2. Luật | `build_rule_engine(...).evaluate` | 19 luật v2; luật xác định mang hành động tối thiểu |
 | 3. Mô hình | `_score_models` | `hybrid_cp2` + mô hình địa lý-thời gian (`ml_geo`, chỉ khi qua cổng cold-start -) |
-| 4. Gộp điểm | `_combine` | một điểm 0–100 + một hành động; ngưỡng riêng của tài khoản nếu có |
+| 4. Gộp điểm | `_combine` | một điểm 0-100 + một hành động; ngưỡng riêng của tài khoản nếu có |
 | 5. Hành động | `_raise_incident`, `_respond`, `_correlate_campaign` | một sự cố = một cảnh báo; step_up/lock; chiến dịch |
 
 Lần đăng nhập thành công cập nhật hồ sơ tài khoản (baseline giờ, thiết bị/vị trí quen) **sau** khi chấm, chỉ đặc trưng của
@@ -115,7 +115,7 @@ DB dev dùng chung cho cả hai phiên bản (mọi thay đổi rollback), hai l
 | tài khoản mới, IP Việt Nam | 87,3 / 103,8 | 102,7 / 126,7 | 116,6 / 137,0 | 116,9 / 126,1 |
 | dò mật khẩu alice (thất bại, có cảnh báo) | 95,7 / 107,9 | 108,8 / 128,0 | 116,7 / 127,9 | 119,6 / 134,8 |
 
-Chênh lệch giữa hai phiên bản trong cùng lượt là 0–15 ms, nằm trong biên dao động giữa hai lượt (lượt 2 chậm hơn lượt 1 khoảng
+Chênh lệch giữa hai phiên bản trong cùng lượt là 0-15 ms, nằm trong biên dao động giữa hai lượt (lượt 2 chậm hơn lượt 1 khoảng
 12 ms ở **cả hai** phiên bản): **không đo được thay đổi độ trễ** do Ba SAVEPOINT mỗi lần thử chỉ thêm vài lượt hỏi đáp
 cục bộ. Không đo lại qua HTTP: phần ngoài pipeline (bcrypt ~230 ms) không đổi.
 
@@ -161,4 +161,4 @@ cục bộ. Không đo lại qua HTTP: phần ngoài pipeline (bcrypt ~230 ms) k
 - `test_alert_intelligence.py`: `Incident` (đỉnh điểm, hành động chỉ tăng, hợp bằng chứng, lần thử quyết định, dựng lại từ hàng
   `Alert`, cảnh báo cũ), bằng chứng JSON-an toàn, họ theo luật đã ép, độ dài tên họ.
 - `test_ml_features.py`: so khớp đặc trưng thật/train. `test_events_filter.py`: lọc theo hành động, `action_bands`, một điểm.
-- 23 test pipeline– và các test router/feedback sửa theo luồng mới (không còn `alert_type`, cột điểm cũ).
+- 23 test pipeline- và các test router/feedback sửa theo luồng mới (không còn `alert_type`, cột điểm cũ).

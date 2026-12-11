@@ -1,5 +1,4 @@
-"""Độ lệch miền của `hybrid_cp2` (`ml/corpus/calibrate_ml.py`): Δ = phân vị lưu lượng hợp lệ của hệ thống − phân vị
-hợp lệ của RBA, chỉ dùng lưu lượng hợp lệ, không âm, khoảng tin cậy theo biến thể; hồ sơ đang dùng mang Δ có nguồn."""
+"""Độ lệch miền của `hybrid_cp2`: Δ = phân vị lưu lượng hợp lệ của hệ thống − phân vị của RBA, không âm."""
 
 import numpy as np
 import pytest
@@ -36,7 +35,7 @@ def test_replay_uses_the_profile_shift_and_can_isolate_the_model():
     profile = HybridProfile(RuleWeights(), ActionBands(32, 58, 70), MonotonicCalibrator((0.0, 5.0), (0.0, 1.0)))
     record = [_variant("benign", [_step(2.0, hits=("tor_exit",)), _step(2.0, success=False)])]
     shifted = HybridProfile(profile.weights, profile.bands, profile.ml_calibration, MlDomainShift(success=2.0))
-    assert cm.replay(record, profile, with_rules=False) == [["alert", "alert"]]  # 0,4 ≥ 0,32
+    assert cm.replay(record, profile, with_rules=False) == [["alert", "alert"]]
     assert cm.replay(record, shifted, with_rules=False) == [["allow", "alert"]]  # chỉ lần thành công được trừ Δ
 
 
@@ -56,7 +55,7 @@ def test_the_shipped_profile_carries_a_measured_domain_shift():
 
 
 def test_rerunning_the_rba_calibration_keeps_the_domain_shift(tmp_path, monkeypatch):
-    """`python -m ml.rba.hybrid_calibrate` ghi lại hồ sơ, không được xoá độ lệch miền và trọng số."""
+    """Chạy lại `ml.rba.hybrid_calibrate` không được xoá độ lệch miền và trọng số."""
     import json
 
     from ml.rba import hybrid_calibrate

@@ -1,13 +1,6 @@
-"""Tín hiệu từ "cửa" của `POST /login` và `POST /login/verify-otp` cho rule engine v2.
+"""Ghi lần thử bị từ chối vì đang khoá và lần nhập sai OTP vào bộ đếm cho luật `blocked_retry`, `otp_guessing`.
 
-Hai loại lần thử không đi qua pipeline phát hiện:
-  - lần thử bị từ chối NGAY vì tài khoản/IP đang bị khoá (trả 423 trước cả bước kiểm tra mật khẩu, chỉ ghi audit);
-  - lần nhập sai mã OTP (chỉ tăng bộ đếm của từng mã).
-Ở đây chúng được ghi vào chính bộ đếm cửa sổ thời gian mà luật đọc (`app/detection/engine/indexes.py`), kèm audit, luật `blocked_retry` và
-`otp_guessing` chấm ở lần đăng nhập kế tiếp đi qua pipeline. Bộ chạy bộ dữ liệu có nhãn (`ml/corpus/run.py`) gọi đúng các hàm này để tái hiện
-cửa của `/login`, nên số đo không phải một bản sao logic.
-
-Không bao giờ chặn luồng đăng nhập: lỗi ghi bộ đếm (Redis) chỉ ghi log, tín hiệu bị lỡ, không phải từ chối người dùng.
+Lỗi ghi bộ đếm (Redis) chỉ ghi log, không chặn đăng nhập.
 """
 
 from __future__ import annotations
@@ -29,20 +22,19 @@ logger = logging.getLogger("gate")
 
 
 def blocking_entry(db: Session, *, username: str, ip: str, at: datetime) -> BlockEntry | None:
-    """Mục khoá còn hiệu lực ở thời điểm `at` chặn lần thử này (theo IP, dải, tên đăng nhập, không tra ASN ở cửa vì cần GeoIP; khối theo ASN
-    vẫn bị bắt trong pipeline qua luật `blocklist_hit`)."""
+    """Mục khoá còn hiệu lực theo IP, dải hoặc tên đăng nhập. Chặn theo ASN do luật `blocklist_hit` xử lý."""
     return refresh_blocklist(db).match(LoginAttempt(ts=at.timestamp(), username=username, success=False, ip=ip))
 
 
 def _record(action, what: str) -> None:
     try:
         action(RedisStore(rate_counter.redis_client))
-    except Exception:  # noqa: BLE001 — xem docstring module
+    except Exception:  # noqa: BLE001 - xem docstring module
         logger.exception("không ghi được bộ đếm %s — luật tương ứng sẽ thiếu lần thử này", what)
 
 
 def reject_blocked(db: Session, *, username: str, ip: str, entry: BlockEntry, at: datetime) -> None:
-    """Ghi một lần thử bị từ chối vì đang bị khoá: audit (như) + bộ đếm `blk:u`/`blk:ip` cho luật `blocked_retry`."""
+    """Ghi lần thử bị từ chối vì đang khoá vào audit và bộ đếm `blk:u`/`blk:ip`."""
     db.add(AuditLog(
         actor="system", action="reject_blocked_login", target_type="blocklist", target_id=None,
         detail={"username": username, "ip": ip, "blocklist_kind": entry.kind, "blocklist_value": entry.value},
@@ -52,12 +44,12 @@ def reject_blocked(db: Session, *, username: str, ip: str, entry: BlockEntry, at
 
 
 def record_otp_failure(user_id: int, at: datetime) -> None:
-    """Một lần nhập sai mã OTP của tài khoản `user_id`, bộ đếm `otpf:u` cho luật `otp_guessing`."""
+    """Ghi một lần nhập sai OTP vào bộ đếm `otpf:u`."""
     _record(lambda store: K.record_otp_failure(store, str(user_id), at.timestamp()), "otpf")
 
 
 def otp_failed(db: Session, *, challenge_id: int, user_id: int, attempts: int, reason: str, at: datetime) -> None:
-    """Lần gửi mã OTP thất bại ở `POST /login/verify-otp`: audit (để quản trị viên thấy ai đang đoán mã) + bộ đếm."""
+    """Ghi audit và bộ đếm cho lần nhập sai OTP ở `POST /login/verify-otp`."""
     db.add(AuditLog(
         actor="system", action="verify_otp_failed", target_type="otp_challenge", target_id=challenge_id,
         detail={"user_id": user_id, "attempts": attempts, "reason": reason},

@@ -21,7 +21,7 @@ export default function AdminLoginPanel() {
       .then((res) => {
         if (cancelled) return;
         setAttempts(res.data);
-        setError(null); // lỗi tạm thời không được dính lại sau lần tải thành công
+        setError(null); // xoá lỗi của lần tải trước
       })
       .catch(() => {
         if (!cancelled) setError("Không tải được nhật ký đăng nhập quản trị.");

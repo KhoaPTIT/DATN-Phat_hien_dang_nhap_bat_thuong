@@ -1,5 +1,4 @@
-"""Ô lọc "Loại tấn công" ở dashboard liệt kê sẵn tên loại do mô hình học máy gợi ý (frontend/src/services/risk.js). Bộ lọc
-so khớp chính xác, nên danh sách đó phải trùng từng chữ với tên backend ghi vào alerts.attack_family."""
+"""Danh sách "Loại tấn công" ở frontend phải trùng từng chữ với tên backend ghi vào alerts.attack_family."""
 
 import re
 from pathlib import Path

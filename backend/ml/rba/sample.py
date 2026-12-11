@@ -1,22 +1,7 @@
-"""Lấy mẫu theo user + gán phân vùng train/val/test cho bộ RBA.
+"""Lấy mẫu theo user và gán phân vùng train/val/test cho bộ RBA (chạy sau `ml.rba.etl`).
 
-Chạy (sau `python -m ml.rba.etl`):
-    cd backend
-    venv\\Scripts\\python.exe -m ml.rba.sample
-
-Nguyên tắc:
-- Lấy mẫu theo USER và giữ nguyên toàn bộ lịch sử của user được chọn, đặc trưng
-  theo user (mới lạ, tần suất) cần lịch sử đầy đủ; cắt bớt sự kiện sẽ làm sai.
-- Đủ 100% user có ATO (138 user), đây là mẫu hiếm nhất, không được bỏ sót.
-- Phân tầng theo mức hoạt động vì ~40% user chỉ có 1 lần đăng nhập; lấy ngẫu
-  nhiên đều sẽ áp đảo bởi nhóm ít thông tin nhất.
-- Hai "user" khổng lồ bị loại khỏi mẫu (không phải người dùng thật): một là "thùng
-  chứa" các lần thử vào tài khoản không tồn tại (14 triệu sự kiện, 0% thành công,
-  2 triệu IP), một là client tự động thử lại liên tục (70 nghìn sự kiện, 0% thành
-  công, 4 IP). Chúng vẫn nằm trong file Parquet đầy đủ để tính đặc trưng cấp
-  IP/ASN.
-- `ua` được thay bằng `ua_hash`: chỉ cần biết "cùng/khác chuỗi UA", không cần
-  giữ ~150 ký tự × hàng triệu dòng trong bộ nhớ.
+Giữ nguyên toàn bộ lịch sử của user được chọn vì đặc trưng theo user cần lịch sử đầy đủ.
+Chi tiết: docs/rba-data-card.md.
 """
 
 from __future__ import annotations
@@ -57,7 +42,7 @@ def pick_users(
     seed: int = RANDOM_SEED,
     mega_min: int = MEGA_USER_MIN_EVENTS,
 ) -> pd.DataFrame:
-    """user_stats cần cột user_id, n_events, n_ato. Trả các user được chọn kèm stratum/sample_rate/forced."""
+    """`user_stats` cần cột user_id, n_events, n_ato; trả user được chọn kèm stratum/sample_rate/forced."""
     stats = user_stats.sort_values("user_id").reset_index(drop=True)
     stats = stats[stats["n_events"] < mega_min].copy()
     stats["stratum"] = stats["n_events"].map(stratum_of)
@@ -117,14 +102,14 @@ def build_sample(
 
 
 def verify_and_summarize(df: pd.DataFrame, expected_events: int, picked: pd.DataFrame, mega: pd.DataFrame) -> dict:
-    """Kiểm tra các bất biến rồi tóm tắt. Vi phạm bất kỳ bất biến nào -> AssertionError."""
+    """Kiểm tra các bất biến rồi tóm tắt; vi phạm thì AssertionError."""
     assert len(df) == expected_events, "mẫu thiếu/thừa sự kiện so với lịch sử đầy đủ của các user được chọn"
     assert df["user_id"].nunique() == len(picked), "có user được chọn nhưng không có dòng nào"
     assert df["user_id"].isin(mega["user_id"]).sum() == 0, "user khổng lồ lọt vào mẫu"
 
     kept = df[df["partition"].isin(splits.PARTITIONS)]
     attack_ips = {p: set(kept.loc[(kept["partition"] == p) & kept["is_attack_ip"], "ip"]) for p in splits.PARTITIONS}
-    # "late" dùng chung nhóm IP với "test" nên chỉ so với train/val (cả hai chỉ để đánh giá)
+    # "late" dùng chung nhóm IP với "test" nên chỉ so với train/val
     for a, b in (("train", "val"), ("train", "test"), ("val", "test"), ("train", "late"), ("val", "late")):
         overlap = attack_ips[a] & attack_ips[b]
         assert not overlap, f"IP tấn công trùng giữa {a} và {b}: {len(overlap)} IP"

@@ -1,12 +1,6 @@
-"""Sinh danh mục luật (docs/rule-catalog.md) tự động từ sổ đăng ký luật:
+"""Sinh docs/rule-catalog.md từ sổ đăng ký luật (`--write` ghi tệp, `--check` báo lỗi nếu tệp đã lỗi thời).
 
-    cd backend
-    venv\\Scripts\\python.exe -m app.detection.engine.catalog # in ra màn hình
-    venv\\Scripts\\python.exe -m app.detection.engine.catalog --write # ghi docs/rule-catalog.md
-    venv\\Scripts\\python.exe -m app.detection.engine.catalog --check # thoát mã 1 nếu tệp trong docs/ đã lỗi thời (dùng cho CI)
-
-Không sửa tay tệp docs/rule-catalog.md: mọi thứ trong đó (mã, mô tả, mức, MITRE, tham số và mặc định, dữ liệu cần, chế độ) lấy từ chính khai báo `@rule(...)`,
-nên tài liệu không thể lệch khỏi mã. tests/test_rule_engine_catalog.py kiểm tra điều đó.
+Không sửa tay tệp này: nội dung lấy từ khai báo `@rule(...)`.
 """
 
 from __future__ import annotations
@@ -16,7 +10,7 @@ from collections import defaultdict
 from pathlib import Path
 from typing import Any, Mapping
 
-import app.detection.engine  # noqa: F401 — nạp module để các luật tự đăng ký
+import app.detection.engine  # noqa: F401 - nạp module để các luật tự đăng ký
 from app.detection.engine.registry import CATEGORIES, NEEDS, REGISTRY, TECHNIQUES, Param, RuleSpec
 
 DOC_PATH = Path(__file__).resolve().parents[4] / "docs" / "rule-catalog.md"
@@ -26,7 +20,7 @@ MIN_ACTION_VI = {"alert": "`alert` (cảnh báo)", "step_up": "`step_up` (xác t
 
 
 def fmt_value(value: Any) -> str:
-    """Giá trị mặc định viết đúng như trong tệp cấu hình JSON (dấu chấm thập phân)."""
+    """Giá trị mặc định viết như trong tệp cấu hình JSON."""
     if isinstance(value, bool):
         return "true" if value else "false"
     if isinstance(value, tuple):
@@ -34,14 +28,14 @@ def fmt_value(value: Any) -> str:
         return f"{shown}, … ({len(value)} mục)" if len(value) > 8 else shown
     if isinstance(value, float):
         return f"{value:g}"
-    return str(value)  # số nguyên viết liền, đúng như trong tệp JSON
+    return str(value)
 
 
 def fmt_range(param: Param) -> str:
     if param.minimum is None and param.maximum is None:
         return "—"
     def number(v: float) -> str:
-        return str(int(v)) if float(v).is_integer() else f"{v:g}"  # 1e+06 khó đọc: số nguyên viết liền
+        return str(int(v)) if float(v).is_integer() else f"{v:g}"  # 1e+06 khó đọc nên viết liền
 
     low = "" if param.minimum is None else number(param.minimum)
     high = "" if param.maximum is None else number(param.maximum)

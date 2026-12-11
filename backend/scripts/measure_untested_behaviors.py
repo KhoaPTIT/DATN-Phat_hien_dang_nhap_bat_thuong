@@ -1,16 +1,4 @@
-"""Đo trực tiếp 7 hành vi còn "chưa đo" trong docs/behavior-coverage-matrix.md, dùng lại hạ tầng kịch bản có sẵn
-(`ml/attack_scenarios.py` + `scripts/attack_scenario_runner.py`).
-
-Không đụng tới 5 luật ở chế độ shadow bằng cách chỉ đếm Alert (shadow không tự tạo alert riêng, đó là thiết kế, không
-phải lỗi, đã xác nhận cho `rare_network_login`). Mỗi kịch bản đo hai thứ riêng biệt:
-  1. "Luật có khớp không", gọi thẳng `build_rule_engine(...).evaluate(attempt, record=False)` trên đúng
-     `LoginEvent` cuối cùng vừa ghi (đọc lại từ DB, record=False nên không đếm trùng), trả lời đúng câu hỏi
-     "logic của luật có đúng không", độc lập với việc luật đó enforce hay shadow.
-  2. "Có tạo alert nhìn thấy được không", qua chính pipeline thật (`run_detection_pipeline`), giống.
-Hai kết quả có thể khác nhau (luật khớp nhưng không alert) với luật shadow, đó là kết quả đúng, không phải bug.
-
-Chạy: cd backend && venv\\Scripts\\python.exe -m scripts.measure_untested_behaviors
-"""
+"""Đo 7 hành vi chưa có số đo trong docs/behavior-coverage-matrix.md: luật có khớp không và có tạo alert không."""
 
 from __future__ import annotations
 
@@ -41,7 +29,7 @@ from scripts.attack_scenario_runner import (
 
 REPORT_PATH = Path(__file__).resolve().parents[2] / "docs" / "untested-behaviors-measured.md"
 
-# IP công KHAI thật, lấy trực tiếp từ các danh sách đã tải (backend/threat_intel/), không bịa.
+# IP lấy từ danh sách trong backend/threat_intel/.
 TOR_EXIT_IP = "171.25.193.25"  # dòng đầu backend/threat_intel/tor_exit_ips.txt
 DATACENTER_IP = "1.12.0.1"  # trong dải 1.12.0.0/14, dòng đầu backend/threat_intel/datacenter_cidrs.txt
 VPN_IP = "2.26.157.1"  # trong dải 2.26.157.0/24, dòng đầu backend/threat_intel/vpn_cidrs.txt
@@ -52,16 +40,14 @@ GOOGLEBOT_UA = "Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/b
 class RuleCheckOutcome:
     rule_id: str
     behavior: str
-    rule_matched: bool  # Evaluation.hits có rule_id này không (record=False, không đếm trùng)
+    rule_matched: bool  # record=False để không đếm trùng
     finding_message: str | None
-    visible_alert: bool  # pipeline thật có tạo Alert nào không (total_alerts > 0)
+    visible_alert: bool  # pipeline có tạo Alert nào không
     mechanisms: list[str]
 
 
 def _rule_fired_on_last_event(session_factory, *, before_iso_offset_s: float) -> dict[str, bool]:
-    """Gọi thẳng build_rule_engine trên đúng LoginAttempt của dòng LoginEvent cuối cùng, record=False (không ghi lại
-    chỉ mục/lịch sử, đã được chính pipeline thật ghi khi chạy _run_login). Trả {rule_id: đã khớp} cho mọi luật khớp,
-    không chỉ luật đang quan tâm, tiện kiểm tra chéo."""
+    """Chấm LoginEvent cuối bằng build_rule_engine với record=False; trả {rule_id: đã khớp}."""
     from app.detection.engine.types import LoginAttempt
     from app.detection.rule_engine_runtime import build_rule_engine
     from app.models import LoginEvent
@@ -109,12 +95,8 @@ def _run_and_check(spec: ScenarioSpec, rule_id: str, behavior: str) -> RuleCheck
     )
 
 
-# --------------------------------------------------------------------------------------------- 7 kịch bản còn thiếu
-
-
 def scenario_bot_user_agent() -> ScenarioSpec:
-    """bot_user_agent: không cần lịch sử, không check a.success, chỉ cần device_type phân tích ra "bot". Dùng UA
-    Googlebot thật, đã xác nhận `user_agents.parse(...).is_bot == True` trước khi dùng."""
+    """bot_user_agent: UA Googlebot cho device_type "bot"."""
     return ScenarioSpec(
         id="bot_ua_check", title="User-Agent là bot", description="1 lần thử với UA Googlebot thật.",
         rule_hint="bot_user_agent", victim_usernames=(),
@@ -123,8 +105,7 @@ def scenario_bot_user_agent() -> ScenarioSpec:
 
 
 def scenario_regular_rhythm() -> ScenarioSpec:
-    """regular_rhythm (shadow): 10 lần sai cùng IP, cách nhau đúng 10 giây (cv=0, dưới ngưỡng max_cv=0.15;
-    mean=10s dưới ngưỡng max_mean_interval_s=30)."""
+    """regular_rhythm (shadow): 10 lần sai cùng IP cách đúng 10 giây (cv=0, mean=10s)."""
     attempts = tuple(
         AttemptSpec(username="victim_rhythm", success=False, ip=ALIBABA_CN_IP, offset_s=i * 10.0, user_agent=CHROME_UA)
         for i in range(10)
@@ -136,7 +117,7 @@ def scenario_regular_rhythm() -> ScenarioSpec:
 
 
 def scenario_tor_exit() -> ScenarioSpec:
-    """tor_exit: chỉ cần IP nằm trong danh sách Tor thật đã tải."""
+    """tor_exit: IP nằm trong danh sách Tor đã tải."""
     return ScenarioSpec(
         id="tor_exit_check", title="Đăng nhập từ Tor exit node", description="1 lần thử từ IP Tor exit node thật.",
         rule_hint="tor_exit", victim_usernames=(),
@@ -176,7 +157,7 @@ def scenario_multi_context_simultaneous() -> ScenarioSpec:
 
 
 def scenario_country_hop() -> ScenarioSpec:
-    """country_hop (shadow): 1 username bị thử từ 3 quốc gia khác nhau trong 24h (thành công hoặc thất bại đều tính)."""
+    """country_hop (shadow): 1 username bị thử từ 3 quốc gia trong 24h."""
     victim = "victim_countryhop"
     attack = (
         AttemptSpec(username=victim, success=False, ip=HANOI_FPT_IP, offset_s=0, user_agent=CHROME_UA),
@@ -202,8 +183,7 @@ CHECKS = (
 
 
 def _calibrated_weight(rule_id: str) -> tuple[float, bool, int]:
-    """(trọng số, đã hiệu chỉnh?, cỡ mẫu val) của `rule_id` trong hồ sơ hybrid đang dùng thật, giải thích tại SAO một
-    luật khớp nhưng không alert (trọng số quá thấp một mình), không chỉ vì "shadow"."""
+    """(trọng số, đã hiệu chỉnh?, cỡ mẫu val) của `rule_id`, để giải thích vì sao luật khớp mà không có alert."""
     import json
 
     profile = json.loads(Path("app/detection/hybrid/profiles/rba_calibrated.json").read_text(encoding="utf-8"))

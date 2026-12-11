@@ -1,4 +1,4 @@
-"""Công cụ kiểm định dấu vân tay của kẻ tấn công mô phỏng: phải bắt được lối tắt và không báo động giả."""
+"""Kiểm định dấu vân tay: phải bắt được lối tắt và không báo động giả."""
 
 import numpy as np
 import pandas as pd
@@ -9,7 +9,7 @@ from ml.rba.features import FEATURE_GROUPS, FEATURE_NAMES
 
 def make_world(seed=0, n_legit=6000, per_type=300):
     rng = np.random.default_rng(seed)
-    def draw(n):  # cùng một phân phối cho người thật và kẻ tấn công; `cur_success` và `u_n_success` cũng là đặc trưng
+    def draw(n):  # cùng phân phối cho người thật và kẻ tấn công
         frame = pd.DataFrame(rng.normal(size=(n, len(FEATURE_NAMES))).astype("float32"), columns=FEATURE_NAMES)
         frame["cur_success"] = 1.0
         frame["u_n_success"] = np.abs(rng.normal(size=n)).astype("float32") + 1.0  # tài khoản đã có lịch sử
@@ -52,7 +52,7 @@ def test_audit_only_uses_legit_successful_logins_of_accounts_with_history():
     legit, attackers = make_world(seed=1, n_legit=3000, per_type=150)
     poisoned = legit.iloc[:1000].copy()
     poisoned["u_n_success"] = 0.0  # tài khoản chưa có lịch sử: không phải âm tính hợp lệ của bài kiểm định
-    poisoned["rare_asn"] += 5.0  # nếu bị dùng làm âm tính sẽ làm nhiễu nhóm rarity
+    poisoned["rare_asn"] += 5.0
     frame = pd.concat([legit.iloc[1000:], poisoned])
     kept = frame[(frame["u_n_success"] >= 1)]
     assert len(kept) == 2000
@@ -70,7 +70,7 @@ def test_markdown_renderers_cover_every_group_and_the_top_features():
 
 
 def test_conditional_audit_finds_a_fingerprint_that_only_shows_among_new_ip_logins():
-    """Kẻ tấn công luôn dùng IP mới; đăng nhập hợp lệ chỉ 40% dùng IP mới và có lịch sử IP khác hẳn, trộn hai nhóm hợp lệ thì trông giống kẻ tấn công."""
+    """Kẻ tấn công luôn dùng IP mới, đăng nhập hợp lệ chỉ 40%: dấu vân tay chỉ lộ khi so riêng nhóm dùng IP mới."""
     legit, attackers = make_world(seed=5, n_legit=8000, per_type=400)
     rng = np.random.default_rng(5)
     legit["new_ip"] = (rng.random(len(legit)) < 0.4).astype("float32")
@@ -82,7 +82,7 @@ def test_conditional_audit_finds_a_fingerprint_that_only_shows_among_new_ip_logi
     marginal = Au.audit(legit, attackers, ("test",), negatives=8000)
     conditional = Au.audit(legit, attackers, ("test",), negatives=8000, condition="new_ip")
     assert marginal["auc"].loc["targeted", "infra_ip"] < 0.6  # kiểm định tổng thể không thấy gì
-    assert conditional["auc"].loc["targeted", "infra_ip"] > 0.65  # so với đăng nhập cùng dùng IP mới thì lộ (lý thuyết ≈ 0,76; mẫu nhỏ, chấm trên user giữ lại)
+    assert conditional["auc"].loc["targeted", "infra_ip"] > 0.65  # so với đăng nhập cùng dùng IP mới thì lộ (lý thuyết ≈ 0,76)
     assert conditional["top"]["targeted"][0][0] == "ip_prior_attempts_all"
     assert conditional["auc"].loc["targeted", "n"] == 400 == marginal["auc"].loc["targeted", "n"]  # mọi đăng nhập giả đều dùng IP mới
     for group in set(Au.GROUPS) - {"infra_ip"}:

@@ -1,19 +1,7 @@
-"""Kho cửa sổ thời gian cho rule engine v2: đếm sự kiện và giá trị khác nhau trong một khoảng thời gian gần đây.
+"""Kho cửa sổ thời gian cho rule engine v2: đếm sự kiện (`log_*`) và giá trị khác nhau (`set_*`) trong khoảng gần đây.
 
-Hai loại khoá:
-  - nhật ký (`log_*`): mỗi lần `log_add` thêm một mốc thời gian; hỏi "có bao nhiêu mốc sau thời điểm `since`" và "N mốc gần nhất".
-    Dùng để đếm số lần thất bại của một tài khoản/IP và để đo độ đều của nhịp thử.
-  - tập (`set_*`): mỗi giá trị chỉ xuất hiện một lần, nhớ lần thấy cuối cùng; hỏi "có bao nhiêu giá trị khác nhau được thấy sau `since`".
-    Dùng để đếm tên đăng nhập / IP / User-Agent khác nhau (cùng cách với `rate_counter.record_credential_stuffing_attempt`).
-
-Cửa sổ là (since, hiện tại], mốc đúng bằng `since` không được tính, giống các cửa sổ ở ml/rba/features.py. Thời gian luôn là thời gian của sự kiện
-(replay log cũ phải cho cùng kết quả), và các lần `*_add` của cùng một khoá phải đến theo thứ tự thời gian không giảm (luồng thật và replay đều thế).
-
-Hai cài đặt cho cùng một hợp đồng (tests/test_rule_engine_state.py chạy cả hai với cùng một bộ test):
-  - `MemoryStore`: trong bộ nhớ, dùng cho replay và test. Truy vấn nhật ký O(log n) (tìm nhị phân); truy vấn tập chạy từ mốc mới nhất lùi về và dừng
-    khi đủ `cap` (luật chỉ cần biết "≥ ngưỡng"), nên chi phí mỗi sự kiện bị chặn bởi ngưỡng chứ không bởi độ dài cửa sổ, IP tấn công có hàng chục
-    nghìn sự kiện mỗi ngày vẫn replay được.
-  - `RedisStore`: cho luồng thật, sorted set của Redis (ZADD/ZCOUNT), dùng tiền tố khoá riêng `rule:` để không đụng khoá của rate_counter.py.
+Có hai bản cài đặt cùng ngữ nghĩa: `MemoryStore` cho replay/test và `RedisStore` (sorted set) cho luồng thật.
+Thời gian luôn là thời gian của sự kiện, không phải giờ hệ thống.
 """
 
 from __future__ import annotations
@@ -31,7 +19,7 @@ _EXPIRE_SLACK_SECONDS = 60
 class WindowStore(ABC):
     @abstractmethod
     def log_add(self, key: str, ts: float, ttl: float) -> None:
-        """Thêm một mốc thời gian vào nhật ký `key`; mốc cũ hơn `ttl` giây so với `ts` bị bỏ."""
+        """Thêm mốc thời gian vào nhật ký `key`; mốc cũ hơn `ttl` giây so với `ts` bị bỏ."""
 
     @abstractmethod
     def log_count(self, key: str, since: float) -> int:
@@ -43,7 +31,7 @@ class WindowStore(ABC):
 
     @abstractmethod
     def set_add(self, key: str, ts: float, value: str, ttl: float) -> None:
-        """Ghi nhận thấy `value` lúc `ts` (giá trị đã có thì cập nhật lần thấy cuối)."""
+        """Ghi nhận thấy `value` lúc `ts`; giá trị đã có thì cập nhật lần thấy cuối."""
 
     @abstractmethod
     def set_count(self, key: str, since: float, cap: int | None = None) -> int:
@@ -55,15 +43,15 @@ class WindowStore(ABC):
 
 
 class MemoryStore(WindowStore):
-    """`sweep_every`: xoá các khoá đã quá hạn hoàn toàn sau mỗi chừng này lần ghi (và không ít hơn số khoá còn lại sau lần dọn trước, để chi phí quét
-    luôn chia đều O(1) cho mỗi lần ghi dù tốc độ tạo khoá mới thế nào). Không có bước này, replay hàng triệu sự kiện giữ mãi mọi IP/tên đăng nhập từng
-    gặp (mỗi khoá chỉ được cắt tỉa khi có thêm sự kiện cùng khoá). 0 = không dọn."""
+    """`sweep_every`: dọn khoá quá hạn sau mỗi chừng này lần ghi (không ít hơn số khoá còn lại sau lần dọn trước,
+    để chi phí chia đều O(1)). 0 = không dọn.
+    """
 
     def __init__(self, sweep_every: int = 100_000) -> None:
         self._logs: dict[str, list[float]] = {}
         self._sets: dict[str, OrderedDict[str, float]] = {}
-        self._expiry: dict[str, float] = {}  # khoá -> thời điểm của mốc mới nhất + ttl: sau đó khoá không còn nằm trong cửa sổ hợp lệ nào
-        self._clock = float("-inf")  # thời gian sự kiện lớn nhất đã thấy (đồng hồ của luồng, không phải giờ hệ thống)
+        self._expiry: dict[str, float] = {}  # khoá -> mốc mới nhất + ttl; sau thời điểm này khoá hết hiệu lực
+        self._clock = float("-inf")  # thời gian sự kiện lớn nhất đã thấy, không phải giờ hệ thống
         self._sweep_every, self._writes, self._threshold = sweep_every, 0, sweep_every
 
     def _touch(self, key: str, ts: float, ttl: float) -> None:
@@ -77,8 +65,7 @@ class MemoryStore(WindowStore):
             self.sweep()
 
     def sweep(self) -> int:
-        """Xoá khoá mà mọi mốc đã quá hạn hơn `ttl` (+ độ trễ cho phép như Redis): chúng không thể nằm trong cửa sổ nào của luật nữa nên số đếm không đổi.
-        Trả về số khoá đã xoá."""
+        """Xoá khoá mà mọi mốc đã quá `ttl` (cộng độ trễ cho phép như Redis); số đếm của luật không đổi. Trả số khoá đã xoá."""
         limit = self._clock - _EXPIRE_SLACK_SECONDS
         dead = [key for key, expiry in self._expiry.items() if expiry < limit]
         for key in dead:
@@ -91,7 +78,7 @@ class MemoryStore(WindowStore):
     def log_add(self, key: str, ts: float, ttl: float) -> None:
         times = self._logs.setdefault(key, [])
         if times and ts < times[-1]:
-            insort(times, ts)  # trễ vài mili-giây giữa hai tiến trình: giữ mảng có thứ tự
+            insort(times, ts)  # hai tiến trình có thể lệch vài mili-giây: giữ mảng có thứ tự
         else:
             times.append(ts)
         cutoff = ts - ttl
@@ -142,12 +129,12 @@ class MemoryStore(WindowStore):
         return out
 
     def keys(self) -> int:
-        """Số khoá đang giữ (chẩn đoán bộ nhớ khi replay)."""
+        """Số khoá đang giữ."""
         return len(self._expiry)
 
 
 class RedisStore(WindowStore):
-    """Cài đặt trên Redis (sorted set). `client` là `redis.Redis(decode_responses=True)` hoặc fakeredis."""
+    """Cài đặt trên Redis sorted set; `client` là `redis.Redis(decode_responses=True)` hoặc fakeredis."""
 
     def __init__(self, client, prefix: str = KEY_PREFIX) -> None:
         self.client, self.prefix = client, prefix
@@ -159,12 +146,12 @@ class RedisStore(WindowStore):
         full = self._key(key)
         pipe = self.client.pipeline()
         pipe.zadd(full, mapping)
-        pipe.zremrangebyscore(full, "-inf", ts - ttl - 1e-9)  # bỏ mốc < ts - ttl
+        pipe.zremrangebyscore(full, "-inf", ts - ttl - 1e-9)
         pipe.expire(full, int(ttl) + _EXPIRE_SLACK_SECONDS)
         pipe.execute()
 
     def log_add(self, key: str, ts: float, ttl: float) -> None:
-        self._write(key, {f"{ts}:{uuid.uuid4().hex}": ts}, ts, ttl)  # uuid: hai lần thất bại cùng một tích tắc không bị gộp
+        self._write(key, {f"{ts}:{uuid.uuid4().hex}": ts}, ts, ttl)  # uuid để hai lần thất bại cùng thời điểm không bị gộp
 
     def log_count(self, key: str, since: float) -> int:
         return int(self.client.zcount(self._key(key), f"({since}", "+inf"))
@@ -176,7 +163,7 @@ class RedisStore(WindowStore):
         return sorted(float(score) for _, score in rows)
 
     def set_add(self, key: str, ts: float, value: str, ttl: float) -> None:
-        self._write(key, {value: ts}, ts, ttl)  # zadd ghi đè điểm: nhớ lần thấy cuối
+        self._write(key, {value: ts}, ts, ttl)  # zadd ghi đè điểm nên giữ lần thấy cuối
 
     def set_count(self, key: str, since: float, cap: int | None = None) -> int:
         count = int(self.client.zcount(self._key(key), f"({since}", "+inf"))
@@ -187,5 +174,5 @@ class RedisStore(WindowStore):
 
 
 def now() -> float:
-    """Giờ hệ thống, chỉ dùng cho luồng thật; replay luôn truyền thời gian của sự kiện."""
+    """Giờ hệ thống, chỉ dùng cho luồng thật; replay truyền thời gian của sự kiện."""
     return time.time()

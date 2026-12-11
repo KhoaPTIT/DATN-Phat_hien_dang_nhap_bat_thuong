@@ -17,11 +17,11 @@ thử tạo riêng trong bản sao.
 | `ml/rba/`, dữ liệu RBA, huấn luyện, hiệu chỉnh | 3.605 / 4.126 | 87,4% |
 | `ml/corpus/`, bộ dữ liệu có nhãn, đo hành vi | 890 / 1.064 | 83,6% |
 | `ml/lanl/`, kiểm chứng LANL | 134 / 204 | 65,7% |
-| `ml/` gốc, mô hình địa lý–thời gian (script huấn luyện) | 389 / 783 | 49,7% |
+| `ml/` gốc, mô hình địa lý-thời gian (script huấn luyện) | 389 / 783 | 49,7% |
 | `scripts/`, công cụ chạy tay (benchmark, mô phỏng, sinh dữ liệu) | 400 / 1.413 | 28,3% |
 | **Tổng** | **9.439 / 11.735** | **80,4%** |
 
-  Mã chạy thật khi đăng nhập (`app/`) được phủ 96–98%; phần thấp là script dòng lệnh và script huấn luyện chạy một lần (đã kiểm bằng
+  Mã chạy thật khi đăng nhập (`app/`) được phủ 96-98%; phần thấp là script dòng lệnh và script huấn luyện chạy một lần (đã kiểm bằng
   chính số đo chúng sinh ra). File thấp nhất trong `app/`: `ws_manager.py` 77,8% (nhánh client mất kết nối giữa lúc gửi), `geoip.py`
   86,6% (nhánh thiếu file GeoLite2).
 - **Kiểm tra lỗi tĩnh** (`ruff check`, chỉ nhóm bắt lỗi F/E9, cấu hình `backend/ruff.toml`): sạch sau khi sửa 7 f-string thừa, 5 biến
@@ -42,18 +42,18 @@ Backend + frontend chạy thật, thao tác qua giao diện thật (form `/login
 | TC6 | `impossible_travel.py` (`user013`, TP.HCM → Brisbane) | Cảnh báo "Cách 6.566 km chỉ sau 0 phút", khoá; bản đồ vẽ đường nối |
 | TC7 | Bấm "Mở khoá" cho 3 mục khoá | Panel cập nhật ngay, hết khoá |
 | TC8 | Phản hồi "Đúng" trên cảnh báo | "Đã xác nhận: đúng" |
-| TC9 | Trang Chiến dịch, Luật, Mô hình, Hồ sơ người dùng | Hiển thị đủ (chiến dịch tự gom theo IP; trang Mô hình lần đầu mất ~5–10 giây để tính trôi dữ liệu) |
+| TC9 | Trang Chiến dịch, Luật, Mô hình, Hồ sơ người dùng | Hiển thị đủ (chiến dịch tự gom theo IP; trang Mô hình lần đầu mất ~5-10 giây để tính trôi dữ liệu) |
 | TC10 | Log máy chủ, console trình duyệt suốt phiên | Không lỗi |
 
 Các hành vi cần hạ tầng mạng đặc biệt (Tor, VPN, datacenter, ASN, botnet nhiều IP, đổi User-Agent...) không thao tác được qua giao
-diện: đã đo trên bộ dữ liệu có nhãn 39 họ (–, [`behavior-coverage-matrix.md`](behavior-coverage-matrix.md)).
+diện: đã đo trên bộ dữ liệu có nhãn 39 họ (-, [`behavior-coverage-matrix.md`](behavior-coverage-matrix.md)).
 
 ## 3. Hiệu năng (tài khoản mới, trạng thái sạch)
 
 | | | |
 |---|---|---|
 | Tuần tự 50 lần, trung vị | 319 ms | **311 ms** (hai lượt: 310,8 / 311,3) |
-| Tuần tự, p95 / max | - | 323–331 / 327–499 ms |
+| Tuần tự, p95 / max | - | 323-331 / 327-499 ms |
 | 10 request đồng thời, 100 lần, trung vị / p95 / max | 542 / 855 /, ms | **448 / 791 / 830 ms** |
 | Lỗi, timeout | 0 | 0 (150/150 thành công) |
 
@@ -69,7 +69,7 @@ server mỗi 10 giây.
 | Đăng nhập / `/health` | 691 / 69 | **3.599 / 359** |
 | Lỗi, timeout | 1 timeout | **0** |
 | Bộ nhớ server | không đo | 290 MB → 211 MB (không rò rỉ) |
-| Độ trễ trung vị | 568–715 ms | 311–329 ms (16 phút đầu), ~560–575 ms sau đó |
+| Độ trễ trung vị | 568-715 ms | 311-329 ms (16 phút đầu), ~560-575 ms sau đó |
 
 Bước nhảy độ trễ ở phút 16 là do phát hiện, không phải suy giảm: mỗi tài khoản đăng nhập ~22 lần/10 phút suốt một giờ khớp luật
 `success_burst`, tỉ lệ bị đòi OTP tăng dần tới ~90%, mỗi lần đòi OTP thêm một lần bcrypt (~230 ms) để băm mã, trung vị nhảy đúng lúc tỉ lệ
@@ -95,7 +95,7 @@ chối (423) nhưng không tạo lại mục khoá: sự cố gộp chỉ thực
 
 ## 6. Hội đồng có thể hỏi
 
-- **"Độ phủ 80% có thấp không?"**: Mã chạy thật phủ 96–98%; 20% còn lại chủ yếu là script dòng lệnh/huấn luyện chạy một lần.
+- **"Độ phủ 80% có thấp không?"**: Mã chạy thật phủ 96-98%; 20% còn lại chủ yếu là script dòng lệnh/huấn luyện chạy một lần.
 - **"Kiểm thử đầu-cuối thế nào?"**: Trình duyệt thật + HTTP thật trên bản sao DB; 10 test case, phát hiện và sửa 2 lỗi chặn demo mà test
   tự động không bắt được (một lỗi chỉ xuất hiện khi hai tab cùng trình duyệt, dashboard và web app, dùng chung bộ nhớ).
 - **"Hệ thống chịu tải bao nhiêu?"**: Đo được: 10 request đồng thời p95 791 ms, không lỗi; một tiến trình uvicorn. Mở rộng cần nhiều

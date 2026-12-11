@@ -1,4 +1,4 @@
-"""Dựng bài kiểm tra và bảng báo cáo (dùng bảng đặc trưng tổng hợp nhỏ, không cần dữ liệu RBA thật)."""
+"""Dựng bài kiểm tra và bảng báo cáo trên bảng đặc trưng tổng hợp nhỏ."""
 
 import numpy as np
 import pandas as pd
@@ -104,7 +104,7 @@ def test_alert_volume_scales_sample_back_to_population_and_grows_with_recall(tas
     v90, v99 = E.alert_volume(frame, score, 0.90), E.alert_volume(frame, score, 0.99)
     assert v99["alerts_per_1000_logins"] > v90["alerts_per_1000_logins"] > 0
     assert v99["alerts_per_day"] > v90["alerts_per_day"] > 0
-    # dòng "heavy" mang trọng số 1/0,25 và dòng "light" 1/0,10 (cùng weight thô)
+    # dòng "heavy" trọng số 1/0,25, dòng "light" 1/0,10
     rates = E.population_weights(frame.iloc[:2].assign(weight=1.0, stratum=["heavy", "light"], forced=False))
     assert list(rates) == [4.0, 10.0]
     forced = E.population_weights(frame.iloc[:1].assign(weight=1.0, stratum="heavy", forced=True))
@@ -139,7 +139,7 @@ def test_population_weights_correct_the_false_alert_rate_for_uneven_sampling():
     assert set(frame.loc[frame["stratum"] == "single", "pop_weight"]) == {20.0}
 
     result = E.evaluate_task(E.Task("demo", "demo", frame), lambda f: f["s"].to_numpy(), n_boot=10)
-    # user "heavy" (bị báo nhầm) chiếm 4.000 / 24.000 dân số, không phải 1.000 / 2.000 của mẫu thô
+    # user "heavy" chiếm 4.000/24.000 dân số, không phải 1.000/2.000 của mẫu thô
     assert result["metrics"]["reauth@tpr=0.99"]["value"] == pytest.approx(4000 / 24000)
 
 

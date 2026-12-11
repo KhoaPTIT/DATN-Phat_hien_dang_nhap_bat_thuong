@@ -1,4 +1,4 @@
-"""Hồ sơ cấu hình luật đã tinh chỉnh (app/detection/engine/profiles/): nạp được, chỉ ghi đè thứ tồn tại, tôn trọng các bậc thang bị loại."""
+"""Hồ sơ cấu hình luật đã tinh chỉnh: nạp được, chỉ ghi đè thứ tồn tại, bỏ các bậc thang bị loại."""
 
 import json
 from pathlib import Path
@@ -36,7 +36,7 @@ def test_an_engine_can_run_with_the_tuned_profile_and_never_enforces_a_shadowed_
     engine = RuleEngine(RuleConfig.from_file(TUNED))
     shadowed = {rid for rid, entry in json.loads(TUNED.read_text(encoding="utf-8"))["rules"].items() if entry.get("mode") == "shadow"}
     hits = []
-    for i in range(60):  # một IP dò 12 tài khoản liên tục: chắc chắn chạm ít nhất một luật đã tinh chỉnh
+    for i in range(60):  # một IP dò 12 tài khoản liên tục chắc chắn chạm ít nhất một luật
         hits += engine.evaluate(LoginAttempt(ts=1_700_000_000 + i, username=f"victim{i % 12}", success=False, ip="6.6.6.6", user_key=f"k{i % 12}", asn=64500, user_agent="curl/8.4.0")).hits
     assert hits and all(h.is_shadow for h in hits if h.rule_id in shadowed)
     assert any(h.rule_id == "scripted_client" and not h.is_shadow for h in hits)  # luật không tham số vẫn enforce

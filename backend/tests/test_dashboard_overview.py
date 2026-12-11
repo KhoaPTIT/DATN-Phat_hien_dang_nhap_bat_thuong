@@ -34,7 +34,7 @@ def test_window_must_be_between_5_minutes_and_7_days(client, db_session):
 
 
 def test_counts_only_real_attempts_inside_the_window_by_decided_action(client, db_session):
-    """Lịch sử giả lập nạp sẵn không vào các thẻ số (không qua bộ chấm điểm), chỉ đếm riêng."""
+    """Lịch sử giả lập không vào thẻ số mà được đếm riêng."""
     headers = _admin_headers(client, db_session)
     db_session.add_all([
         _event(1, action="allow", score=5, success=True),
@@ -60,7 +60,7 @@ def test_counts_only_real_attempts_inside_the_window_by_decided_action(client, d
 
 
 def test_counts_attempts_rejected_at_the_door_while_blocked(client, db_session):
-    """Lần thử bị trả 423 không có hàng login_events, chỉ đếm được từ audit_log."""
+    """Lần thử bị trả 423 chỉ đếm được từ audit_log."""
     headers = _admin_headers(client, db_session)
     db_session.add_all([
         AuditLog(actor="system", action="reject_blocked_login", target_type="blocklist", detail={"ip": "203.0.113.5"}),

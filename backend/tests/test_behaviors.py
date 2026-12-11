@@ -1,5 +1,4 @@
-"""Bộ đánh giá "hành vi vững" (`ml/corpus/behaviors.py`): chỉ tín hiệu riêng của hành vi được dùng để chấm lại, tôn trọng chế độ,
-hành động tối thiểu và cờ `forces`; báo nhầm tính trên lần thử của họ hợp lệ."""
+"""Bộ đánh giá hành vi vững: chỉ tín hiệu riêng của hành vi được dùng để chấm lại."""
 
 from app.detection.hybrid import ActionBands, HybridProfile, MonotonicCalibrator, RuleWeightEntry, RuleWeights
 from ml.corpus import behaviors as B

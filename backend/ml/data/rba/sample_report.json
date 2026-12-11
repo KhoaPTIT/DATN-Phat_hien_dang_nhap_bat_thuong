@@ -1,0 +1,108 @@
+{
+  "seed": 20260920,
+  "stratum_rates": {
+    "single": 0.05,
+    "light": 0.1,
+    "heavy": 0.25
+  },
+  "mega_user_min_events": 50000,
+  "mega_users_excluded": [
+    {
+      "user_id": -4324475583306591935,
+      "n_events": 14025899
+    },
+    {
+      "user_id": 6998943612473066845,
+      "n_events": 70028
+    }
+  ],
+  "sample_rows": 2707021,
+  "sample_users": 401092,
+  "users_by_stratum": {
+    "light": 223257,
+    "heavy": 91999,
+    "single": 85836
+  },
+  "rows_by_stratum": {
+    "heavy": 1783757,
+    "light": 837428,
+    "single": 85836
+  },
+  "cutoffs": {
+    "train_end": "2020-08-01 00:00:00",
+    "val_end": "2020-09-01 00:00:00",
+    "test_end": "2020-12-01 00:00:00"
+  },
+  "by_partition": {
+    "train": {
+      "rows": 1241440,
+      "users": 257223,
+      "attack_rows": 52288,
+      "distinct_attack_ips": 5057,
+      "ato_rows": 0,
+      "weighted_attack_share": 0.0591,
+      "success_rate": 0.7806
+    },
+    "val": {
+      "rows": 199114,
+      "users": 84812,
+      "attack_rows": 1996,
+      "distinct_attack_ips": 393,
+      "ato_rows": 0,
+      "weighted_attack_share": 0.0632,
+      "success_rate": 0.7873
+    },
+    "test": {
+      "rows": 610050,
+      "users": 172253,
+      "attack_rows": 5709,
+      "distinct_attack_ips": 644,
+      "ato_rows": 0,
+      "weighted_attack_share": 0.0592,
+      "success_rate": 0.7875
+    },
+    "late": {
+      "rows": 544002,
+      "users": 166425,
+      "attack_rows": 7137,
+      "distinct_attack_ips": 585,
+      "ato_rows": 0,
+      "weighted_attack_share": 0.0814,
+      "success_rate": 0.7659
+    },
+    "excluded": {
+      "rows": 112274,
+      "users": 46500,
+      "attack_rows": 112274,
+      "distinct_attack_ips": 7957,
+      "ato_rows": 0,
+      "weighted_attack_share": 1.0,
+      "success_rate": 0.5964
+    },
+    "ato": {
+      "rows": 141,
+      "users": 138,
+      "attack_rows": 77,
+      "distinct_attack_ips": 57,
+      "ato_rows": 141,
+      "weighted_attack_share": 0.5461,
+      "success_rate": 0.9929
+    }
+  },
+  "ato": {
+    "rows": 141,
+    "users": 138,
+    "by_split_time": {
+      "train": 86,
+      "test": 38,
+      "val": 17
+    }
+  },
+  "invariants_checked": [
+    "sample == toàn bộ lịch sử của các user được chọn",
+    "không IP tấn công nào trùng giữa train/val/test (late chỉ so với train/val)",
+    "thứ tự thời gian train < val < test < late",
+    "ATO không vào train/val/test",
+    "user khổng lồ bị loại"
+  ]
+}

@@ -1,16 +1,4 @@
-"""Batch job tính lại baseline cho toàn bộ user từ lịch sử login_events có
-sẵn (nhiệm vụ 4.1, checklist cho phép baseline "chạy theo lịch hoặc
-realtime"; POST /login đã cập nhật REALTIME, script này là phần "theo lịch").
-
-Cần thiết vì dữ liệu login_events của user001-025 được nạp trực tiếp vào DB
-bởi scripts/generate_historical_data.py và generate_labeled_anomalies.py
-, không đi qua API /login, nên chưa từng chạy qua
-update_baseline_after_successful_login().
-
-Chạy:
-    cd backend
-    venv\\Scripts\\python.exe -m scripts.backfill_baseline
-"""
+"""Tính lại baseline cho mọi tài khoản từ login_events, dùng khi dữ liệu được nạp thẳng vào DB không qua /login."""
 
 from __future__ import annotations
 
@@ -35,7 +23,7 @@ def main() -> None:
             if not events:
                 continue
 
-            # Xoá baseline cũ để tính lại từ đầu, tránh cộng dồn nếu chạy script nhiều lần.
+            # Xoá baseline cũ để không cộng dồn khi chạy lại.
             db.query(UserBaseline).filter(UserBaseline.user_id == user.id).delete()
             db.flush()
 

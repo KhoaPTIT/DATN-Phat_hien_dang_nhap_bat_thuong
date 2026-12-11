@@ -1,30 +1,6 @@
-"""Đặc trưng theo tài khoản cho từng sự kiện xác thực LANL, cùng triết lý với hệ thống đồ án: chỉ dùng quá khứ của chính tài khoản
-(không rò rỉ tương lai), "mới với chính tài khoản" + đếm trong cửa sổ 1 giờ + lệch thói quen giờ.
+"""Đặc trưng theo tài khoản cho từng sự kiện xác thực LANL, chỉ dùng quá khứ của chính tài khoản.
 
-| Đặc trưng LANL | Tương ứng trong hệ thống đồ án |
-|-----------------------|--------------------------------------------------------|
-| `new_src` | thiết bị mới (`known_devices`, `is_new_device`) |
-| `new_dst` | vị trí/đích mới (`is_new_location`), di chuyển ngang |
-| `new_auth`, `new_logon`| User-Agent/kiểu truy cập mới (`new_ua`) |
-| `hour_rarity` | lệch giờ quen (`hour_deviation_from_avg`) |
-| `events_1h` | tốc độ (`u_attempts_1h`) |
-| `new_dst_1h` | lan sang nhiều máy trong thời gian ngắn |
-| `fails_1h` | lần sai gần đây (`u_fails_24h`, luật dò mật khẩu) |
-| `log_prior` | độ dày lịch sử (cổng cold-start) |
-
-Chỉ sự kiện đăng nhập (`orientation = LogOn`, thành công hay thất bại): tương ứng một lần gọi `/login` của hệ thống, và cả 701 sự kiện
-red team đều là LogOn (NTLM, Network); bỏ LogOff/TGS/TGT/AuthMap (~63% số dòng) cho vừa máy 16 GB, lịch sử "mới với tài khoản" vì thế
-tính trên các lần đăng nhập trước, đúng như hệ thống. Khác Tuor et al. 2018 (giữ mọi dòng gắn với người dùng), ghi ở báo cáo.
-
-Lấy mẫu người dùng như RBA: mọi người dùng có sự kiện red team + 20% người dùng còn lại (chọn bằng băm tên, tái lập được), trọng số 5
-cho nhóm lấy mẫu, số đo quy về toàn bộ người dùng. Nhãn: sự kiện trùng (thời điểm, người dùng, máy nguồn, máy đích) với `redteam.txt`.
-
-Cách tính: DuckDB sắp xếp một lần theo (người dùng, thời điểm), rồi đọc tuần tự và cập nhật lịch sử từng tài khoản (tập máy nguồn/đích đã
-thấy, đếm theo giờ, hàng đợi 1 giờ), đúng cách hệ thống dựng lịch sử tài khoản; sáu hàm cửa sổ của DuckDB trên hàng chục triệu dòng thì
-tràn bộ nhớ trên máy 16 GB (đã thử). Sự kiện cùng thời điểm: xử lý theo thứ tự đọc, sự kiện sau thấy sự kiện trước.
-
-    cd backend
-    venv\\Scripts\\python.exe -m ml.lanl.features # ghi ml/data/lanl/features.parquet
+Bảng đối chiếu với đặc trưng của hệ thống: docs/lanl-validation.md.
 """
 
 from __future__ import annotations
@@ -42,13 +18,13 @@ from ml.lanl.etl import AUTH_PARQUET, DATA_DIR, REDTEAM_PARQUET
 
 FEATURES_PARQUET = DATA_DIR / "features.parquet"
 SORTED_PARQUET = DATA_DIR / "logon_sorted.parquet"
-SAMPLE_MOD = 5  # 1/5 người dùng không có red team được giữ (trọng số 5)
+SAMPLE_MOD = 5  # giữ 1/5 người dùng không có red team (trọng số 5)
 FEATURES = ("new_src", "new_dst", "new_auth", "new_logon", "hour_rarity", "events_1h", "new_dst_1h", "fails_1h", "log_prior")
 WINDOW_S = 3600
 
 
 def sort_sample(con: duckdb.DuckDBPyConnection) -> None:
-    """Sự kiện LogOn của người dùng trong mẫu, sắp theo (người dùng, thời điểm), kèm trọng số và nhãn red team."""
+    """Sự kiện LogOn của người dùng trong mẫu, sắp theo (người dùng, thời điểm), kèm trọng số và nhãn."""
     auth, red = AUTH_PARQUET.as_posix(), REDTEAM_PARQUET.as_posix()
     con.execute(f"""
         COPY (
@@ -69,7 +45,7 @@ def sort_sample(con: duckdb.DuckDBPyConnection) -> None:
 
 
 def compute() -> tuple[int, int, int]:
-    """Đọc tuần tự bản đã sắp xếp, ghi đặc trưng theo từng lô (không giữ cả bảng trong bộ nhớ)."""
+    """Đọc tuần tự bản đã sắp, ghi đặc trưng theo lô."""
     reader = pq.ParquetFile(SORTED_PARQUET)
     writer = None
     n_rows = n_red = n_users = 0

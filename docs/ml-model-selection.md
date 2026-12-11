@@ -1,13 +1,13 @@
 # Chốt mô hình ở CP2
 
-> **Ghi chép theo thời điểm (/CP2)**: mô tả và số đo lúc đó, giữ để truy vết; hệ thống đã thay đổi ở các MR sau (đến). Bản hiện hành: [`architecture.md`](architecture.md) · mục lục tài liệu: [`README.md`](README.md).
+> **Ghi chép theo thời điểm**: mô tả thiết kế và số đo tại thời điểm thực hiện; hệ thống đã thay đổi sau đó. Bản hiện hành: [`architecture.md`](architecture.md) · mục lục: [`README.md`](README.md).
 
-Mã: [`selection.py`](../backend/ml/rba/selection.py) · kiểm thử: `tests/test_rba_selection.py` (12). Đây là phần **đổi mô hình** sau khi chủ dự án duyệt D1, D2 và D3 ở CP2 ([`checklist.md`](checklist.md)); chỉ giải thích mô hình, không đổi. Số liệu chạy trên bộ RBA **tổng hợp** ([`rba-data-card.md`](rba-data-card.md)), giai đoạn test, trọng số dân số, trừ khi ghi khác. Bản giữ nguyên dưới tên cũ (`hybrid`, `gbm_attacker_sim`, `isolation_forest`) để so trước/sau; bản chốt có hậu tố `_cp2`.
+Mã: [`selection.py`](../backend/ml/rba/selection.py) · kiểm thử: `tests/test_rba_selection.py` (12). Đây là phần **đổi mô hình** theo các quyết định D1, D2 và D3 ở CP2; chỉ giải thích mô hình, không đổi. Số liệu chạy trên bộ RBA **tổng hợp** ([`rba-data-card.md`](rba-data-card.md)), giai đoạn test, trọng số dân số, trừ khi ghi khác. Bản giữ nguyên dưới tên cũ (`hybrid`, `gbm_attacker_sim`, `isolation_forest`) để so trước/sau; bản chốt có hậu tố `_cp2`.
 
 ## Tóm tắt
 
 1. **Hybrid chốt (`hybrid_cp2`)** gồm `gbm_attack_ip` (bản trước, 50 đặc trưng), `gbm_attacker_sim_cp2` (28 đặc trưng quan hệ với lịch sử tài khoản) và `isolation_forest_cp2` (43 đặc trưng, bỏ nhóm `infra_ip`). Ngưỡng vận hành mới 2,391 (báo nhầm 1%) và 3,345 (0,1%).
-2. **Bắt ATO thật tốt hơn:** recall ở FPR 1% trên 38 ATO tương lai **26,3% [13–39] → 36,8% [21–51]**, trên cả 130 ATO 23,8% → 31,5%, ROC-AUC 0,923 → 0,934. Khoảng tin cậy còn chồng nhau (chỉ 38 ca): đây là hướng cải thiện có căn cứ, chưa phải khác biệt được chứng minh.
+2. **Bắt ATO thật tốt hơn:** recall ở FPR 1% trên 38 ATO tương lai **26,3% [13-39] → 36,8% [21-51]**, trên cả 130 ATO 23,8% → 31,5%, ROC-AUC 0,923 → 0,934. Khoảng tin cậy còn chồng nhau (chỉ 38 ca): đây là hướng cải thiện có căn cứ, chưa phải khác biệt được chứng minh.
 3. **Bắt kẻ tấn công mô phỏng kém hơn: đúng như dự kiến:** 47,1 / 37,2 / 17,8% → 36,4 / 27,0 / 8,4% (Naive / VPN / Targeted). Đó là phần recall trước đây nhờ "nhận ra IP mượn" (kiểm định có điều kiện, [`ml-explanations.md`](ml-explanations.md) mục 6); số mới là ước lượng trung thực hơn, vẫn là **cận trên** cho kẻ tấn công thật.
 4. **IP tấn công không đổi:** 12,3% → 12,4% (test), 7,3% → 7,2% (late), vì đề xuất bỏ nhóm `infra_asn` khỏi `gbm_attack_ip` (chọn trên val, PR-AUC +0,007) bị **phủ quyết theo `late`**: recall ở giai đoạn trôi phân phối tụt 11,1% → 6,5% nên giữ bản trước. Quy tắc phủ quyết được thêm **sau khi đã thấy kết quả**; bản ứng viên vẫn lưu (`gbm_attack_ip_cp2`) để đảo lại nếu muốn.
 5. **Độ chính xác cảnh báo ở mức nghiêm ngặt 0,1% đã hơn:** 0,74% (trước 0,25%) nếu tấn công chiếm 1 trên 10.000 đăng nhập, vì recall ATO ở mức này tăng gần gấp ba (2,6% → 7,9%).
@@ -27,18 +27,18 @@ Mã: [`selection.py`](../backend/ml/rba/selection.py) · kiểm thử: `tests/te
 
 ## 2. D1, mô hình chiếm tài khoản chỉ dùng đặc trưng quan hệ với lịch sử
 
-`gbm_attacker_sim_cp2` dùng 28 đặc trưng của bốn nhóm `novelty`, `freeman`, `rhythm`, `history` và **bỏ** `cur`, `rarity`, `infra_ip`, `infra_asn`. Lý do (không rút ra từ kết quả huấn luyện): kiểm định dấu vân tay có điều kiện cho thấy hạ tầng IP và độ hiếm còn tách được đăng nhập giả khỏi đăng nhập hợp lệ dùng IP mới (AUC 0,67–0,72), mà hai nhóm đó vốn do `ip_tan_cong` và `bat_thuong` đảm nhiệm. PR-AUC trên val của chính bài kẻ tấn công mô phỏng tụt 0,468 → 0,318 vì val cũng mang dấu vân tay đó, cùng lý do khiến **không** chọn theo val ở bước này.
+`gbm_attacker_sim_cp2` dùng 28 đặc trưng của bốn nhóm `novelty`, `freeman`, `rhythm`, `history` và **bỏ** `cur`, `rarity`, `infra_ip`, `infra_asn`. Lý do (không rút ra từ kết quả huấn luyện): kiểm định dấu vân tay có điều kiện cho thấy hạ tầng IP và độ hiếm còn tách được đăng nhập giả khỏi đăng nhập hợp lệ dùng IP mới (AUC 0,67-0,72), mà hai nhóm đó vốn do `ip_tan_cong` và `bat_thuong` đảm nhiệm. PR-AUC trên val của chính bài kẻ tấn công mô phỏng tụt 0,468 → 0,318 vì val cũng mang dấu vân tay đó, cùng lý do khiến **không** chọn theo val ở bước này.
 
 Recall ở FPR 1% (bản trước → bản chốt), giai đoạn test:
 
 | Mô hình | IP tấn công (test) | IP tấn công (late) | ATO tương lai (38) | ATO cả 130 | Naive (mô phỏng) | VPN (mô phỏng) | Targeted (mô phỏng) |
 |---|---|---|---|---|---|---|---|
-| `gbm_attacker_sim` (50 đặc trưng) | 4,0% [3,4%–4,7%] | 3,3% [2,7%–3,9%] | 0,0% [0,0%–0,0%] | 0,0% [0,0%–0,0%] | 59,1% [57%–61%] | 50,9% [49%–53%] | 28,5% [26%–30%] |
-| `gbm_attacker_sim_cp2` (28 đặc trưng) | 0,4% [0,2%–0,7%] | 0,7% [0,5%–1,0%] | 2,6% [0,0%–7,9%] | 3,1% [0,8%–5,5%] | 47,7% [45%–50%] | 37,7% [36%–40%] | 16,2% [15%–18%] |
-| `isolation_forest` (50 đặc trưng) | 0,7% [0,5%–1,0%] | 2,2% [0,6%–5,0%] | 42,1% [26%–55%] | 43,1% [34%–51%] | 11,8% [10%–13%] | 6,0% [5%–7%] | 0,5% [0,2%–0,7%] |
-| `isolation_forest_cp2` (43, bỏ `infra_ip`) | 0,8% [0,6%–1,1%] | 1,1% [0,5%–1,7%] | 57,9% [42%–74%] | 55,4% [47%–63%] | 13,2% [12%–14%] | 7,5% [6%–9%] | 0,1% [0,0%–0,2%] |
-| `gbm_attack_ip` (giữ, sau phủ quyết) | 15,0% [11%–20%] | 11,1% [8%–15%] | 0,0% [0,0%–0,0%] | 0,0% [0,0%–0,0%] | 1,1% [0,7%–1,5%] | 1,1% [0,6%–1,4%] | 0,7% [0,4%–1,2%] |
-| ứng viên `gbm_attack_ip_cp2` (44, bỏ `infra_asn`), bị phủ quyết | 14,6% [11%–19%] | 6,5% [5%–9%] | 0,0% [0,0%–0,0%] | 0,0% [0,0%–0,0%] | 1,0% [0,6%–1,5%] | 0,9% [0,5%–1,2%] | 0,7% [0,4%–1,1%] |
+| `gbm_attacker_sim` (50 đặc trưng) | 4,0% [3,4%-4,7%] | 3,3% [2,7%-3,9%] | 0,0% [0,0%-0,0%] | 0,0% [0,0%-0,0%] | 59,1% [57%-61%] | 50,9% [49%-53%] | 28,5% [26%-30%] |
+| `gbm_attacker_sim_cp2` (28 đặc trưng) | 0,4% [0,2%-0,7%] | 0,7% [0,5%-1,0%] | 2,6% [0,0%-7,9%] | 3,1% [0,8%-5,5%] | 47,7% [45%-50%] | 37,7% [36%-40%] | 16,2% [15%-18%] |
+| `isolation_forest` (50 đặc trưng) | 0,7% [0,5%-1,0%] | 2,2% [0,6%-5,0%] | 42,1% [26%-55%] | 43,1% [34%-51%] | 11,8% [10%-13%] | 6,0% [5%-7%] | 0,5% [0,2%-0,7%] |
+| `isolation_forest_cp2` (43, bỏ `infra_ip`) | 0,8% [0,6%-1,1%] | 1,1% [0,5%-1,7%] | 57,9% [42%-74%] | 55,4% [47%-63%] | 13,2% [12%-14%] | 7,5% [6%-9%] | 0,1% [0,0%-0,2%] |
+| `gbm_attack_ip` (giữ, sau phủ quyết) | 15,0% [11%-20%] | 11,1% [8%-15%] | 0,0% [0,0%-0,0%] | 0,0% [0,0%-0,0%] | 1,1% [0,7%-1,5%] | 1,1% [0,6%-1,4%] | 0,7% [0,4%-1,2%] |
+| ứng viên `gbm_attack_ip_cp2` (44, bỏ `infra_asn`), bị phủ quyết | 14,6% [11%-19%] | 6,5% [5%-9%] | 0,0% [0,0%-0,0%] | 0,0% [0,0%-0,0%] | 1,0% [0,6%-1,5%] | 0,9% [0,5%-1,2%] | 0,7% [0,4%-1,1%] |
 
 Recall trên kẻ tấn công mô phỏng tụt đúng như ablation dự báo cho cấu hình này (47,7 / 37,7 / 16,2%). Trên ATO thật mô hình vẫn gần như không bắt được (1 trên 38 ca).
 
@@ -75,7 +75,7 @@ Kết quả: giữ `cur`, `novelty`, `history`, `rhythm`, `freeman`, `rarity`, `
 
 Kết quả: **bỏ nhóm `infra_ip`**. Hai nhóm quan trọng nhất cho Isolation Forest là `novelty` và `infra_asn` (bỏ đi recall tụt còn 9,8% và 10,9%), khớp ablation ([`ml-holdout-ablation.md`](ml-holdout-ablation.md) mục 4.3) nhưng ở đây trên tập chọn **độc lập** với 38 ca tương lai.
 
-**Xác nhận trên 38 ATO tương lai** (bản đầy đủ 300 cây; đã bị nhìn): recall ở FPR 1% của Isolation Forest **42,1% [26–55] → 57,9% [42–74]**, ROC-AUC 0,953 → 0,963; trên cả 130 ATO 43,1% → 55,4%. Mức cải thiện trên tập chọn (+15,2 điểm) và trên 38 ca (+15,8 điểm) gần bằng nhau, nhưng đừng đọc con số 57,9% như ước lượng độc lập cho triển khai. Cái giá: Isolation Forest mất khả năng bắt IP tấn công hàng loạt (ROC-AUC `attack_ip/test` 0,685 → 0,534), vai trò đó thuộc `ip_tan_cong`.
+**Xác nhận trên 38 ATO tương lai** (bản đầy đủ 300 cây; đã bị nhìn): recall ở FPR 1% của Isolation Forest **42,1% [26-55] → 57,9% [42-74]**, ROC-AUC 0,953 → 0,963; trên cả 130 ATO 43,1% → 55,4%. Mức cải thiện trên tập chọn (+15,2 điểm) và trên 38 ca (+15,8 điểm) gần bằng nhau, nhưng đừng đọc con số 57,9% như ước lượng độc lập cho triển khai. Cái giá: Isolation Forest mất khả năng bắt IP tấn công hàng loạt (ROC-AUC `attack_ip/test` 0,685 → 0,534), vai trò đó thuộc `ip_tan_cong`.
 
 ## 4. D2b, `gbm_attack_ip` chọn nhóm đặc trưng trên val, rồi phủ quyết theo `late`
 
@@ -112,8 +112,8 @@ Cuộc chọn (chỉ dùng val) đề xuất **bỏ `infra_asn`**: PR-AUC 0,5466
 
 | | `attack_ip/test` recall@FPR 1% | `attack_ip/late` recall@FPR 1% |
 |---|---|---|
-| `gbm_attack_ip` (50 đặc trưng) | 15,0% [11–20] | **11,1%**[8–15] |
-| ứng viên bỏ `infra_asn` (44 đặc trưng) | 14,6% [11–19] | **6,5%**[5–9] |
+| `gbm_attack_ip` (50 đặc trưng) | 15,0% [11-20] | **11,1%**[8-15] |
+| ứng viên bỏ `infra_asn` (44 đặc trưng) | 14,6% [11-19] | **6,5%**[5-9] |
 
 Cận trên một phía 95% của hiệu số (mới − cũ) ở `late` là −0,032 < 0 nên **phủ quyết**: giữ bản trước. Cải thiện +0,007 PR-AUC trên **một tháng** val không đáng đổi lấy suy giảm gần một nửa khi phân phối trôi. Nói rõ để chủ dự án quyết: (1) mục đích của `gbm_attack_ip` là chạy được nhiều tháng sau khi huấn luyện; (2) quy tắc phủ quyết được thêm sau khi đã thấy kết quả, không phải quy tắc đăng ký trước; (3) ứng viên đã lưu (`gbm_attack_ip_cp2`), muốn dùng thì dựng lại hybrid với nó (`train_final` có sẵn logic, chỉ cần tắt `late_guard`).
 
@@ -123,8 +123,8 @@ Recall ở FPR 1% trên chính âm tính của mỗi bài (khoảng tin cậy 95
 
 | Mô hình | IP tấn công (test) | IP tấn công (late) | ATO tương lai (38) | ATO cả 130 | Naive (mô phỏng) | VPN (mô phỏng) | Targeted (mô phỏng) |
 |---|---|---|---|---|---|---|---|
-| `hybrid` | 12,3% [9%–16%] | 7,3% [5%–10%] | 26,3% [13%–39%] | 23,8% [16%–32%] | 47,1% [45%–49%] | 37,2% [35%–39%] | 17,8% [16%–20%] |
-| **`hybrid_cp2` (chốt)** | 12,4% [9%–17%] | 7,2% [5%–10%] | 36,8% [21%–51%] | 31,5% [24%–40%] | 36,4% [34%–38%] | 27,0% [25%–29%] | 8,4% [7%–10%] |
+| `hybrid` | 12,3% [9%-16%] | 7,3% [5%-10%] | 26,3% [13%-39%] | 23,8% [16%-32%] | 47,1% [45%-49%] | 37,2% [35%-39%] | 17,8% [16%-20%] |
+| **`hybrid_cp2` (chốt)** | 12,4% [9%-17%] | 7,2% [5%-10%] | 36,8% [21%-51%] | 31,5% [24%-40%] | 36,4% [34%-38%] | 27,0% [25%-29%] | 8,4% [7%-10%] |
 
 - **ATO thật:** cải thiện đến từ Isolation Forest bỏ `infra_ip`; ROC-AUC `ato/future` 0,923 → 0,934.
 - **IP tấn công:** không đổi (cùng `gbm_attack_ip`).
@@ -151,7 +151,7 @@ Ngưỡng chọn chỉ trên đăng nhập hợp lệ thành công của val, ch
 - Ngưỡng chuyển tốt: FPR thực tế 0,93% / 0,95% (test / late) cho mục tiêu 1% và 0,11% / 0,12% cho 0,1%.
 - Số cảnh báo nhầm/10 nghìn đăng nhập: 93 (trước 102) và 11 (trước 10).
 - Độ chính xác của cảnh báo ở mức 0,1%: 0,74% nếu tấn công 1 trên 10.000 (trước 0,25%); ở mức 1%: 0,34% (trước 0,26%). Vẫn rất thấp khi tấn công hiếm: đây là giới hạn của mọi hệ thống chấm điểm rủi ro, không riêng mô hình này.
-- Giải thích cảnh báo của hybrid chốt cho kết quả cùng dạng (xoá yếu tố nêu ra làm mất 100% cảnh báo, ngẫu nhiên 71–95%; ba yếu tố vẫn chỉ là phần chủ đạo với thành phần không giám sát): [`ml-explanations.md`](ml-explanations.md) mục 9.
+- Giải thích cảnh báo của hybrid chốt cho kết quả cùng dạng (xoá yếu tố nêu ra làm mất 100% cảnh báo, ngẫu nhiên 71-95%; ba yếu tố vẫn chỉ là phần chủ đạo với thành phần không giám sát): [`ml-explanations.md`](ml-explanations.md) mục 9.
 
 ## 7. Giới hạn
 

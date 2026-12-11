@@ -1,5 +1,6 @@
-"""Chính sách phản ứng theo kết quả mật khẩu, đi qua HTTP thật và bộ gộp thật (`combine_risk`), chỉ cố định xác suất của
-mô hình: mật khẩu đúng thì tối đa hỏi OTP; mật khẩu sai mà ở mức xác thực thêm thì khoá IP nguồn, không khoá tài khoản."""
+"""Chính sách phản ứng theo kết quả mật khẩu qua HTTP thật: mật khẩu đúng thì tối đa hỏi OTP;
+mật khẩu sai ở mức xác thực thêm thì khoá IP nguồn, không khoá tài khoản.
+"""
 
 from app.detection import hybrid_runtime
 from app.detection.hybrid.calibration import RuleWeights
@@ -49,7 +50,7 @@ def test_a_correct_password_at_the_same_risk_is_asked_for_an_otp(client, db_sess
 
 
 def test_a_wrong_password_scored_at_lock_still_locks_only_the_ip_so_the_owner_can_log_in(client, db_session, monkeypatch):
-    """Kẻ xấu gõ sai vài lần bằng script (điểm vượt ngưỡng khoá) không được làm chủ tài khoản bị khoá."""
+    """Script gõ sai vượt ngưỡng khoá cũng chỉ khoá IP, chủ tài khoản vẫn đăng nhập được."""
     _setup(db_session, monkeypatch, ml_probability=0.9)  # 90: mức khoá
 
     assert _login(client, "sai-mat-khau").status_code == 401

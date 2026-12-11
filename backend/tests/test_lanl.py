@@ -1,6 +1,4 @@
-"""Kiểm chứng trên LANL: gán nhãn red team, đặc trưng chỉ dùng quá khứ của tài khoản, nhận ngày nghỉ, chỉ số theo ngày.
-
-Dữ liệu ở đây là vài dòng tự dựng (không cần tải LANL)."""
+"""Kiểm tra phần LANL bằng vài dòng tự dựng: nhãn red team, đặc trưng chỉ dùng quá khứ, ngày nghỉ, chỉ số theo ngày."""
 
 import duckdb
 import numpy as np
@@ -57,19 +55,19 @@ def test_features_use_only_the_accounts_past(lanl_files):
     assert out["new_src"] == [1, 0, 1, 0, 0]
     assert out["new_dst"] == [1, 1, 1, 1, 0]
     assert out["new_auth"] == [1, 0, 1, 0, 0]
-    assert out["new_dst_1h"] == [1, 2, 1, 2, 0]       # gồm chính sự kiện; lần cuối: hai lần trước đã ra khỏi cửa sổ, C2 đã quen
+    assert out["new_dst_1h"] == [1, 2, 1, 2, 0]  # gồm chính sự kiện; hai lần trước đã ra khỏi cửa sổ
     assert out["events_1h"] == [1, 2, 1, 2, 1]
     assert out["fails_1h"] == [0, 0, 0, 1, 0]
     assert out["log_prior"] == pytest.approx(list(np.log1p([0, 1, 2, 3, 4])))
     assert out["day"] == [1, 1, 2, 2, 2]
-    assert out["hour_rarity"][1] == pytest.approx(1 - 2 / 3)  # giờ 0 đã gặp 1 lần trong 1 lần trước
+    assert out["hour_rarity"][1] == pytest.approx(1 - 2 / 3)  # giờ 0 đã gặp 1 lần
 
 
 def test_off_days_finds_weekends_by_weekly_cycle_and_holidays_below_share():
     counts = {d: 1000 for d in range(1, 29)}
     for d in counts:
         if d % 7 in (4, 5):
-            counts[d] = 700          # cuối tuần: không dưới ngưỡng tuyệt đối, chỉ thấp theo chu kỳ
+            counts[d] = 700  # cuối tuần: thấp theo chu kỳ, không dưới ngưỡng tuyệt đối
     counts[15] = 600                 # ngày lễ giữa tuần
     counts[16] = 750                 # ngày thường hơi thấp: giữ
     assert E.off_days(counts) == [4, 5, 11, 12, 15, 18, 19, 25, 26]

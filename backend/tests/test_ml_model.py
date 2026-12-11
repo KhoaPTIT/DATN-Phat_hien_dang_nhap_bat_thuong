@@ -1,5 +1,4 @@
-"""Kiểm tra nhiệm vụ 7.1, tầng 3 (ML) không bao giờ chặn luồng đăng nhập,
-kể cả khi chưa train model."""
+"""Tầng 3 không bao giờ chặn luồng đăng nhập, kể cả khi chưa train model."""
 
 import app.detection.ml_model as ml_model
 from ml.features import FEATURE_NAMES
@@ -27,8 +26,7 @@ def test_predict_returns_none_when_model_not_trained(monkeypatch):
 
 
 def test_predict_works_with_real_trained_model_if_present():
-    """Nếu đã chạy `python -m ml.train` (artifacts có sẵn), model phải tải
-    được và trả kết quả đúng dạng. Nếu chưa train, bỏ qua test này."""
+    """Có artifacts thì model phải tải được và trả đúng dạng; chưa train thì bỏ qua."""
     _reset_module_cache()
     if not ml_model.is_available():
         import pytest
@@ -44,8 +42,7 @@ def test_predict_works_with_real_trained_model_if_present():
 
 
 def test_predict_matches_sklearn_predict_and_score_samples_exactly_if_trained():
-    """Predict() chấm một lần qua bộ chấm nhanh thay cho predict() + score_samples() của sklearn, cờ bất thường
-    và điểm phải giống hệt cách cũ trên nhiều vector khác nhau, không chỉ đúng dạng."""
+    """Bộ chấm nhanh phải cho cùng cờ và điểm như sklearn."""
     import numpy as np
 
     _reset_module_cache()
@@ -66,7 +63,7 @@ def test_predict_matches_sklearn_predict_and_score_samples_exactly_if_trained():
 
 
 def test_predict_margin_is_the_distance_to_the_models_own_threshold_if_trained():
-    """`Margin` = offset_ − score_samples, > 0 đúng khi mô hình gắn cờ, đầu vào của geo_probability."""
+    """`margin` = offset_ − score_samples, > 0 khi mô hình gắn cờ."""
     import numpy as np
 
     _reset_module_cache()
@@ -121,7 +118,7 @@ def test_predict_never_raises_on_malformed_features():
 
         pytest.skip("Chưa train model ML")
 
-    # Thiếu hết các key -> lẽ ra KeyError, nhưng predict() phải nuốt lỗi và trả None.
+    # Thiếu key thì predict() phải nuốt lỗi và trả None.
     result = ml_model.predict({})
 
     assert result is None
@@ -143,11 +140,11 @@ def test_explain_highlights_most_deviated_feature_if_trained():
 
         pytest.skip("Chưa train model ML")
 
-    # Đặc trưng bình thường (mọi giá trị = 0) -> không có gì đáng nói.
+    # Đặc trưng bình thường: không có gì đáng nói.
     normal_explanation = ml_model.explain(_SAMPLE_FEATURES)
     assert isinstance(normal_explanation, str)
 
-    # Khoảng cách nhà cực lớn -> phải được nêu ra là bất thường.
+    # Khoảng cách nhà rất lớn phải được nêu là bất thường.
     far_features = dict(_SAMPLE_FEATURES)
     far_features["distance_km_from_home"] = 20000.0
     far_explanation = ml_model.explain(far_features)

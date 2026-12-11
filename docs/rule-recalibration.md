@@ -1,11 +1,11 @@
 # Hiệu chỉnh lại trọng số luật và mức hành động tối thiểu
 
-> **Ghi chép theo thời điểm**: mô tả và số đo lúc đó, giữ để truy vết; hệ thống đã thay đổi ở các MR sau (đến). Bản hiện hành: [`architecture.md`](architecture.md) · mục lục tài liệu: [`README.md`](README.md).
+> **Ghi chép theo thời điểm**: mô tả thiết kế và số đo tại thời điểm thực hiện; hệ thống đã thay đổi sau đó. Bản hiện hành: [`architecture.md`](architecture.md) · mục lục: [`README.md`](README.md).
 
 Mã: [`backend/ml/corpus/calibrate_rules.py`](../backend/ml/corpus/calibrate_rules.py) · hồ sơ đang dùng:
 [`rba_calibrated.json`](../backend/app/detection/hybrid/profiles/rba_calibrated.json) · test:
 [`test_rule_recalibration.py`](../backend/tests/test_rule_recalibration.py) · dữ liệu: bộ kịch bản có nhãn ([`calibration-corpus.md`](calibration-corpus.md),
-**dữ liệu tự sinh**, đo trên bộ hiệu chỉnh seed 0–29, báo số trên bộ đánh giá seed 1000–1029).
+**dữ liệu tự sinh**, đo trên bộ hiệu chỉnh seed 0-29, báo số trên bộ đánh giá seed 1000-1029).
 
 ```
 cd backend
@@ -27,7 +27,7 @@ venv\Scripts\python.exe -m ml.corpus.calibrate_rules --write  # và ghi trọng 
 - Luật khớp < 20 lần trên bộ hiệu chỉnh giữ trọng số cũ (`multi_context_simultaneous`, `blocklist_hit`).
 - **Hai trần**, đặt theo ngưỡng hành động (cùng kiểu trần 0,382 của `ml_geo`), không phải số chọn tay:
   - mọi trọng số đo trên bộ tự dựng ≤ **0,57** (ngay dưới `step_up`): một mình luật chỉ đủ **cảnh báo**. 10 luật không khớp lần
-    thử hợp lệ nào nên LR chỉ bị chặn bởi cỡ mẫu (~1.300 lần thử hợp lệ) và ra 0,75–0,99, con số đó nói "luật mạnh trên kịch
+    thử hợp lệ nào nên LR chỉ bị chặn bởi cỡ mẫu (~1.300 lần thử hợp lệ) và ra 0,75-0,99, con số đó nói "luật mạnh trên kịch
     bản nhóm tự dựng", không chứng minh được báo nhầm thật < 1/1.300. Để nguyên thì một luật tự **khoá** người dùng (vd di
     chuyển bất khả thi: VPN bật/tắt là nguồn báo nhầm kinh điển của luật này).
   - `datacenter_ip`, `vpn_ip` ≤ **0,31** (ngay dưới `alert`): một mình loại IP không đủ cảnh báo. (luật kết hợp `anonymizer_new_device`
@@ -43,24 +43,24 @@ venv\Scripts\python.exe -m ml.corpus.calibrate_rules --write  # và ghi trọng 
 
 | Luật | Trước (nguồn) | LR → w đo được | KTC 95% | Sau | Khớp ở bộ đánh giá: độc hại / hợp lệ |
 |---|---|---|---|---|---|
-| `brute_force` | 0,101 (rba) | - | 0,00–0,26 | **0,101** rba | 489 / 25 |
-| `credential_stuffing` | 0,346 (rba) | - | 0,30–0,40 | **0,346** rba | 339 / 0 |
-| `password_spray_slow` | 0,102 (rba) | - | 0,08–0,13 | **0,102** rba | 231 / 0 |
-| `distributed_bruteforce` | 0 (rba, n = 2) | 0,899 | 0,84–0,93 | **0,570** trần | 125 / 0 |
-| `username_enumeration` | 0,05 (mặc định) | 0,944 | 0,91–0,96 | **0,570** trần | 243 / 0 |
-| `success_after_failures` | 0 (rba) | 0,055 | 0,03–0,09 | **0,055** | 43 / 20 |
-| `bot_user_agent` | 0,05 (mặc định) | 0,752 | 0,57–0,84 | **0,570** trần | 21 / 0 |
-| `scripted_client` | 0,05 (mặc định) | 0,985 | 0,98–0,99 | **0,570** trần | 1.001 / 0 |
-| `ua_rotation` | 0,05 (mặc định) | 0,892 | 0,84–0,92 | **0,570** trần | 85 / 0 |
-| `regular_rhythm` | 0,05 (mặc định) | 0,855 | 0,79–0,89 | **0,570** trần | 76 / 0 |
-| `impossible_travel` | 0,05 (mặc định) | 0,965 | 0,95–0,97 | **0,570** trần | 395 / 0 |
+| `brute_force` | 0,101 (rba) | - | 0,00-0,26 | **0,101** rba | 489 / 25 |
+| `credential_stuffing` | 0,346 (rba) | - | 0,30-0,40 | **0,346** rba | 339 / 0 |
+| `password_spray_slow` | 0,102 (rba) | - | 0,08-0,13 | **0,102** rba | 231 / 0 |
+| `distributed_bruteforce` | 0 (rba, n = 2) | 0,899 | 0,84-0,93 | **0,570** trần | 125 / 0 |
+| `username_enumeration` | 0,05 (mặc định) | 0,944 | 0,91-0,96 | **0,570** trần | 243 / 0 |
+| `success_after_failures` | 0 (rba) | 0,055 | 0,03-0,09 | **0,055** | 43 / 20 |
+| `bot_user_agent` | 0,05 (mặc định) | 0,752 | 0,57-0,84 | **0,570** trần | 21 / 0 |
+| `scripted_client` | 0,05 (mặc định) | 0,985 | 0,98-0,99 | **0,570** trần | 1.001 / 0 |
+| `ua_rotation` | 0,05 (mặc định) | 0,892 | 0,84-0,92 | **0,570** trần | 85 / 0 |
+| `regular_rhythm` | 0,05 (mặc định) | 0,855 | 0,79-0,89 | **0,570** trần | 76 / 0 |
+| `impossible_travel` | 0,05 (mặc định) | 0,965 | 0,95-0,97 | **0,570** trần | 395 / 0 |
 | `multi_context_simultaneous` | 0 (rba) | - (< 20 lần khớp) | - | **0** rba | 3 / 0 |
-| `country_hop` | 0 (rba) | 0,956 | 0,94–0,97 | **0,570** trần | 300 / 0 |
-| `dormant_account_login` | 0,025 (rba) | - | 0,02–0,04 | **0,025** rba | 24 / 0 |
-| `rare_network_login` | 0,026 (rba) | - | 0,00–0,05 | **0,026** rba | 0 / 0 |
-| `tor_exit` | 0,05 (mặc định) | 0,966 | 0,95–0,97 | **0,570** trần | 517 / 0 |
-| `datacenter_ip` | 0,05 (mặc định) | 0,432 | 0,34–0,56 | **0,310** trần IP | 870 / 44 |
-| `vpn_ip` | 0,05 (mặc định) | 0,257 | 0,17–0,38 | **0,257** | 387 / 52 |
+| `country_hop` | 0 (rba) | 0,956 | 0,94-0,97 | **0,570** trần | 300 / 0 |
+| `dormant_account_login` | 0,025 (rba) | - | 0,02-0,04 | **0,025** rba | 24 / 0 |
+| `rare_network_login` | 0,026 (rba) | - | 0,00-0,05 | **0,026** rba | 0 / 0 |
+| `tor_exit` | 0,05 (mặc định) | 0,966 | 0,95-0,97 | **0,570** trần | 517 / 0 |
+| `datacenter_ip` | 0,05 (mặc định) | 0,432 | 0,34-0,56 | **0,310** trần IP | 870 / 44 |
+| `vpn_ip` | 0,05 (mặc định) | 0,257 | 0,17-0,38 | **0,257** | 387 / 52 |
 | `blocklist_hit` | 0,05 (mặc định) | - (không có mẫu) | - | **0,05** + `min_action=lock` | 0 / 0 |
 
 Mọi trọng số trong hồ sơ giờ có trường `source`: `rba` / `default` / `corpus_mr24` / `corpus_mr24_capped`.
@@ -69,16 +69,16 @@ Mọi trọng số trong hồ sơ giờ có trường `source`: `rba` / `default
 
 | Luật | Mức | Lần thử hợp lệ bị chính luật ép (bộ đánh giá) | Quyết định |
 |---|---|---|---|
-| `credential_stuffing` | alert | 0 (kể cả 5–15 đồng nghiệp sau một NAT văn phòng) | giữ, chỉ phạm vi IP ép (phạm vi ASN báo nhầm 684/10.000 trên RBA, [`behavior-expansion-1.md`](behavior-expansion-1.md)) |
+| `credential_stuffing` | alert | 0 (kể cả 5-15 đồng nghiệp sau một NAT văn phòng) | giữ, chỉ phạm vi IP ép (phạm vi ASN báo nhầm 684/10.000 trên RBA, [`behavior-expansion-1.md`](behavior-expansion-1.md)) |
 | `impossible_travel` | alert | 0 (kể cả đi công tác bằng máy bay) | giữ |
 | `blocklist_hit` | lock | không đo được (không có mẫu), quyết định của quản trị viên | giữ |
-| `success_after_failures` | step_up | 20 (1,5%), toàn bộ "quên mật khẩu" (sai 4–6 lần rồi đúng) | giữ: bỏ thì chỉ 27% biến thể "đoán trúng mật khẩu" còn bị luật chặn |
+| `success_after_failures` | step_up | 20 (1,5%), toàn bộ "quên mật khẩu" (sai 4-6 lần rồi đúng) | giữ: bỏ thì chỉ 27% biến thể "đoán trúng mật khẩu" còn bị luật chặn |
 | `brute_force` | alert | 25 (1,85%), toàn bộ "quên mật khẩu" | giữ, xem dưới |
 
 `brute_force`: đã thử bỏ mức ép (báo nhầm lớp luật 3,4% → 1,5%), nhưng 30% biến thể dò mật khẩu từ IP dân cư Việt Nam bằng
 trình duyệt thường không còn được luật tự cảnh báo, và "nhập sai 5 lần" không ra cảnh báo nào, đúng thứ người xem demo sẽ thử.
-Mức `alert` chỉ hiện cho quản trị, không cản người dùng. Số lần sai một mình **không thể** phân biệt "quên mật khẩu 5–6 lần"
-với "dò mật khẩu ngắn 5–12 lần"; phân biệt cần thêm ngữ cảnh (máy/vị trí quen, kiểu "smart lockout") → ứng viên–.
+Mức `alert` chỉ hiện cho quản trị, không cản người dùng. Số lần sai một mình **không thể** phân biệt "quên mật khẩu 5-6 lần"
+với "dò mật khẩu ngắn 5-12 lần"; phân biệt cần thêm ngữ cảnh (máy/vị trí quen, kiểu "smart lockout") → ứng viên-.
 
 ## 4. Kết quả trên bộ đánh giá (1.321 lần thử hợp lệ, 450 biến thể tấn công)
 
@@ -98,7 +98,7 @@ Họ tấn công tăng: dò danh sách tài khoản 70% → 100%, bot/công cụ
 - Lớp luật: 3,4%, toàn bộ là ca "quên mật khẩu" ở trên (cố ý: cảnh báo cho quản trị + OTP khi đăng nhập được).
 - Mọi nguồn: 33,5%, gần như toàn bộ do `hybrid_cp2` → việc của **** (giải quyết ở [`vn-recalibration.md`](vn-recalibration.md):
   còn 19,3%, OTP/khoá 1,7%). "AUC 0,23" ghi là nghịch lý Simpson, không phải mô hình ngược chiều, xem tài liệu.
-- Người dùng VPN hợp lệ bị xác thực thêm/khoá tăng 29 → 48/61 lần thử: trọng số datacenter (0,31) cộng lên nền 0,45–0,67 mà
+- Người dùng VPN hợp lệ bị xác thực thêm/khoá tăng 29 → 48/61 lần thử: trọng số datacenter (0,31) cộng lên nền 0,45-0,67 mà
   `hybrid_cp2` cho IP VPN. Một mình trọng số này không cảnh báo (họ `vpn_user` chỉ luật: 0%). 1/61.
 
 **20 kịch bản** (cùng bộ chạy CP4): 3 kịch bản hợp lệ không đổi; 4 kịch bản trước đây lọt giờ bị bắt (dò danh sách tài khoản,
@@ -115,7 +115,7 @@ trần); 8 kịch bản tấn công lên `lock` (hai bằng chứng mạnh cùng
 
 ## 6. Hội đồng có thể hỏi
 
-- **"Trọng số 0,57 cho 10 luật, vậy là đặt tay?"** Số đo là cột "LR → w" (0,75–0,99, có KTC). 0,57 là **trần chính sách**
+- **"Trọng số 0,57 cho 10 luật, vậy là đặt tay?"** Số đo là cột "LR → w" (0,75-0,99, có KTC). 0,57 là **trần chính sách**
   suy ra từ ngưỡng `step_up` (58): dữ liệu tự sinh chỉ đủ nói luật mạnh, không đủ để một luật một mình khoá người dùng thật.
   Bỏ trần: báo nhầm không đổi (không luật nào trong 10 luật đó khớp lần thử hợp lệ), chỉ nhiều ca tấn công bị khoá hơn.
 - **"Sao không dùng độ chính xác?"** Tỉ lệ tấn công trong bộ kịch bản có nhãn do nhóm chọn; LR không phụ thuộc tỉ lệ đó, rồi quy về

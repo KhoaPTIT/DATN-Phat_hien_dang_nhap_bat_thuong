@@ -1,6 +1,6 @@
 # Hiệu chỉnh `hybrid_cp2` cho người dùng Việt Nam + sức khoẻ mô hình đọc được
 
-> **Ghi chép theo thời điểm**: mô tả và số đo lúc đó, giữ để truy vết; hệ thống đã thay đổi ở các MR sau (đến). Bản hiện hành: [`architecture.md`](architecture.md) · mục lục tài liệu: [`README.md`](README.md).
+> **Ghi chép theo thời điểm**: mô tả thiết kế và số đo tại thời điểm thực hiện; hệ thống đã thay đổi sau đó. Bản hiện hành: [`architecture.md`](architecture.md) · mục lục: [`README.md`](README.md).
 
 Mã: [`ml/corpus/calibrate_ml.py`](../backend/ml/corpus/calibrate_ml.py) (độ lệch miền), `MlDomainShift` trong
 [`hybrid/calibration.py`](../backend/app/detection/hybrid/calibration.py), [`ml/rba/drift.py`](../backend/ml/rba/drift.py) +
@@ -45,7 +45,7 @@ của chính hệ thống: hệ thống nhỏ cho giá trị mô hình chưa t�
 
 ## 2. Cách sửa: độ lệch miền, không train lại
 
-Δ_thành_công = Q_VN(99%) − Q_RBA(99%) = 4,168 − 2,391 = **1,78** (KTC 95% bootstrap theo biến thể: **1,61–1,97**). Lúc chấm:
+Δ_thành_công = Q_VN(99%) − Q_RBA(99%) = 4,168 − 2,391 = **1,78** (KTC 95% bootstrap theo biến thể: **1,61-1,97**). Lúc chấm:
 xác suất = đường hiệu chỉnh RBA của (điểm thô − Δ). 99% = 1 − FPR mục tiêu của `alert` mà dùng để đặt ngưỡng.
 
 - **Chỉ dùng lưu lượng hợp lệ.** Đã thử fit thẳng isotonic trên nhãn của bộ kịch bản có nhãn (tách thành công/thất bại, quy về tỉ lệ tấn
@@ -89,7 +89,7 @@ chứng âm `benign_control`: **không bị báo**, xem mục 4.
 
 1. `_seed_history` ghi lịch sử chỉ có IP/UA thô: thiếu GeoIP/ASN, dấu vân tay thiết bị và sổ sách thiết bị/vị trí quen/giờ quen
    (cùng thiếu sót đã ghi và đã sửa cho bộ chạy kịch bản, nhưng chưa sửa ở đây). Giờ ghi như một lần thành công thật.
-2. Lịch sử "quen thuộc" là 10 lần đăng nhập trong 10 giờ liên tiếp (19h–4h giờ Việt Nam) rồi im 10 ngày, mô hình địa lý báo
+2. Lịch sử "quen thuộc" là 10 lần đăng nhập trong 10 giờ liên tiếp (19h-4h giờ Việt Nam) rồi im 10 ngày, mô hình địa lý báo
    "khoảng cách lần trước ↑, lệch giờ ↑" là đúng với lịch sử đó. Giờ là mỗi ngày một lần cùng giờ, lần gần nhất hôm qua.
 
 Sau hai sửa: không bị báo. Với cùng kịch bản đã sửa, `hybrid_cp2` cho **0,29** khi không có Δ (sát ngưỡng 0,32, chỉ cần thêm chút
@@ -99,7 +99,7 @@ bằng chứng là thành cảnh báo, đúng hiện tượng đã gặp) và **
 
 - **Trôi của chính hệ thống**: 300 lần thử đầu của log thật so với 300 gần nhất (chưa đủ 600 thì chia đôi theo thời gian), cùng
   nguồn, cùng cách tính. Thêm PSI của **điểm** `hybrid_cp2` và tỉ lệ lần thử mà riêng mô hình đủ cảnh báo ở mỗi cửa sổ. Trên DB
-  dev: cửa sổ đầu 14–20/9, gần nhất là 300 lần thử dồn trong 30 phút ngày 28/9 (đợt chạy demo/kịch bản) → PSI lớn, đúng.
+  dev: cửa sổ đầu 14-20/9, gần nhất là 300 lần thử dồn trong 30 phút ngày 28/9 (đợt chạy demo/kịch bản) → PSI lớn, đúng.
 - **Khoảng cách RBA → hệ thống** (bảng riêng, nhãn "khác xa/khác vừa/gần" chứ không gọi là "trôi"), kèm Δ đang dùng (KTC, nguồn)
   và Δ ước lượng lại từ log thật. Trước đây trang chỉ có số này nên mọi đặc trưng luôn "trôi đáng kể", không đọc được gì.
 - ~4,6 giây cho hai cửa sổ trên DB dev (trước: ~2 giây cho một cửa sổ), cache 10 phút như cũ.
@@ -112,7 +112,7 @@ bằng chứng là thành cảnh báo, đúng hiện tượng đã gặp) và **
 | Hợp lệ bị cảnh báo, bộ kịch bản có nhãn, mọi nguồn | 33,5% | **19,3%** |
 | Hợp lệ bị xác thực thêm/khoá, mọi nguồn | 4,5% | **1,7%** |
 | Phát hiện trung bình 15 họ tấn công | 89,3% | **94,7%** |
-| Độ trễ pipeline trong tiến trình, trung vị / p95 (DB tạm, 2 lượt) | 103–120 / 119–141 ms | **83–104 / 98–114 ms** |
+| Độ trễ pipeline trong tiến trình, trung vị / p95 (DB tạm, 2 lượt) | 103-120 / 119-141 ms | **83-104 / 98-114 ms** |
 
 Tám hành vi mới thành vững nhờ trọng số dò danh sách tài khoản, bot UA, Tor, thử từ nhiều quốc gia, botnet phân tán, client
 kịch bản, xoay UA, nhịp đều như máy. Còn phụ thuộc hoàn cảnh: rải mật khẩu chậm, nhiều quốc gia cùng lúc, proxy cùng nước. Không
@@ -140,7 +140,7 @@ phần nhanh hơn nằm trong dao động giữa các lượt và khác dữ li�
 - **"Sao không train lại mô hình trên dữ liệu Việt Nam?"** Không có dữ liệu Việt Nam thật có nhãn; train trên dữ liệu tự sinh thì
   mô hình học thiết kế của nhóm (đã đo: fit trên nhãn làm mất 100% ATO trên RBA). Độ lệch miền chỉ dùng lưu lượng hợp lệ,
   một tham số, có KTC, và giữ nguyên mọi số đo RBA.
-- **"Trừ 1,78 là đặt tay?"** Là hiệu hai phân vị 99% đo được; 99% lấy từ FPR mục tiêu 1% của ngưỡng `alert`. KTC 1,61–1,97;
+- **"Trừ 1,78 là đặt tay?"** Là hiệu hai phân vị 99% đo được; 99% lấy từ FPR mục tiêu 1% của ngưỡng `alert`. KTC 1,61-1,97;
   log thật của hệ thống cho 1,93.
 - **"Vậy AUC 0,23 là sai?"** Số đúng, diễn giải sai: gộp lần thành công và thất bại gây nghịch lý Simpson. Đã đính chính
   ở và.

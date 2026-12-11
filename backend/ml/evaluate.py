@@ -1,27 +1,7 @@
-"""Đánh giá & so sánh tầng 3 (ML) với tầng 2 thật trên cùng tập test
-(nhiệm vụ 7.1 + 7.2, số liệu đưa vào báo cáo).
+"""So sánh mô hình địa lý-thời gian (tầng 3) với bảng cộng điểm tầng 2 trên cùng tập test.
 
-Tầng 2 không viết lại song song, gọi thẳng `compute_risk_score()`, nguyên văn công thức
-đã chạy trên luồng thật (từ chuyển về ml/tier2_baseline.py làm
-phương pháp đối chứng, luồng thật không còn dùng), dựng `UserBaseline` giả từ ngữ cảnh
-đã lưu lúc trích xuất đặc trưng (ml/extract_features.py), nên số liệu so sánh không
-phải bản mô phỏng riêng có thể lệch.
-
-Xuất ra:
-  - Bảng precision/recall/F1/ROC-AUC cho 4 phương pháp (tầng 2, Isolation
-    Forest, LOF, Autoencoder) → in ra console + lưu CSV.
-  - Ma trận nhầm lẫn từng phương pháp → docs/figures/ml-confusion-matrices.png
-  - Đường ROC chồng 4 phương pháp → docs/figures/ml-roc-curves.png
-  - Feature importance (permutation, dựa trên ROC-AUC) của Isolation Forest
-    → docs/figures/ml-feature-importance.png
-  - recall theo từng kiểu bất thường + báo nhầm của Isolation Forest ở 3 điểm làm việc, điểm đã công bố từ
-    Tuần 7 (top `contamination` điểm của tập test), ngưỡng của chính mô hình (alert `ml_anomaly` trên luồng thật trước
-) và nguồn `ml_geo` (xác suất ≥ ngưỡng alert của hồ sơ hybrid, qua cổng cold-start)
-    → ml/artifacts/evaluation_geo_by_type.csv
-
-Chạy (sau khi đã chạy ml/train.py):
-    cd backend
-    venv\\Scripts\\python.exe -m ml.evaluate
+Tầng 2 gọi `compute_risk_score()` của ml/tier2_baseline.py với `UserBaseline` dựng từ ngữ cảnh lưu lúc trích xuất
+đặc trưng. Kết quả ghi vào docs/ml-evaluation.md.
 """
 
 from __future__ import annotations
@@ -70,7 +50,7 @@ def _load_artifacts():
 
 
 def _tier2_scores(test_df: pd.DataFrame) -> np.ndarray:
-    """Gọi thẳng compute_risk_score() thật cho từng dòng test, xem docstring đầu file."""
+    """Gọi compute_risk_score() cho từng dòng test."""
     scores = []
     for row in test_df.itertuples():
         count = int(row.successful_login_count_so_far)
@@ -98,8 +78,8 @@ def _tier2_scores(test_df: pd.DataFrame) -> np.ndarray:
 
 
 def _ml_scores(models: dict, X_scaled: np.ndarray, meta: dict) -> dict[str, np.ndarray]:
-    # score_samples/decision_function: số càng thấp càng bất thường với
-    # Isolation Forest & LOF của scikit-learn -> đảo dấu để "càng cao càng bất thường".
+    # score_samples/decision_function của Isolation Forest và LOF: càng thấp càng bất thường,
+    # nên đảo dấu.
     iso_scores = -models["isolation_forest"].score_samples(X_scaled)
     lof_scores = -models["local_outlier_factor"].decision_function(X_scaled)
 
@@ -118,8 +98,10 @@ HYBRID_PROFILE_PATH = os.path.join(os.path.dirname(__file__), "..", "app", "dete
 
 
 def geo_operating_points(model, X_scaled: np.ndarray, test_df: pd.DataFrame, meta: dict, bands) -> pd.DataFrame:
-    """Recall theo kiểu bất thường và báo nhầm (FPR) của Isolation Forest ở 3 điểm làm việc (docstring module).
-    `bands`: ngưỡng hành động của hồ sơ hybrid đang dùng (mốc và trần của `geo_probability`)."""
+    """Recall theo kiểu bất thường và FPR của Isolation Forest ở 3 điểm làm việc.
+
+    `bands`: ngưỡng hành động của hồ sơ hybrid (mốc và trần của `geo_probability`).
+    """
     from app.detection.hybrid import geo_probability
 
     raw = model.score_samples(X_scaled)
@@ -153,7 +135,7 @@ def main(argv: list[str] | None = None) -> None:
     figures_dir = FIGURES_DIR if args.out is None else args.out
     try:
         scaler, models, meta, test_df = _load_artifacts()
-    except FileNotFoundError as exc:  # BUG-08: trước đây traceback khó hiểu
+    except FileNotFoundError as exc:  # báo rõ tệp nào thiếu thay vì in traceback
         print(
             f"Thiếu tệp {exc.filename}. ml.evaluate cần đủ tệp do `python -m ml.train` sinh ra (LOF, autoencoder, test_set.csv), "
             "mà ml.train GHI ĐÈ mô hình backend đang dùng. Để đánh giá mô hình đang chạy mà không huấn luyện lại, dùng "
@@ -207,7 +189,7 @@ def main(argv: list[str] | None = None) -> None:
     result_df.to_csv(result_path)
     print(f"\nĐã lưu bảng kết quả: {os.path.abspath(result_path)}")
 
-    # --- tầng 3 thành nguồn `ml_geo` của hybrid, recall theo kiểu bất thường ở 3 điểm làm việc ---
+    # recall theo kiểu bất thường khi tầng 3 là nguồn `ml_geo`
     from app.detection.hybrid import HybridProfile
 
     bands = HybridProfile.from_file(HYBRID_PROFILE_PATH).bands
@@ -220,7 +202,6 @@ def main(argv: list[str] | None = None) -> None:
         print(f"  cold-start: {row['successes_before']:>6} lần thành công trước đó -> {row['flagged_share']:.1%} đăng nhập bình thường bị gắn cờ ({row['normal_logins']} dòng)")
     print(f"Đã lưu: {os.path.abspath(geo_path)}")
 
-    # --- Biểu đồ 1: ma trận nhầm lẫn 4 phương pháp ---
     fig, axes = plt.subplots(1, 4, figsize=(18, 4.5))
     for ax, name in zip(axes, all_preds):
         cm = confusion_matrix(y_true, all_preds[name], labels=[0, 1])
@@ -230,7 +211,6 @@ def main(argv: list[str] | None = None) -> None:
     fig.tight_layout()
     fig.savefig(os.path.join(figures_dir, "ml-confusion-matrices.png"), dpi=120)
 
-    # --- Biểu đồ 2: đường ROC chồng 4 phương pháp ---
     fig2, ax2 = plt.subplots(figsize=(6, 6))
     for name, score in all_scores.items():
         fpr, tpr, _ = roc_curve(y_true, score)
@@ -244,7 +224,6 @@ def main(argv: list[str] | None = None) -> None:
     fig2.tight_layout()
     fig2.savefig(os.path.join(figures_dir, "ml-roc-curves.png"), dpi=120)
 
-    # --- Biểu đồ 3: feature importance (permutation, Isolation Forest) ---
     def _iso_auc_scorer(estimator, X, y):
         return roc_auc_score(y, -estimator.score_samples(X))
 

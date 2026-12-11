@@ -1,4 +1,4 @@
-"""App/detection/adaptive_threshold.py: công thức nới lỏng ngưỡng theo phản hồi (thuần, không DB)."""
+"""app/detection/adaptive_threshold.py: công thức nới lỏng ngưỡng theo phản hồi (thuần, không DB)."""
 
 import pytest
 
@@ -43,12 +43,11 @@ def test_apply_delta_with_zero_or_negative_returns_the_same_bands_object():
 
 
 def test_apply_delta_never_produces_an_invalid_action_bands_even_near_the_ceiling():
-    """lock_at đã gần 100, dịch đều mà kẹp sau (thay vì kẹp delta trước) sẽ làm 2 mốc trùng nhau ở 100 và
-    ActionBands tự raise; ở đây không được raise, phải tự kẹp delta lại cho vừa đủ (hoặc không dịch gì cả)."""
+    """Lock_at gần 100: phải kẹp delta trước khi dịch, không được làm hai mốc trùng nhau."""
     bands = ActionBands(alert_at=90, step_up_at=95, lock_at=98)
-    shifted = apply_delta(bands, MAX_DELTA)  # muốn dịch 20 nhưng chỉ còn đúng 2 điểm chỗ trống trước khi lock_at chạm 100
+    shifted = apply_delta(bands, MAX_DELTA)  # muốn dịch 20 nhưng chỉ còn 2 điểm trước khi lock_at chạm 100
     assert shifted.lock_at <= 100
-    assert shifted.alert_at < shifted.step_up_at < shifted.lock_at  # không raise HybridConfigError
+    assert shifted.alert_at < shifted.step_up_at < shifted.lock_at
 
     no_room_left = ActionBands(alert_at=98, step_up_at=99, lock_at=100)
-    assert apply_delta(no_room_left, MAX_DELTA) is no_room_left  # lock_at đã ở trần 100 -> không còn chỗ, không dịch, không raise
+    assert apply_delta(no_room_left, MAX_DELTA) is no_room_left  # lock_at đã ở 100: không dịch, không raise

@@ -1,18 +1,6 @@
 """Các bài kiểm tra chuẩn trên bảng đặc trưng RBA và bảng báo cáo.
 
-Mọi mô hình/luật chấm điểm đi qua đúng cùng các bài này, nên số liệu so sánh được với nhau:
-
-| Bài | Dương tính | Âm tính |
-|---|---|---|
-| `attack_ip/<val|test|late>` | dòng thuộc IP tấn công (có trọng số phục hồi tỉ lệ tự nhiên) | dòng bình thường cùng giai đoạn |
-| `ato/future` | 38 ca ATO từ 09/2020 (tương lai so với train/val) | đăng nhập hợp lệ thành công ở giai đoạn `test` |
-| `ato/all` | cả 141 ca ATO (trừ warm-up), "nhìn lại", lạc quan hơn | đăng nhập hợp lệ thành công ở train+val+test |
-| `attacker/<naive|vpn|targeted>` | đăng nhập của kẻ tấn công mô phỏng (attackers.py) | như `ato/future` |
-
-"Đăng nhập hợp lệ thành công" = thành công, không thuộc IP tấn công, không phải ATO. Đăng nhập thành công từ IP
-tấn công không được coi là âm tính: chúng có thể là tấn công chưa gắn nhãn, đưa vào sẽ phạt oan mô hình.
-
-Điểm càng cao càng đáng ngờ. Mô hình là một hàm `frame -> điểm` (xem scorers.py).
+Mọi mô hình và luật đi qua cùng các bài này để số liệu so sánh được. Danh sách bài: docs/rba-evaluation.md.
 """
 
 from __future__ import annotations
@@ -60,11 +48,11 @@ def load_model_table() -> pd.DataFrame:
 
 
 def add_population_weights(df: pd.DataFrame) -> pd.DataFrame:
-    """Thêm cột `pop_weight`: trọng số quy về dân số user (weight của dòng chia tỉ lệ lấy mẫu của tầng user).
+    """Thêm cột `pop_weight`: trọng số dòng chia cho tỉ lệ lấy mẫu của tầng user.
 
-    Mẫu lấy 25% user hoạt động nhiều nhưng chỉ 5% user chỉ có 1 lần đăng nhập, nên tỉ lệ báo nhầm đo trên mẫu
-    thô lệch về user nhiều lịch sử. Mọi chỉ số dùng `pop_weight` để phản ánh đúng khi triển khai cho toàn bộ user.
-    Bảng không có cột `stratum` (dữ liệu thử nghiệm nhỏ) thì `pop_weight` = `weight`."""
+    Mẫu lấy 25% user hoạt động nhiều nhưng chỉ 5% user có 1 lần đăng nhập, nên chỉ số phải dùng `pop_weight`
+    để phản ánh đúng toàn bộ user.
+    """
     out = df.copy()
     out["pop_weight"] = population_weights(out) if "stratum" in out else out["weight"].to_numpy(dtype=float)
     return out
@@ -88,7 +76,7 @@ def build_tasks(
 ) -> dict[str, Task]:
     df = add_population_weights(df[~df["in_warmup"]])
     if attackers is not None:
-        attackers = attackers.assign(pop_weight=1.0)  # mỗi đăng nhập giả là một cuộc tấn công giả định, trọng số 1
+        attackers = attackers.assign(pop_weight=1.0)  # mỗi đăng nhập giả là một cuộc tấn công, trọng số 1
     if attackers_val is not None:
         attackers_val = attackers_val.assign(pop_weight=1.0)
     tasks: dict[str, Task] = {}
@@ -119,8 +107,8 @@ def build_tasks(
         _with_labels(frame, frame["is_ato"], frame["user_id"]),
     )
 
-    # Kẻ tấn công mô phỏng chỉ nhắm vào tài khoản đã có ít nhất 1 lần đăng nhập thành công (cần hồ sơ để mô phỏng),
-    # nên âm tính tương ứng cũng chỉ gồm đăng nhập của tài khoản đã có lịch sử, nếu không, "tài khoản mới" thành lối tắt.
+    # Kẻ tấn công mô phỏng chỉ nhắm tài khoản đã có lịch sử nên âm tính cũng chỉ gồm các tài khoản này,
+    # nếu không "tài khoản mới" sẽ thành lối tắt.
     legit_test_history = legit_test[legit_test["u_n_success"] >= 1]
     if attackers is not None:
         for kind in ("naive", "vpn", "targeted"):
@@ -171,7 +159,7 @@ def evaluate_task(task: Task, scorer: Scorer | None, n_boot: int = 500, seed: in
 
 
 def point_metrics(task: Task, scores: np.ndarray) -> dict[str, float]:
-    """Chỉ số điểm (không bootstrap), nhanh, dùng để chọn mô hình trên val."""
+    """Chỉ số điểm không bootstrap, dùng để chọn mô hình trên val."""
     frame = task.frame
     y = frame["y"].to_numpy()
     w = frame["pop_weight"].to_numpy()
@@ -180,10 +168,7 @@ def point_metrics(task: Task, scores: np.ndarray) -> dict[str, float]:
 
 
 def breakdown_by_history(frame: pd.DataFrame, score: np.ndarray, weight, fpr_target: float) -> list[dict]:
-    """Với ngưỡng toàn cục cho FPR = fpr_target, mỗi nhóm lịch sử có recall và tỉ lệ báo nhầm bao nhiêu.
-
-    Đây là điều xảy ra khi triển khai (một ngưỡng chung): user mới có bị thử thách oan nhiều hơn không?
-    """
+    """Recall và tỉ lệ báo nhầm theo nhóm lịch sử khi dùng một ngưỡng toàn cục cho FPR = fpr_target."""
     y = frame["y"].to_numpy()
     w = np.ones(len(frame)) if weight is None else weight
     ref = M.NegativeReference.build(score[~y], w[~y])
@@ -207,14 +192,13 @@ def breakdown_by_history(frame: pd.DataFrame, score: np.ndarray, weight, fpr_tar
 
 
 def population_weights(frame: pd.DataFrame) -> np.ndarray:
-    """Trọng số quy về toàn bộ dân số user được chấm điểm: trọng số dòng chia tỉ lệ lấy mẫu của tầng user."""
+    """Trọng số quy về toàn bộ user: trọng số dòng chia tỉ lệ lấy mẫu của tầng."""
     rate = frame["stratum"].map(STRATUM_SAMPLE_RATE).astype(float).where(~frame["forced"].astype(bool), 1.0)
     return frame["weight"].to_numpy() / rate.to_numpy()
 
 
 def alert_volume(frame: pd.DataFrame, score: np.ndarray, recall_target: float) -> dict:
-    """Ở ngưỡng bắt được recall_target ca tấn công, sẽ có bao nhiêu cảnh báo mỗi 1.000 lần đăng nhập và mỗi ngày
-    (ước lượng cho toàn bộ dân số user RBA được chấm điểm, không tính tài khoản không tồn tại)."""
+    """Số cảnh báo mỗi 1.000 lần đăng nhập và mỗi ngày tại ngưỡng đạt recall_target."""
     y = frame["y"].to_numpy()
     pop = frame["pop_weight"].to_numpy()
     tau = M.threshold_for_recall(score[y], pop[y], recall_target)
@@ -229,7 +213,7 @@ def alert_volume(frame: pd.DataFrame, score: np.ndarray, recall_target: float) -
 
 
 def score_all_tasks(scorer: Scorer, tasks: dict[str, Task]) -> dict[str, np.ndarray]:
-    """Chấm điểm một lần cho hợp các dòng của mọi bài (nhiều bài dùng chung các dòng hợp lệ), rồi tách theo bài."""
+    """Chấm một lần cho hợp các dòng của mọi bài rồi tách theo bài."""
     union = pd.concat([t.frame for t in tasks.values()]).drop_duplicates("row_id")
     values = np.asarray(scorer(union), dtype=float)
     by_row = pd.Series(values, index=union["row_id"].to_numpy())

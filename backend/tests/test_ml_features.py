@@ -1,5 +1,4 @@
-"""Kiểm tra nhiệm vụ 7.1, trích xuất đặc trưng ML, đặc biệt là chống rò rỉ
-dữ liệu tương lai (data leakage) qua UserHistoryState."""
+"""Đặc trưng ML, đặc biệt là chống rò rỉ dữ liệu tương lai qua UserHistoryState."""
 
 from datetime import datetime, timedelta, timezone
 
@@ -18,11 +17,8 @@ def test_first_login_has_neutral_defaults():
     )
 
     assert features["hour_deviation_from_avg"] == 0.0  # chưa có baseline
-    # Lần đăng nhập đầu tiên: đúng nghĩa đen là "chưa từng thấy" vị trí/thiết
-    # bị này -> is_new=1.0 (khác baseline.py tầng 2 vốn coi None là "không lạ"
-    # để tránh false positive rule cứng; ở đây để nguyên giá trị thô, ML tự
-    # học ý nghĩa của is_new=1 kết hợp với "chưa có lịch sử gì" qua các đặc
-    # trưng khác, đây chính là điểm khác biệt triết lý tầng 2 vs tầng 3).
+    # Lần đầu: is_new=1.0 (khác baseline.py coi None là không lạ); mô hình tự học ý nghĩa
+    # khi kết hợp với các đặc trưng "chưa có lịch sử".
     assert features["is_new_location"] == 1.0
     assert features["is_new_device"] == 1.0
     assert features["distance_km_from_home"] == 0.0  # chưa có home_location
@@ -40,7 +36,7 @@ def test_new_location_and_device_detected_after_history_built():
 
     assert f2["is_new_location"] == 1.0
     assert f2["is_new_device"] == 1.0
-    assert f2["distance_km_from_home"] > 10000  # Hà Nội -> New York rất xa
+    assert f2["distance_km_from_home"] > 10000
 
 
 def test_known_location_and_device_not_flagged_as_new():
@@ -68,21 +64,20 @@ def test_minutes_since_last_login_and_velocity_window():
 
 def test_hour_deviation_uses_circular_distance():
     state = UserHistoryState()
-    # 3 lần đăng nhập lúc 23h -> baseline avg_hour ~ 23h
+    # 3 lần lúc 23h -> avg_hour ~ 23h
     base_day = datetime(2026, 1, 1, 23, 0, tzinfo=timezone.utc)
     for i in range(3):
         ts = base_day + timedelta(days=i)
         update_state(state, country="VN", city="Hanoi", latitude=21.03, longitude=105.85, device_fingerprint="fp1", created_at=ts)
 
-    # Đăng nhập lúc 1h sáng -> chỉ cách 2h thật sự (không phải 22h)
+    # 1h sáng chỉ cách 2h, không phải 22h
     near = datetime(2026, 1, 5, 1, 0, tzinfo=timezone.utc)
     features = compute_features(state, country="VN", city="Hanoi", latitude=21.03, longitude=105.85, device_fingerprint="fp1", created_at=near)
     assert features["hour_deviation_from_avg"] < 3.0
 
 
 def test_compute_features_does_not_mutate_state():
-    """compute_features() không được tự ý cập nhật state, phải gọi update_state()
-    riêng, nếu không sẽ tính sai cho batch xử lý nhiều lần đăng nhập liên tiếp."""
+    """compute_features() không được tự cập nhật state."""
     state = UserHistoryState()
     now = datetime(2026, 1, 1, 9, 0, tzinfo=timezone.utc)
 
@@ -95,13 +90,7 @@ def test_compute_features_does_not_mutate_state():
 
 
 def test_compute_realtime_features_tolerates_a_previous_event_read_back_naive_from_sqlite(db_session):
-    """Bug thật tự phát hiện (ml/attack_scenarios.py, mọi kịch bản có baseline lịch sử trước khi tấn công):
-    `previous_event.created_at` đọc lại từ SQLite mất tzinfo (naive) trong khi `created_at` (tham số, vừa dựng trong
-    Python cho lần đăng nhập đang chấm) vẫn aware, trừ hai loại datetime khác nhau raise TypeError thay vì tính được
-    `minutes_since_last_login`. Cùng lớp bug đã gặp (và sửa bằng ensure_utc()) ở is_impossible_travel
-    (app/detection/rules.py) và alert_intelligence_sim.py/pipeline.py (nhiều nơi khác), lần này ở
-    compute_realtime_features (tầng 3, ml/features.py), một hàm không được test này chạm tới trước đây vì luôn có
-    baseline history nào đó."""
+    """`created_at` đọc từ SQLite mất tzinfo: phép trừ không được raise TypeError."""
     from ml.features import compute_realtime_features
     from app.models import LoginEvent, User
 
@@ -112,7 +101,7 @@ def test_compute_realtime_features_tolerates_a_previous_event_read_back_naive_fr
     db_session.add(LoginEvent(user_id=user.id, attempted_username="alice_realtime", success=True, ip_address="1.2.3.4", is_synthetic=True, created_at=aware_previous))
     db_session.commit()
 
-    now = datetime(2026, 1, 1, 10, 30, tzinfo=timezone.utc)  # 90 phút sau, vẫn aware, không raise, không lệch vì mất tzinfo
+    now = datetime(2026, 1, 1, 10, 30, tzinfo=timezone.utc)  # 90 phút sau, không lệch vì mất tzinfo
     features = compute_realtime_features(
         db_session, user_id=user.id, baseline=None, country="VN", city="Hanoi", latitude=21.03, longitude=105.85,
         device_fingerprint="fp1", created_at=now,
@@ -122,11 +111,9 @@ def test_compute_realtime_features_tolerates_a_previous_event_read_back_naive_fr
 
 
 def test_realtime_features_match_offline_features_when_the_current_login_is_already_recorded(db_session):
-    """Lệch train/serve có: pipeline GHI lần thử hiện tại (flush) trước khi tính đặc trưng tầng 3, còn
-    truy vấn "lần thành công gần nhất" thiếu chặn `created_at < now` nên thấy chính lần đó, `minutes_since_last_login`
-    luôn = 0 cho mọi lần đăng nhập thành công trên luồng thật. Test trên (90 phút) không thấy vì không ghi lần thử hiện
-    tại trước. Ở đây phát lại cùng một chuỗi đăng nhập theo đúng thứ tự của pipeline (ghi -> tính -> cập nhật hồ sơ) và
-    theo đường offline (`compute_features`/`update_state`, dùng khi train): 9 đặc trưng phải trùng nhau ở mọi lần."""
+    """Đặc trưng realtime phải khớp offline khi lần thử hiện tại đã nằm trong DB
+    nếu không `minutes_since_last_login` luôn bằng 0 ở luồng thật.
+    """
     from app.detection.baseline import record_known_device_if_new, record_known_location_if_new, update_baseline_after_successful_login
     from app.models import LoginEvent, User, UserBaseline
     from ml.features import FEATURE_NAMES, compute_realtime_features

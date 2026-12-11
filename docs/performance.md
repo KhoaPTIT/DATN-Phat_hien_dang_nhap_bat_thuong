@@ -1,6 +1,6 @@
 # Đo & tối ưu tốc độ POST /login
 
-> **Ghi chép theo thời điểm (Tuần 5–; số mới nhất ở acceptance-mr34.md)**, mô tả và số đo lúc đó, giữ để truy vết; hệ thống đã thay đổi ở các MR sau (đến). Bản hiện hành: [`architecture.md`](architecture.md) · mục lục tài liệu: [`README.md`](README.md).
+> **Ghi chép theo thời điểm**: mô tả thiết kế và số đo tại thời điểm thực hiện; hệ thống đã thay đổi sau đó. Bản hiện hành: [`architecture.md`](architecture.md) · mục lục: [`README.md`](README.md).
 
 > **Cập nhật (28/09/2026):** số ở mục "Phương pháp/Kết quả" gốc bên dưới là của **Tuần 5** (chỉ tầng 1-2, chưa
 > có rule engine v2/hybrid ML/). Số hiện tại, **chậm hơn đáng kể**, và phân tích nguyên nhân ở mục
@@ -130,11 +130,11 @@ có khoá. Cả hai **có thật nhưng không lớn nhất**. Profiling (bản 
 | # | Nguyên nhân | Tốn | Ghi chú |
 |---|---|---|---|
 | 1 | Tương quan chiến dịch nạp **toàn bộ bảng `alerts`** vào Python rồi mới lọc | ~140 ms | chỉ khi lần thử có cảnh báo; tăng tuyến tính theo số cảnh báo tích luỹ (3.500 lúc đo) |
-| 2 | Mô hình `hybrid_cp2` chạy **2 lần** mỗi lần đăng nhập (một lần lấy xác suất, một lần lấy thành phần dẫn đầu); Isolation Forest của sklearn chấm 1 dòng chậm vì gọi riêng từng cây (200–300 cây) qua joblib; tầng 3 cũng chấm 2 lần (`predict` + `score_samples`) | ~50 ms (chạy 2 lần) + ~50–60 ms (Isolation Forest, tầng 3) | |
-| 3 | `DbGlobalStats` (luật nhà mạng hiếm) **dựng mới mỗi lần chấm** nên cache TTL vô dụng, quét toàn bảng ở mọi lần đăng nhập có ASN; còn đếm cả chính lần thử đang chấm (lệch với replay lúc hiệu chỉnh, nơi thống kê chỉ cập nhật sau khi chấm) | 13–22 ms | nguyên nhân chưa thấy |
+| 2 | Mô hình `hybrid_cp2` chạy **2 lần** mỗi lần đăng nhập (một lần lấy xác suất, một lần lấy thành phần dẫn đầu); Isolation Forest của sklearn chấm 1 dòng chậm vì gọi riêng từng cây (200-300 cây) qua joblib; tầng 3 cũng chấm 2 lần (`predict` + `score_samples`) | ~50 ms (chạy 2 lần) + ~50-60 ms (Isolation Forest, tầng 3) | |
+| 3 | `DbGlobalStats` (luật nhà mạng hiếm) **dựng mới mỗi lần chấm** nên cache TTL vô dụng, quét toàn bảng ở mọi lần đăng nhập có ASN; còn đếm cả chính lần thử đang chấm (lệch với replay lúc hiệu chỉnh, nơi thống kê chỉ cập nhật sau khi chấm) | 13-22 ms | nguyên nhân chưa thấy |
 | 4 | Lịch sử tài khoản nạp toàn bộ vào Python **hai lần** (rule engine + đặc trưng); cửa sổ IP/ASN 24 giờ nạp từng dòng | ~30 ms (`alice`) | cửa sổ IP/ASN tăng theo chính lượng tấn công dồn dập từ IP/ASN đó |
-| 5 | **bcrypt chạy thẳng trong hàm `async` `/login`**, chặn vòng lặp sự kiện dùng chung, mọi request đồng thời xếp hàng chờ nhau | ~230 ms × số request đang chờ | lý do chính khiến 10 request đồng thời mất 3–5 giây; chưa thấy |
-| 6 | **Nhiễu của chính phép đo**: script gọi `localhost`; trên Windows "localhost" thử IPv6 (`::1`) trước trong khi uvicorn chỉ nghe IPv4, mỗi kết nối mới mất thêm ~2 giây (đo: 2.073 ms so với 30 ms qua `127.0.0.1`) | ~2 s mỗi kết nối mới | toàn bộ cột "max" ~2,3–2,9 s và một phần p95 khi đo đồng thời là của máy đo, không phải server |
+| 5 | **bcrypt chạy thẳng trong hàm `async` `/login`**, chặn vòng lặp sự kiện dùng chung, mọi request đồng thời xếp hàng chờ nhau | ~230 ms × số request đang chờ | lý do chính khiến 10 request đồng thời mất 3-5 giây; chưa thấy |
+| 6 | **Nhiễu của chính phép đo**: script gọi `localhost`; trên Windows "localhost" thử IPv6 (`::1`) trước trong khi uvicorn chỉ nghe IPv4, mỗi kết nối mới mất thêm ~2 giây (đo: 2.073 ms so với 30 ms qua `127.0.0.1`) | ~2 s mỗi kết nối mới | toàn bộ cột "max" ~2,3-2,9 s và một phần p95 khi đo đồng thời là của máy đo, không phải server |
 
 ### Đã sửa
 
@@ -145,7 +145,7 @@ có khoá. Cả hai **có thật nhưng không lớn nhất**. Profiling (bản 
   mỗi lần gọi tốn ~5 ms, nhiều hơn chính DB thực thi ~1,5 ms). Đặc tả `ml/rba/features.py` đổi sang dạng tổng hợp
   (`UserHistory`, `InfraStats`), chính đặc tả này vẫn được so với DuckDB ở các test.
 - **Một bộ đếm toàn cục** (`GlobalCountsCache`) thay hai bộ, có khoá: khi hết hạn chỉ một request tính lại, request khác
-  chờ rồi dùng chung. DB gom nhóm sẵn nên mỗi lần tính lại ~4–16 ms (350 nhóm thay vì ~4.800 dòng, trước đó ~67 ms).
+  chờ rồi dùng chung. DB gom nhóm sẵn nên mỗi lần tính lại ~4-16 ms (350 nhóm thay vì ~4.800 dòng, trước đó ~67 ms).
   Mốc cắt lùi 5 giây để request đồng thời đến lệch thứ tự vẫn dùng chung được; không bao giờ đếm chính lần thử đang chấm.
 - Tương quan chiến dịch lọc IP/ASN và cửa sổ thời gian **ngay trong SQL**.
 - Mô hình chạy **một lần** cho mỗi lần đăng nhập (`HybridMinTail.score_with_trigger`); Isolation Forest (của `hybrid_cp2`
@@ -189,7 +189,7 @@ thành công; hai bên cùng tỉ lệ cảnh báo, tài khoản mới không c�
 | Tài khoản mới, **10 request đồng thời**, n=100 | 2.659 / 4.992 / 5.526 ms | **542 / 855 / 1.639 ms** |
 | `alice`, **10 request đồng thời**, n=100 | 5.312 / 6.553 / 6.780 ms | **839 / 2.888 / 4.235 ms** |
 
-Không có timeout nào ở cả hai bên trong lượt đo này ( từng gặp timeout ở `--concurrency 10` khi còn đo qua `localhost`).
+Không có timeout nào ở cả hai bên trong lượt đo này (từng gặp timeout ở `--concurrency 10` khi còn đo qua `localhost`).
 Log server bản về sau không có lỗi nào trong toàn bộ lượt đo.
 
 ### Bảo đảm không đổi hành vi phát hiện
@@ -208,7 +208,7 @@ Log server bản về sau không có lỗi nào trong toàn bộ lượt đo.
 ### Còn lại / giới hạn
 
 - **bcrypt ~230 ms mỗi lần là chi phí bảo mật cố ý**: median tuần tự ~320 ms ≈ bcrypt + ~80 ms pipeline.
-- **Đuôi dài khi nhiều request đồng thời vào cùng một tài khoản lịch sử dài có cảnh báo** (`alice`: p95 2,2–2,9 s, max ~4,2 s
+- **Đuôi dài khi nhiều request đồng thời vào cùng một tài khoản lịch sử dài có cảnh báo** (`alice`: p95 2,2-2,9 s, max ~4,2 s
   qua hai lượt đo): không do khoá DB, theo dõi `pg_stat_activity` mỗi 50 ms trong cả lượt đo: 0 lần backend chờ khoá. Giả
   thuyết (chưa xác minh): tranh chấp GIL, vì pipeline là mã Python chạy CPU và 10 luồng dùng chung một GIL. Hướng xử lý
   thường gặp là chạy nhiều worker uvicorn, nhưng WebSocket hiện chỉ phát cảnh báo trong một tiến trình, cần pub/sub trước.
@@ -229,7 +229,7 @@ Log server bản về sau không có lỗi nào trong toàn bộ lượt đo.
 
 Đo **trong tiến trình** thời gian chạy `_run_detection_pipeline_sync` và trên cùng một bản sao DB dev (khôi phục từ
 bản sao lưu vào cơ sở dữ liệu tạm, mọi thay đổi rollback, Redis db riêng), 30 lần mỗi khối lượng, hai lượt xen kẽ, bảng đầy
-đủ ở [`incident-unification.md`](incident-unification.md) mục 4. Chênh lệch giữa hai phiên bản trong cùng lượt 0–15 ms, nhỏ
-hơn dao động giữa hai lượt (~12 ms ở cả hai phiên bản): **không đo được thay đổi độ trễ**. Trung vị ~100–120 ms mỗi lần (cao hơn
-~79–104 ms đo trên DB khi đó chứa thêm/khác dữ liệu benchmark, không so trực tiếp hai đợt đo khác bộ dữ liệu).
+đủ ở [`incident-unification.md`](incident-unification.md) mục 4. Chênh lệch giữa hai phiên bản trong cùng lượt 0-15 ms, nhỏ
+hơn dao động giữa hai lượt (~12 ms ở cả hai phiên bản): **không đo được thay đổi độ trễ**. Trung vị ~100-120 ms mỗi lần (cao hơn
+~79-104 ms đo trên DB khi đó chứa thêm/khác dữ liệu benchmark, không so trực tiếp hai đợt đo khác bộ dữ liệu).
 Khi đo trên Postgres lộ ra lỗi: tên họ tấn công 67 ký tự > cột 64 (đã sửa).

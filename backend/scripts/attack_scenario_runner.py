@@ -1,17 +1,6 @@
-"""Checklist "runner chạy tất cả [9 kịch bản] và ghi: có phát hiện không, thời gian phát hiện, bằng rule/ML/
-hybrid, số cảnh báo" + "scorecard đưa vào báo cáo, kể cả các ca hệ thống không bắt được".
+"""Chạy 9 kịch bản tấn công qua pipeline thật và ghi scorecard: có phát hiện không, khi nào, bởi nguồn nào.
 
-Chạy mỗi kịch bản (`ml/attack_scenarios.py`) một lần qua chính pipeline thật (rule engine v2 [-10] + hybrid risk
-engine thật [], model `hybrid_cp2`) trên hạ tầng cô lập của `tests/conftest.py` (SQLite in-memory + fakeredis) -
-DB mới TINH cho mỗi kịch bản, không đụng Postgres/Redis dev thật, không kịch bản nào ảnh hưởng kịch bản khác (cùng kỷ
-luật `scripts/alert_intelligence_sim.py`).
-
-Chỉ chạy 1 lần/kịch bản (không phải K "trial" ngẫu nhiên), mỗi kịch bản đã được hiệu chỉnh có chủ đích để vượt hẳn
-(không sát ngưỡng) thông số thật của luật nó nhắm tới (kiểm bằng test thuần riêng, `tests/test_attack_scenarios.py`,
-đối chiếu trực tiếp với `REGISTRY`), không có nguồn ngẫu nhiên nào thật sự khiến chạy lại cho số khác, "K trial giống
-hệt nhau" sẽ chỉ là số đẹp giả tạo, không phải bằng chứng thống kê thật.
-
-Chạy: cd backend && venv\\Scripts\\python.exe -m scripts.attack_scenario_runner
+Mỗi kịch bản chạy trên SQLite in-memory và fakeredis riêng.
 """
 
 from __future__ import annotations
@@ -28,7 +17,7 @@ from sqlalchemy import create_engine, select
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
-from app import models  # noqa: F401 — đăng ký toàn bộ bảng vào Base.metadata TRƯỚC create_all (xem alert_intelligence_sim.py)
+from app import models  # noqa: F401 - đăng ký toàn bộ bảng vào Base.metadata trước create_all (xem alert_intelligence_sim.py)
 from app.database import Base
 from app.security import hash_password
 from ml.attack_scenarios import ScenarioSpec, all_scenarios
@@ -46,12 +35,9 @@ class ScenarioOutcome:
     expect_detectable: bool
     total_attack_steps: int
     detected: bool
-    first_detected_step: int | None  # 1-based, vị trí trong attack_attempts (không tính bước baseline)
+    first_detected_step: int | None  # vị trí 1-based trong attack_attempts, không tính bước baseline
     total_alerts: int
     mechanisms: list[str] = field(default_factory=list)  # vd ["hybrid_risk (rule=password_spray_slow)", "ml_anomaly"]
-
-
-# ------------------------------------------------------------------------------------------------------- hạ tầng
 
 
 def _fresh_session_factory():
@@ -61,8 +47,7 @@ def _fresh_session_factory():
 
 
 def _wire(session_factory) -> None:
-    """Y hệt scripts/alert_intelligence_sim.py::_wire, xem docstring ở đó. Thêm invalidate_rule_config_cache (
-    không tồn tại khi alert_intelligence_sim.py được viết) để không đọc nhầm rule_overrides cache từ lần chạy DB khác."""
+    """Như alert_intelligence_sim._wire, thêm xoá cache rule_overrides của lần chạy trước."""
     import app.detection.pipeline as pipeline_module
     import app.detection.rate_counter as rate_counter_module
     from app.detection import hybrid_runtime, model_registry
@@ -98,23 +83,10 @@ def _create_victims(session_factory, usernames: tuple[str, ...]) -> None:
 
 
 def _insert_baseline(session_factory, spec: ScenarioSpec) -> None:
-    """Bước BASELINE (is_attack_step=False), chèn thẳng thành LoginEvent (không qua pipeline, không cần chấm điểm cho
-    nó, chỉ cần tồn tại làm lịch sử) để thiết lập lịch sử/thiết bị/vị trí quen thuộc trước kịch bản.
+    """Chèn bước baseline thẳng thành LoginEvent kèm GeoIP, fingerprint và hồ sơ như pipeline thật.
 
-    Bug thật tự phát hiện khi dựng phải tính GeoIP (`lookup_ip`) và device_fingerprint
-    (`compute_device_fingerprint`) thật cho từng dòng baseline, y hệt những gì pipeline sống sẽ tự làm cho một lần
-    đăng nhập thật, chứ không chỉ ghi mỗi `ip_address`/`user_agent` thô. Thiếu bước này (bản đầu tiên của hàm này,
-    và `_seed_history` gốc ở scripts/alert_intelligence_sim.py, có cùng thiếu sót): `country`/`city`/`latitude`/
-    `longitude`/`device_fingerprint` của mọi dòng baseline đều NULL, khiến `is_known_location`/`is_known_device`
-    (`ml/features.py`, tầng 3) luôn thấy "chưa từng biết" dù đã có hàng chục dòng lịch sử trùng hệt, xác nhận trực
-    tiếp: một tài khoản có 35 lần đăng nhập baseline thành công rồi đăng nhập lại giống hệt (cùng IP/UA/giờ) vẫn bị
-    `ml_anomaly` báo động trước khi sửa, không còn báo sau khi sửa.
-
-    sửa trên chưa đủ, `is_known_device`/`is_known_location` (tầng 3) đọc bảng `known_devices`/`known_locations`
-    (từ Tuần 4), còn lệch giờ đọc `user_baseline`; cả ba chỉ được ghi khi một lần đăng nhập thành công đi qua pipeline.
-    Dòng nền chèn thẳng không ghi chúng, nên với tầng 3 mọi tài khoản có lịch sử vẫn là "thiết bị mới + vị trí mới" ở
-    lần thử đầu tiên của kịch bản. Giờ mỗi dòng nền thành công được ghi sổ y như pipeline làm cho một lần đăng nhập
-    thành công thật (`update_baseline_after_successful_login` + `record_known_*_if_new`)."""
+    Nếu không, mô hình địa lý-thời gian luôn thấy thiết bị và vị trí mới.
+    """
     from app.detection.baseline import record_known_device_if_new, record_known_location_if_new, update_baseline_after_successful_login
     from app.detection.geoip import lookup_ip
     from app.models import LoginEvent, User
@@ -163,7 +135,7 @@ def _all_alert_mechanisms(session_factory) -> list[str]:
     db = session_factory()
     try:
         mechanisms = []
-        # Một loại cảnh báo duy nhất (sự cố của hybrid risk engine), phân biệt bằng luật đại diện.
+        # Một loại cảnh báo duy nhất, phân biệt bằng luật đại diện.
         for a in db.execute(select(Alert)).scalars():
             mechanisms.append(f"hybrid_risk (rule={a.rule_id})" if a.rule_id else "hybrid_risk (chỉ ML, không luật nào khớp)")
         return mechanisms
@@ -175,9 +147,6 @@ def _run_login(*, username, user_id, success, ip, ts, user_agent) -> None:
     from app.detection.pipeline import run_detection_pipeline
 
     asyncio.run(run_detection_pipeline(username=username, user_id=user_id, success=success, ip=ip, user_agent=user_agent, timestamp=ts))
-
-
-# ---------------------------------------------------------------------------------------------------- chạy 1 kịch bản
 
 
 def run_scenario(spec: ScenarioSpec) -> ScenarioOutcome:
@@ -211,9 +180,6 @@ def run_scenario(spec: ScenarioSpec) -> ScenarioOutcome:
         total_attack_steps=len(attack_attempts), detected=total_alerts > 0, first_detected_step=first_detected_step,
         total_alerts=total_alerts, mechanisms=_all_alert_mechanisms(sf),
     )
-
-
-# ------------------------------------------------------------------------------------------------------- báo cáo
 
 
 def build_payload(outcomes: list[ScenarioOutcome]) -> dict:

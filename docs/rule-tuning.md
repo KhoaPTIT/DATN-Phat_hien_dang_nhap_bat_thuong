@@ -1,6 +1,6 @@
 # Tinh chỉnh ngưỡng luật trên train RBA
 
-> **Ghi chép theo thời điểm**: mô tả và số đo lúc đó, giữ để truy vết; hệ thống đã thay đổi ở các MR sau (đến). Bản hiện hành: [`architecture.md`](architecture.md) · mục lục tài liệu: [`README.md`](README.md).
+> **Ghi chép theo thời điểm**: mô tả thiết kế và số đo tại thời điểm thực hiện; hệ thống đã thay đổi sau đó. Bản hiện hành: [`architecture.md`](architecture.md) · mục lục: [`README.md`](README.md).
 
 > Báo cáo tự SINH bởi `python -m ml.rba.rule_tuning tune` (sau `collect`), đừng sửa tay. Mã: [`rule_tuning.py`](../backend/ml/rba/rule_tuning.py), [`rule_tuning_report.py`](../backend/ml/rba/rule_tuning_report.py). Hồ sơ cấu hình luật: [`profiles/rba_train_tuned.json`](../backend/app/detection/engine/profiles/rba_train_tuned.json).
 
@@ -19,20 +19,20 @@ Cỡ mẫu: train: 47,978 dòng tấn công, 5,103,380 đăng nhập hợp lệ 
 
 | Bậc thang | Mặc định: tham số | khớp/10.000 train → test | **Chỉ train (đặt trước)** | khớp/10.000 train → test | recall test | **Train ∧ val (sửa)** | khớp/10.000 train / val → test | recall test | ATO tương lai | Hồ sơ |
 |---|---|---|---|---|---|---|---|---|---|---|
-| `brute_force` | `threshold=5` | 16.4 → 14.5 | **`threshold=8`** | 3.3 → 3.0 [2.1–4.0] | 0.0% [0.0%–0.0%] | **`threshold=8`** | 3.3 / 2.9 → 3.0 [2.1–4.0] | 0.0% [0.0%–0.0%] | 0/38 | ✔ |
-| `credential_stuffing/ip` | `min_fails=10, min_users=5` | 0.6 → 0.8 | **`min_fails=8, min_users=4`** | 2.5 → 2.9 [2.3–3.6] | 0.0% [0.0%–0.1%] | **`min_fails=8, min_users=4`** | 2.5 / 2.7 → 2.9 [2.3–3.6] | 0.0% [0.0%–0.1%] | 0/38 | ✔ |
-| `credential_stuffing/asn` | `asn_min_fails=40, asn_min_users=20` | 556.7 → 898.9 | **`asn_min_fails=120, asn_min_users=60`** | 0.4 → 29.4 [26.9–32.3] | 1.0% [0.7%–1.4%] | **`asn_min_fails=120, asn_min_users=60`** | 0.4 / 0.3 → 29.4 [26.9–32.3] | 1.0% [0.7%–1.4%] | 0/38 | loại (mục 4) |
-| `password_spray_slow/ip` | `min_users=15` | 23.6 → 47.5 | **`min_users=50`** | 2.6 → 2.2 [0.5–5.0] | 0.0% [0.0%–0.0%] | **`min_users=50`** | 2.6 / 2.9 → 2.2 [0.5–5.0] | 0.0% [0.0%–0.0%] | 0/38 | ✔ |
+| `brute_force` | `threshold=5` | 16.4 → 14.5 | **`threshold=8`** | 3.3 → 3.0 [2.1-4.0] | 0.0% [0.0%-0.0%] | **`threshold=8`** | 3.3 / 2.9 → 3.0 [2.1-4.0] | 0.0% [0.0%-0.0%] | 0/38 | Có |
+| `credential_stuffing/ip` | `min_fails=10, min_users=5` | 0.6 → 0.8 | **`min_fails=8, min_users=4`** | 2.5 → 2.9 [2.3-3.6] | 0.0% [0.0%-0.1%] | **`min_fails=8, min_users=4`** | 2.5 / 2.7 → 2.9 [2.3-3.6] | 0.0% [0.0%-0.1%] | 0/38 | Có |
+| `credential_stuffing/asn` | `asn_min_fails=40, asn_min_users=20` | 556.7 → 898.9 | **`asn_min_fails=120, asn_min_users=60`** | 0.4 → 29.4 [26.9-32.3] | 1.0% [0.7%-1.4%] | **`asn_min_fails=120, asn_min_users=60`** | 0.4 / 0.3 → 29.4 [26.9-32.3] | 1.0% [0.7%-1.4%] | 0/38 | loại (mục 4) |
+| `password_spray_slow/ip` | `min_users=15` | 23.6 → 47.5 | **`min_users=50`** | 2.6 → 2.2 [0.5-5.0] | 0.0% [0.0%-0.0%] | **`min_users=50`** | 2.6 / 2.9 → 2.2 [0.5-5.0] | 0.0% [0.0%-0.0%] | 0/38 | Có |
 | `password_spray_slow/asn` | `asn_min_users=40` | 540.5 → 487.5 | **không chọn được** (bậc chặt nhất `asn_min_users=200` vẫn 283.4) | - | - | **không chọn được** (bậc chặt nhất `asn_min_users=200` vẫn 283.4) | - | - | - | shadow |
-| `distributed_bruteforce` | `min_fails=8, min_ips=5` | 0.1 → 0.0 | **`min_fails=4, min_ips=3`** | 4.1 → 2.9 [2.3–3.6] | 0.2% [0.0%–0.3%] | **`min_fails=4, min_ips=3`** | 4.1 / 3.8 → 2.9 [2.3–3.6] | 0.2% [0.0%–0.3%] | 0/38 | ✔ |
-| `success_after_failures` | `min_fails=5` | 1.5 → 1.7 | **`min_fails=5`** (= mặc định) | 1.5 → 1.7 [1.2–2.3] | 0.0% [0.0%–0.0%] | **`min_fails=5`** (= mặc định) | 1.5 / 2.3 → 1.7 [1.2–2.3] | 0.0% [0.0%–0.0%] | 0/38 | ✔ |
-| `ua_rotation` | `min_fails=8, min_distinct_ua=5` | 0.1 → 0.2 | **`min_fails=4, min_distinct_ua=3`** | 2.2 → 2.7 [1.6–4.2] | 0.0% [0.0%–0.1%] | **`min_fails=4, min_distinct_ua=3`** | 2.2 / 2.1 → 2.7 [1.6–4.2] | 0.0% [0.0%–0.1%] | 0/38 | ✔ |
-| `dormant_account_login` | `dormant_days=90` | 228.9 → 973.3 | **`dormant_days=180`** | 0.0 → 288.4 [282.1–294.4] | 1.0% [0.8%–1.3%] | **`dormant_days=270`** | 0.0 / 0.0 → 14.1 [12.7–15.3] | 0.0% [0.0%–0.1%] | 0/38 | loại (mục 4) |
+| `distributed_bruteforce` | `min_fails=8, min_ips=5` | 0.1 → 0.0 | **`min_fails=4, min_ips=3`** | 4.1 → 2.9 [2.3-3.6] | 0.2% [0.0%-0.3%] | **`min_fails=4, min_ips=3`** | 4.1 / 3.8 → 2.9 [2.3-3.6] | 0.2% [0.0%-0.3%] | 0/38 | Có |
+| `success_after_failures` | `min_fails=5` | 1.5 → 1.7 | **`min_fails=5`** (= mặc định) | 1.5 → 1.7 [1.2-2.3] | 0.0% [0.0%-0.0%] | **`min_fails=5`** (= mặc định) | 1.5 / 2.3 → 1.7 [1.2-2.3] | 0.0% [0.0%-0.0%] | 0/38 | Có |
+| `ua_rotation` | `min_fails=8, min_distinct_ua=5` | 0.1 → 0.2 | **`min_fails=4, min_distinct_ua=3`** | 2.2 → 2.7 [1.6-4.2] | 0.0% [0.0%-0.1%] | **`min_fails=4, min_distinct_ua=3`** | 2.2 / 2.1 → 2.7 [1.6-4.2] | 0.0% [0.0%-0.1%] | 0/38 | Có |
+| `dormant_account_login` | `dormant_days=90` | 228.9 → 973.3 | **`dormant_days=180`** | 0.0 → 288.4 [282.1-294.4] | 1.0% [0.8%-1.3%] | **`dormant_days=270`** | 0.0 / 0.0 → 14.1 [12.7-15.3] | 0.0% [0.0%-0.1%] | 0/38 | loại (mục 4) |
 | `rare_network_login` | `max_share=2e-05` | 120.1 → 109.4 | **không chọn được** (bậc chặt nhất `max_share=0` vẫn 6.6) | - | - | **không chọn được** (bậc chặt nhất `max_share=0` vẫn 6.6) | - | - | - | shadow |
-| `multi_context_simultaneous` | `window_s=600` | 4.8 → 5.3 | **`window_s=600`** (= mặc định) | 4.8 → 5.3 [4.5–6.2] | 0.0% [0.0%–0.1%] | **`window_s=600`** (= mặc định) | 4.8 / 4.8 → 5.3 [4.5–6.2] | 0.0% [0.0%–0.1%] | 1/38 | ✔ |
-| `country_hop` | `min_countries=3` | 1.5 → 5.3 | **`min_countries=3`** (= mặc định) | 1.5 → 5.3 [2.7–10.0] | 0.0% [0.0%–0.1%] | **`min_countries=3`** (= mặc định) | 1.5 / 2.6 → 5.3 [2.7–10.0] | 0.0% [0.0%–0.1%] | 0/38 | ✔ |
-| `bot_user_agent` | `(không tham số)` | 0.0 → 0.0 | **`(không tham số)`** (= mặc định) | 0.0 → 0.0 [0.0–0.1] | 0.0% [0.0%–0.0%] | **`(không tham số)`** (= mặc định) | 0.0 / 0.0 → 0.0 [0.0–0.1] | 0.0% [0.0%–0.0%] | 0/38 | ✔ |
-| `scripted_client` | `(không tham số)` | 0.0 → 0.0 | **`(không tham số)`** (= mặc định) | 0.0 → 0.0 [0.0–0.0] | 0.0% [0.0%–0.0%] | **`(không tham số)`** (= mặc định) | 0.0 / 0.0 → 0.0 [0.0–0.0] | 0.0% [0.0%–0.0%] | 0/38 | ✔ |
+| `multi_context_simultaneous` | `window_s=600` | 4.8 → 5.3 | **`window_s=600`** (= mặc định) | 4.8 → 5.3 [4.5-6.2] | 0.0% [0.0%-0.1%] | **`window_s=600`** (= mặc định) | 4.8 / 4.8 → 5.3 [4.5-6.2] | 0.0% [0.0%-0.1%] | 1/38 | Có |
+| `country_hop` | `min_countries=3` | 1.5 → 5.3 | **`min_countries=3`** (= mặc định) | 1.5 → 5.3 [2.7-10.0] | 0.0% [0.0%-0.1%] | **`min_countries=3`** (= mặc định) | 1.5 / 2.6 → 5.3 [2.7-10.0] | 0.0% [0.0%-0.1%] | 0/38 | Có |
+| `bot_user_agent` | `(không tham số)` | 0.0 → 0.0 | **`(không tham số)`** (= mặc định) | 0.0 → 0.0 [0.0-0.1] | 0.0% [0.0%-0.0%] | **`(không tham số)`** (= mặc định) | 0.0 / 0.0 → 0.0 [0.0-0.1] | 0.0% [0.0%-0.0%] | 0/38 | Có |
+| `scripted_client` | `(không tham số)` | 0.0 → 0.0 | **`(không tham số)`** (= mặc định) | 0.0 → 0.0 [0.0-0.0] | 0.0% [0.0%-0.0%] | **`(không tham số)`** (= mặc định) | 0.0 / 0.0 → 0.0 [0.0-0.0] | 0.0% [0.0%-0.0%] | 0/38 | Có |
 
 Chuyển giao của quy trình đặt trước (khớp/10.000 trên test ≤ 3 lần ngân sách = 15): **giữ được 10**, **không giữ được 2** (`credential_stuffing/asn`, `dormant_account_login`).
 
@@ -46,19 +46,19 @@ Bậc chọn được ở ngân sách 2 / 5 / 10: chỉ train | train ∧ val (s
 |---|---|---|---|
 | mặc định (enforce) | train | 1,356.4 | 26.4% |
 | mặc định (enforce) | val | 2,069.6 | 36.5% |
-| mặc định (enforce) | test | 2,387.3 [2,351.7–2,421.1] | 38.0% [36.3%–40.0%] |
+| mặc định (enforce) | test | 2,387.3 [2,351.7-2,421.1] | 38.0% [36.3%-40.0%] |
 | mặc định (enforce) | late | 3,291.5 | 44.0% |
 | chỉ train (enforce) | train | 20.9 | 0.5% |
 | chỉ train (enforce) | val | 110.3 | 0.2% |
-| chỉ train (enforce) | test | 337.5 [330.1–344.4] | 2.3% [1.8%–2.8%] |
+| chỉ train (enforce) | test | 337.5 [330.1-344.4] | 2.3% [1.8%-2.8%] |
 | chỉ train (enforce) | late | 865.8 | 10.7% |
 | hồ sơ (enforce) | train | 20.5 | 0.5% |
 | hồ sơ (enforce) | val | 20.9 | 0.0% |
-| hồ sơ (enforce) | test | 19.9 [17.1–23.5] | 0.3% [0.1%–0.4%] |
+| hồ sơ (enforce) | test | 19.9 [17.1-23.5] | 0.3% [0.1%-0.4%] |
 | hồ sơ (enforce) | late | 29.1 | 1.6% |
 | hồ sơ (cả shadow) | train | 21.6 | 0.6% |
 | hồ sơ (cả shadow) | val | 23.0 | 0.0% |
-| hồ sơ (cả shadow) | test | 24.5 [20.1–30.0] | 0.3% [0.1%–0.4%] |
+| hồ sơ (cả shadow) | test | 24.5 [20.1-30.0] | 0.3% [0.1%-0.4%] |
 | hồ sơ (cả shadow) | late | 33.5 | 1.7% |
 
 ATO (92 quá khứ trước 09/2020 và 38 tương lai; **`rare_network_login` vòng tròn với cách RBA sinh ATO**, xem ghi chú luật):
@@ -93,7 +93,7 @@ Không chọn được bậc nào ở ngân sách chính (riêng ngưỡng khôn
 | 2 | `threshold=4` | 32.8 \| 0.7% | 27.1 \| 0.3% | 30.0 \| 0.3% | 41.7 \| 0.7% | 0/92 | 0/38 |
 | 3 ◀ | `threshold=5` | 16.4 \| 0.4% | 12.9 \| 0.1% | 14.5 \| 0.1% | 22.6 \| 0.3% | 0/92 | 0/38 |
 | 4 | `threshold=6` | 9.3 \| 0.2% | 6.8 \| 0.1% | 8.1 \| 0.0% | 13.8 \| 0.2% | 0/92 | 0/38 |
-| 5 ✔ | `threshold=8` | 3.3 \| 0.1% | 2.9 \| 0.0% | 3.0 \| 0.0% | 6.3 \| 0.1% | 0/92 | 0/38 |
+| 5 Có | `threshold=8` | 3.3 \| 0.1% | 2.9 \| 0.0% | 3.0 \| 0.0% | 6.3 \| 0.1% | 0/92 | 0/38 |
 | 6 | `threshold=10` | 1.4 \| 0.1% | 1.3 \| 0.0% | 1.2 \| 0.0% | 3.4 \| 0.0% | 0/92 | 0/38 |
 | 7 | `threshold=15` | 0.4 \| 0.0% | 0.0 \| 0.0% | 0.1 \| 0.0% | 0.7 \| 0.0% | 0/92 | 0/38 |
 | 8 | `threshold=20` | 0.2 \| 0.0% | 0.0 \| 0.0% | 0.0 \| 0.0% | 0.3 \| 0.0% | 0/92 | 0/38 |
@@ -106,7 +106,7 @@ Không chọn được bậc nào ở ngân sách chính (riêng ngưỡng khôn
 |---|---|---|---|---|---|---|---|
 | 1 | `min_fails=4, min_users=2` | 69.9 \| 1.1% | 60.7 \| 0.9% | 74.3 \| 1.3% | 99.1 \| 2.6% | 0/92 | 0/38 |
 | 2 | `min_fails=6, min_users=3` | 11.1 \| 0.2% | 9.1 \| 0.1% | 10.9 \| 0.2% | 16.9 \| 1.3% | 0/92 | 0/38 |
-| 3 ✔ | `min_fails=8, min_users=4` | 2.5 \| 0.0% | 2.7 \| 0.0% | 2.9 \| 0.0% | 3.6 \| 1.3% | 0/92 | 0/38 |
+| 3 Có | `min_fails=8, min_users=4` | 2.5 \| 0.0% | 2.7 \| 0.0% | 2.9 \| 0.0% | 3.6 \| 1.3% | 0/92 | 0/38 |
 | 4 ◀ | `min_fails=10, min_users=5` | 0.6 \| 0.0% | 0.7 \| 0.0% | 0.8 \| 0.0% | 1.1 \| 1.3% | 0/92 | 0/38 |
 | 5 | `min_fails=15, min_users=8` | 0.1 \| 0.0% | 0.1 \| 0.0% | 0.1 \| 0.0% | 0.1 \| 1.3% | 0/92 | 0/38 |
 | 6 | `min_fails=20, min_users=10` | 0.1 \| 0.0% | 0.1 \| 0.0% | 0.0 \| 0.0% | 0.1 \| 1.3% | 0/92 | 0/38 |
@@ -123,7 +123,7 @@ Không chọn được bậc nào ở ngân sách chính (riêng ngưỡng khôn
 | 3 ◀ | `asn_min_fails=40, asn_min_users=20` | 556.7 \| 21.4% | 684.1 \| 29.8% | 898.9 \| 31.4% | 1,557.6 \| 39.3% | 0/92 | 0/38 |
 | 4 | `asn_min_fails=60, asn_min_users=30` | 159.8 \| 6.1% | 263.0 \| 12.7% | 603.0 \| 20.8% | 1,473.9 \| 37.3% | 0/92 | 0/38 |
 | 5 | `asn_min_fails=80, asn_min_users=40` | 18.2 \| 0.7% | 22.5 \| 1.1% | 251.0 \| 9.1% | 1,229.3 \| 31.4% | 0/92 | 0/38 |
-| 6 ✔ | `asn_min_fails=120, asn_min_users=60` | 0.4 \| 0.0% | 0.3 \| 0.0% | 29.4 \| 1.0% | 345.9 \| 9.3% | 0/92 | 0/38 |
+| 6 Có | `asn_min_fails=120, asn_min_users=60` | 0.4 \| 0.0% | 0.3 \| 0.0% | 29.4 \| 1.0% | 345.9 \| 9.3% | 0/92 | 0/38 |
 | 7 | `asn_min_fails=160, asn_min_users=80` | 0.2 \| 0.0% | 0.3 \| 0.0% | 3.3 \| 0.1% | 47.2 \| 2.6% | 0/92 | 0/38 |
 | 8 | `asn_min_fails=240, asn_min_users=120` | 0.1 \| 0.0% | 0.3 \| 0.0% | 1.9 \| 0.1% | 3.5 \| 1.3% | 0/92 | 0/38 |
 | 9 | `asn_min_fails=400, asn_min_users=200` | 0.0 \| 0.0% | 0.0 \| 0.0% | 0.1 \| 0.0% | 0.1 \| 0.0% | 0/92 | 0/38 |
@@ -138,7 +138,7 @@ Không chọn được bậc nào ở ngân sách chính (riêng ngưỡng khôn
 | 4 ◀ | `min_users=15` | 23.6 \| 0.6% | 24.1 \| 0.3% | 47.5 \| 1.2% | 207.0 \| 3.9% | 0/92 | 0/38 |
 | 5 | `min_users=20` | 11.6 \| 0.3% | 9.6 \| 0.0% | 17.0 \| 0.1% | 48.9 \| 0.9% | 0/92 | 0/38 |
 | 6 | `min_users=30` | 6.8 \| 0.1% | 6.0 \| 0.0% | 6.0 \| 0.0% | 8.3 \| 0.1% | 0/92 | 0/38 |
-| 7 ✔ | `min_users=50` | 2.6 \| 0.0% | 2.9 \| 0.0% | 2.2 \| 0.0% | 5.3 \| 0.0% | 0/92 | 0/38 |
+| 7 Có | `min_users=50` | 2.6 \| 0.0% | 2.9 \| 0.0% | 2.2 \| 0.0% | 5.3 \| 0.0% | 0/92 | 0/38 |
 | 8 | `min_users=80` | 0.6 \| 0.0% | 1.6 \| 0.0% | 1.0 \| 0.0% | 3.6 \| 0.0% | 0/92 | 0/38 |
 | 9 | `min_users=150` | 0.1 \| 0.0% | 0.0 \| 0.0% | 0.1 \| 0.0% | 0.3 \| 0.0% | 0/92 | 0/38 |
 
@@ -158,7 +158,7 @@ Không chọn được bậc nào ở ngân sách chính (riêng ngưỡng khôn
 
 | Bậc | Tham số | train | val | test | late | ATO quá khứ | ATO tương lai |
 |---|---|---|---|---|---|---|---|
-| 1 ✔ | `min_fails=4, min_ips=3` | 4.1 \| 0.2% | 3.8 \| 0.0% | 2.9 \| 0.2% | 5.1 \| 0.1% | 0/92 | 0/38 |
+| 1 Có | `min_fails=4, min_ips=3` | 4.1 \| 0.2% | 3.8 \| 0.0% | 2.9 \| 0.2% | 5.1 \| 0.1% | 0/92 | 0/38 |
 | 2 | `min_fails=6, min_ips=4` | 0.6 \| 0.0% | 0.8 \| 0.0% | 0.4 \| 0.0% | 0.6 \| 0.1% | 0/92 | 0/38 |
 | 3 ◀ | `min_fails=8, min_ips=5` | 0.1 \| 0.0% | 0.1 \| 0.0% | 0.0 \| 0.0% | 0.3 \| 0.0% | 0/92 | 0/38 |
 | 4 | `min_fails=12, min_ips=8` | 0.0 \| 0.0% | 0.0 \| 0.0% | 0.0 \| 0.0% | 0.1 \| 0.0% | 0/92 | 0/38 |
@@ -174,7 +174,7 @@ Không chọn được bậc nào ở ngân sách chính (riêng ngưỡng khôn
 | 1 | `min_fails=2` | 125.0 \| 1.2% | 124.9 \| 1.8% | 117.0 \| 1.1% | 126.4 \| 1.3% | 2/92 | 1/38 |
 | 2 | `min_fails=3` | 24.4 \| 0.2% | 26.8 \| 0.5% | 22.4 \| 0.1% | 23.5 \| 0.2% | 0/92 | 0/38 |
 | 3 | `min_fails=4` | 5.6 \| 0.1% | 6.4 \| 0.1% | 5.4 \| 0.0% | 6.1 \| 0.1% | 0/92 | 0/38 |
-| 4 ◀ ✔ | `min_fails=5` | 1.5 \| 0.0% | 2.3 \| 0.0% | 1.7 \| 0.0% | 1.6 \| 0.0% | 0/92 | 0/38 |
+| 4 ◀ Có | `min_fails=5` | 1.5 \| 0.0% | 2.3 \| 0.0% | 1.7 \| 0.0% | 1.6 \| 0.0% | 0/92 | 0/38 |
 | 5 | `min_fails=6` | 0.6 \| 0.0% | 0.6 \| 0.0% | 0.5 \| 0.0% | 0.7 \| 0.0% | 0/92 | 0/38 |
 | 6 | `min_fails=8` | 0.1 \| 0.0% | 0.1 \| 0.0% | 0.1 \| 0.0% | 0.2 \| 0.0% | 0/92 | 0/38 |
 | 7 | `min_fails=10` | 0.0 \| 0.0% | 0.0 \| 0.0% | 0.0 \| 0.0% | 0.0 \| 0.0% | 0/92 | 0/38 |
@@ -185,7 +185,7 @@ Không chọn được bậc nào ở ngân sách chính (riêng ngưỡng khôn
 
 | Bậc | Tham số | train | val | test | late | ATO quá khứ | ATO tương lai |
 |---|---|---|---|---|---|---|---|
-| 1 ✔ | `min_fails=4, min_distinct_ua=3` | 2.2 \| 0.0% | 2.1 \| 0.0% | 2.7 \| 0.0% | 3.8 \| 0.0% | 0/92 | 0/38 |
+| 1 Có | `min_fails=4, min_distinct_ua=3` | 2.2 \| 0.0% | 2.1 \| 0.0% | 2.7 \| 0.0% | 3.8 \| 0.0% | 0/92 | 0/38 |
 | 2 | `min_fails=6, min_distinct_ua=4` | 0.1 \| 0.0% | 0.4 \| 0.0% | 0.6 \| 0.0% | 0.3 \| 0.0% | 0/92 | 0/38 |
 | 3 ◀ | `min_fails=8, min_distinct_ua=5` | 0.1 \| 0.0% | 0.0 \| 0.0% | 0.2 \| 0.0% | 0.0 \| 0.0% | 0/92 | 0/38 |
 | 4 | `min_fails=12, min_distinct_ua=7` | 0.0 \| 0.0% | 0.0 \| 0.0% | 0.1 \| 0.0% | 0.0 \| 0.0% | 0/92 | 0/38 |
@@ -202,7 +202,7 @@ Không chọn được bậc nào ở ngân sách chính (riêng ngưỡng khôn
 | 3 | `dormant_days=60` | 510.3 \| 1.2% | 1,311.1 \| 2.7% | 1,447.4 \| 3.5% | 1,709.8 \| 3.1% | 15/92 | 8/38 |
 | 4 ◀ | `dormant_days=90` | 228.9 \| 0.6% | 827.2 \| 1.8% | 973.3 \| 2.6% | 1,243.9 \| 2.5% | 8/92 | 4/38 |
 | 5 | `dormant_days=120` | 83.3 \| 0.2% | 506.8 \| 1.2% | 670.9 \| 2.0% | 910.3 \| 1.9% | 4/92 | 4/38 |
-| 6 ✔ | `dormant_days=180` | 0.0 \| 0.0% | 89.1 \| 0.2% | 288.4 \| 1.0% | 493.7 \| 1.1% | 1/92 | 2/38 |
+| 6 Có | `dormant_days=180` | 0.0 \| 0.0% | 89.1 \| 0.2% | 288.4 \| 1.0% | 493.7 \| 1.1% | 1/92 | 2/38 |
 | 7 | `dormant_days=270` | 0.0 \| 0.0% | 0.0 \| 0.0% | 14.1 \| 0.0% | 168.9 \| 0.5% | 0/92 | 0/38 |
 | 8 | `dormant_days=365` | 0.0 \| 0.0% | 0.0 \| 0.0% | 0.0 \| 0.0% | 6.3 \| 0.0% | 0/92 | 0/38 |
 
@@ -228,7 +228,7 @@ Không chọn được bậc nào ở ngân sách chính (riêng ngưỡng khôn
 |---|---|---|---|---|---|---|---|
 | 1 | `window_s=1800` | 8.0 \| 0.1% | 7.9 \| 0.0% | 8.7 \| 0.0% | 5.9 \| 0.1% | 6/92 | 2/38 |
 | 2 | `window_s=900` | 6.0 \| 0.1% | 6.1 \| 0.0% | 6.5 \| 0.0% | 4.6 \| 0.0% | 5/92 | 2/38 |
-| 3 ◀ ✔ | `window_s=600` | 4.8 \| 0.1% | 4.8 \| 0.0% | 5.3 \| 0.0% | 3.9 \| 0.0% | 4/92 | 1/38 |
+| 3 ◀ Có | `window_s=600` | 4.8 \| 0.1% | 4.8 \| 0.0% | 5.3 \| 0.0% | 3.9 \| 0.0% | 4/92 | 1/38 |
 | 4 | `window_s=300` | 3.0 \| 0.0% | 2.7 \| 0.0% | 3.2 \| 0.0% | 2.4 \| 0.0% | 1/92 | 0/38 |
 | 5 | `window_s=120` | 1.2 \| 0.0% | 1.0 \| 0.0% | 1.1 \| 0.0% | 0.8 \| 0.0% | 0/92 | 0/38 |
 | 6 | `window_s=60` | 0.4 \| 0.0% | 0.2 \| 0.0% | 0.5 \| 0.0% | 0.4 \| 0.0% | 0/92 | 0/38 |
@@ -239,7 +239,7 @@ Không chọn được bậc nào ở ngân sách chính (riêng ngưỡng khôn
 | Bậc | Tham số | train | val | test | late | ATO quá khứ | ATO tương lai |
 |---|---|---|---|---|---|---|---|
 | 1 | `min_countries=2` | 38.7 \| 0.8% | 33.8 \| 0.4% | 40.7 \| 0.3% | 36.0 \| 0.6% | 13/92 | 6/38 |
-| 2 ◀ ✔ | `min_countries=3` | 1.5 \| 0.1% | 2.6 \| 0.0% | 5.3 \| 0.0% | 5.1 \| 0.0% | 3/92 | 0/38 |
+| 2 ◀ Có | `min_countries=3` | 1.5 \| 0.1% | 2.6 \| 0.0% | 5.3 \| 0.0% | 5.1 \| 0.0% | 3/92 | 0/38 |
 | 3 | `min_countries=4` | 0.4 \| 0.0% | 1.1 \| 0.0% | 1.3 \| 0.0% | 1.3 \| 0.0% | 0/92 | 0/38 |
 | 4 | `min_countries=5` | 0.2 \| 0.0% | 0.5 \| 0.0% | 0.1 \| 0.0% | 0.2 \| 0.0% | 0/92 | 0/38 |
 | 5 | `min_countries=6` | 0.1 \| 0.0% | 0.1 \| 0.0% | 0.0 \| 0.0% | 0.0 \| 0.0% | 0/92 | 0/38 |
@@ -248,13 +248,13 @@ Không chọn được bậc nào ở ngân sách chính (riêng ngưỡng khôn
 
 | Bậc | Tham số | train | val | test | late | ATO quá khứ | ATO tương lai |
 |---|---|---|---|---|---|---|---|
-| 1 ◀ ✔ | `(không tham số)` | 0.0 \| 0.0% | 0.0 \| 0.0% | 0.0 \| 0.0% | 0.0 \| 0.0% | 0/92 | 0/38 |
+| 1 ◀ Có | `(không tham số)` | 0.0 \| 0.0% | 0.0 \| 0.0% | 0.0 \| 0.0% | 0.0 \| 0.0% | 0/92 | 0/38 |
 
 #### `scripted_client`: không có tham số quét được (danh sách chuỗi công cụ cố định)
 
 | Bậc | Tham số | train | val | test | late | ATO quá khứ | ATO tương lai |
 |---|---|---|---|---|---|---|---|
-| 1 ◀ ✔ | `(không tham số)` | 0.0 \| 0.0% | 0.0 \| 0.0% | 0.0 \| 0.0% | 0.2 \| 0.0% | 0/92 | 0/38 |
+| 1 ◀ Có | `(không tham số)` | 0.0 \| 0.0% | 0.0 \| 0.0% | 0.0 \| 0.0% | 0.2 \| 0.0% | 0/92 | 0/38 |
 
 ## 6. Luật không đánh giá được trên RBA
 
@@ -273,4 +273,4 @@ Không chọn được bậc nào ở ngân sách chính (riêng ngưỡng khôn
 - Quét một chiều cho mỗi luật; tổ hợp nhiều tham số chưa được tối ưu chung. Số tên khác nhau đếm tối đa 200 (`indexes.CAP`) nên bậc chặt nhất của hai luật phạm vi ASN dừng ở 200.
 - Bậc chọn được ngay cả ở bậc lỏng nhất (bậc 1) nghĩa là bậc thang chưa đủ lỏng để thấy điểm cân bằng; bậc không chọn được nghĩa là riêng ngưỡng không đủ, luật cần thêm điều kiện (ví dụ chuẩn hoá theo lưu lượng của nhà mạng).
 - Thời gian trong RBA có thành phần ngẫu nhiên, quốc gia gán ngẫu nhiên, User-Agent tổng hợp đổi liên tục (khiến `dormant_account_login` và `rare_network_login` báo nhiều), xem [`rule-replay.md`](rule-replay.md) mục 1 và 5.
-- Giai đoạn `late` (12/2020–02/2021) có phân phối đổi so với train (lưu lượng tấn công tăng, tỉ lệ đăng nhập thành công giảm): chênh lệch train → late cho biết ngưỡng chịu trôi phân phối đến đâu.
+- Giai đoạn `late` (12/2020-02/2021) có phân phối đổi so với train (lưu lượng tấn công tăng, tỉ lệ đăng nhập thành công giảm): chênh lệch train → late cho biết ngưỡng chịu trôi phân phối đến đâu.

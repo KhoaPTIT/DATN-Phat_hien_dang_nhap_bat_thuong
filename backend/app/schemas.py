@@ -1,4 +1,4 @@
-"""Pydantic schema cho request/response, field snake_case theo docs/api-contract.md."""
+"""Pydantic schema cho request/response, theo docs/api-contract.md."""
 
 from datetime import datetime
 from typing import Any, Literal
@@ -8,7 +8,7 @@ from pydantic import BaseModel, ConfigDict, Field, computed_field
 from app.utils.device import describe_device
 
 
-# Mật khẩu tối đa 128 ký tự, bcrypt chỉ dùng 72 byte đầu, giới hạn để không nhận thân request khổng lồ vào bước băm.
+# Giới hạn 128 ký tự vì bcrypt chỉ dùng 72 byte đầu.
 PASSWORD_MAX_LENGTH = 128
 
 
@@ -20,13 +20,15 @@ class LoginRequest(BaseModel):
 class LoginResponse(BaseModel):
     success: bool
     message: str
-    # Bước xác thực thêm khi hybrid risk engine đề xuất step_up cho chính lần thử
-    # này (mật khẩu đã đúng). `demo_otp_code` chỉ vì đây là OTP giả lập (không có nhà cung cấp SMS/email nào tích
-    # hợp), hệ thống thật không bao giờ trả mã trực tiếp trong response.
+    # `challenge_token` gắn challenge với phiên vừa qua mật khẩu, bắt buộc ở verify/resend.
+    # `demo_otp_code` chỉ có ở chế độ `mock`.
     step_up_required: bool = False
     challenge_id: int | None = None
+    challenge_token: str | None = None
     demo_otp_code: str | None = None
-    # Tài khoản hoặc IP đang bị khoá tạm (Blocklist, app/detection/engine/intel.py).
+    otp_sent_to: str | None = None
+    otp_delivery_failed: bool = False
+    resend_after_seconds: int | None = None
     locked: bool = False
 
 
@@ -34,7 +36,17 @@ class OtpVerifyRequest(BaseModel):
     """POST /login/verify-otp."""
 
     challenge_id: int = Field(gt=0)
+    challenge_token: str = Field(min_length=1, max_length=128)
     code: str = Field(min_length=1, max_length=12)
+
+
+class OtpResendRequest(BaseModel):
+    """POST /login/resend-otp. Địa chỉ nhận do máy chủ quyết định, client không truyền được."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    challenge_id: int = Field(gt=0)
+    challenge_token: str = Field(min_length=1, max_length=128)
 
 
 class AdminLoginRequest(BaseModel):
@@ -56,13 +68,12 @@ class AdminLoginAttemptOut(BaseModel):
     username: str
     ip: str
     user_agent: str | None = None
-    familiar_ip: bool  # IP đã từng đăng nhập quản trị thành công bằng tên này (khoá thông minh đếm riêng)
+    familiar_ip: bool  # IP quen, được đếm riêng khi khoá
     refused_scope: str | None = None  # "ip" | "account" khi bị từ chối
 
 
 class LoginEventOut(BaseModel):
-    """Dùng cho GET /login-events. một điểm rủi ro (`hybrid_risk_score`) và một hành động
-    (`hybrid_action`) cho mỗi lần thử, hai điểm song song cũ `risk_score` (tầng 2) và `ml_anomaly_score` (tầng 3) đã xoá."""
+    """Dùng cho GET /login-events: mỗi lần thử có một điểm rủi ro (`hybrid_risk_score`) và một hành động (`hybrid_action`)."""
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -76,21 +87,20 @@ class LoginEventOut(BaseModel):
     is_synthetic: bool
     created_at: datetime
 
-    # Parse UA + tra ASN trong pipeline nền, điểm/hành động của hybrid risk engine
     asn: int | None = None
     os_name: str | None = None
     browser_name: str | None = None
     device_type: str | None = None
     hybrid_risk_score: int | None = None
     hybrid_action: str | None = None
-    # `success` là "mật khẩu đúng"; `authenticated` = đã thật sự vào được (False: bị khoá hoặc chưa qua OTP; None: không theo dõi).
+    # `success`: mật khẩu đúng; `authenticated`: đã thật sự vào được (None: không theo dõi).
     authenticated: bool | None = None
-    # Luật đã khớp + đóng góp điểm của lần chấm (cả lần dưới ngưỡng cảnh báo). None ở lần thử cũ hoặc khi khối chấm điểm lỗi.
+    # None khi khối chấm điểm lỗi.
     risk_evidence: dict[str, Any] | None = None
 
 
 class ActionBandsOut(BaseModel):
-    """Ngưỡng hành động của hồ sơ hybrid đang dùng (ngưỡng nhóm; tài khoản có phản hồi đủ có thể được nới riêng -)."""
+    """Ngưỡng hành động của hồ sơ hybrid đang dùng (ngưỡng nhóm, tài khoản có thể được nới riêng)."""
 
     alert_at: int
     step_up_at: int
@@ -102,7 +112,7 @@ class PaginatedLoginEvents(BaseModel):
     total: int
     page: int
     page_size: int
-    action_bands: ActionBandsOut  # Biểu đồ vẽ đúng ngưỡng đang dùng thay vì 40/70 cố định
+    action_bands: ActionBandsOut  # Biểu đồ vẽ theo ngưỡng đang dùng thay vì 40/70 cố định
 
 
 class DashboardTotals(BaseModel):
@@ -116,7 +126,7 @@ class DashboardTotals(BaseModel):
     lock: int
     unscored: int  # lần thử thật nhưng không có điểm (khối chấm điểm lỗi)
     synthetic_history: int  # lịch sử giả lập nạp sẵn trong cửa sổ, không qua bộ chấm điểm
-    rejected_while_blocked: int  # bị từ chối ngay ở cửa (HTTP 423), không có hàng login_events, đếm từ audit_log
+    rejected_while_blocked: int  # bị từ chối ở cửa (423), không có hàng login_events, đếm từ audit_log
 
 
 class DashboardActiveBlocks(BaseModel):
@@ -149,35 +159,31 @@ class DashboardOverview(BaseModel):
     now: datetime
     totals: DashboardTotals
     active_blocks: DashboardActiveBlocks
-    points: list[DashboardPoint]  # tối đa 500 lần thử gần nhất trong cửa sổ, tăng dần theo thời gian
+    points: list[DashboardPoint]  # tối đa 500 lần thử gần nhất, tăng dần theo thời gian
     points_truncated: bool
     action_bands: ActionBandsOut
 
 
 class AlertOut(BaseModel):
-    """Dùng cho GET /alerts. một cảnh báo = một sự cố; không còn `alert_type` (chỉ một loại)."""
+    """Dùng cho GET /alerts: một cảnh báo ứng với một sự cố."""
 
     model_config = ConfigDict(from_attributes=True)
 
     id: int
-    login_event_id: int  # lần thử đầu tiên của sự cố
+    login_event_id: int
     user_id: int | None
     severity: str
-    risk_score: int  # điểm cao nhất của sự cố
+    risk_score: int
     message: str
     resolved: bool
     created_at: datetime
 
-    # Gắn với luật/mô hình đã sinh ra cảnh báo, giải thích, chiến dịch, trạng thái xử lý chi tiết hơn `resolved`
     rule_id: str | None = None
     attack_family: str | None = None
-    # Contributions (mọi bằng chứng), action (hành động nặng nhất), forced_by, evidence (chi tiết theo luật);
-    # cảnh báo cũ hơn có thể chỉ có `legacy_alert_type`
     explanation: dict | None = None
     campaign_id: int | None = None
     status: str = "open"
 
-    # Cảnh báo thông minh v2, attack_family (trên) luôn là gợi ý, độ tin cậy đi kèm ở đây; chống trùng lặp; ưu tiên
     attack_family_confidence: float | None = None
     occurrence_count: int = 1
     last_seen_at: datetime | None = None
@@ -198,9 +204,6 @@ class PaginatedAlerts(BaseModel):
     page_size: int
 
 
-# Chiến dịch
-
-
 class CampaignOut(BaseModel):
     """Dùng cho GET /campaigns, danh sách chiến dịch."""
 
@@ -211,7 +214,7 @@ class CampaignOut(BaseModel):
     attack_family: str | None
     status: str
     alert_count: int
-    targeted_accounts: int  # số tài khoản khác nhau bị nhắm, tính lúc truy vấn, không lưu cột riêng (tránh state lệch)
+    targeted_accounts: int  # tính lúc truy vấn
     first_seen_at: datetime
     last_seen_at: datetime
 
@@ -224,12 +227,12 @@ class PaginatedCampaigns(BaseModel):
 
 
 class CampaignTimelineItem(BaseModel):
-    """Một alert trong chiến dịch, sắp theo thời gian, nhiệm vụ 'timeline' của trang chiến dịch."""
+    """Một alert trong timeline của chiến dịch."""
 
     alert_id: int
     user_id: int | None
-    username: str | None  # None nếu tài khoản không tồn tại (tên đăng nhập bị dò)
-    attack_family: str | None  # Thay `alert_type` (đã xoá)
+    username: str | None  # None nếu tên đăng nhập không tồn tại
+    attack_family: str | None
     severity: str
     risk_score: int
     message: str
@@ -260,11 +263,8 @@ class CampaignDetail(CampaignOut):
     graph: CampaignGraph
 
 
-# Blocklist / mở khoá
-
-
 class BlocklistEntryOut(BaseModel):
-    """Dùng cho GET /blocklist, danh sách khoá tạm/chặn (tự động + thủ công) để quản trị viên xem và mở khoá."""
+    """Dùng cho GET /blocklist: các mục chặn (tự động và thủ công)."""
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -273,7 +273,7 @@ class BlocklistEntryOut(BaseModel):
     value: str
     reason: str | None
     added_by: str
-    expires_at: datetime | None  # None = vĩnh viễn (chỉ có thể do quản trị viên đặt tay, tự động luôn có hạn)
+    expires_at: datetime | None  # None = vĩnh viễn, chỉ quản trị viên đặt tay
     created_at: datetime
 
 
@@ -293,23 +293,19 @@ class PaginatedBlocklist(BaseModel):
     page_size: int
 
 
-# Cấu hình luật
-
-
 class RuleParamOut(BaseModel):
     name: str
-    kind: str  # bool | int | float | str | list, suy từ kiểu của default (app.detection.engine.registry.Param)
+    kind: str  # suy từ kiểu của giá trị mặc định
     description: str
     unit: str
     minimum: float | None
     maximum: float | None
     default: Any
-    value: Any  # giá trị hiệu lực hiện tại (override nếu có, mặc định nếu không)
+    value: Any  # override nếu có, mặc định nếu không
 
 
 class RuleOut(BaseModel):
-    """Dùng cho GET /rules, một luật với trạng thái hiệu lực hiện tại (mặc định của sổ đăng ký ghép với ghi đè quản
-    trị viên, nếu có), để dựng giao diện bật/tắt và chỉnh tham số."""
+    """Dùng cho GET /rules: một luật với cấu hình hiệu lực (mặc định của registry ghép với ghi đè nếu có)."""
 
     id: str
     title: str
@@ -320,8 +316,8 @@ class RuleOut(BaseModel):
     techniques: list[str]
     needs: list[str]
     default_mode: str
-    mode: str  # Hiệu lực hiện tại (override nếu có, default_mode nếu không)
-    min_action: str | None = None  # Hành động tối thiểu khi luật khớp ở chế độ enforce (alert/step_up/lock), None = chỉ là bằng chứng
+    mode: str
+    min_action: str | None = None  # None = chỉ là bằng chứng
     is_overridden: bool
     params: list[RuleParamOut]
     updated_by: str | None = None
@@ -329,14 +325,10 @@ class RuleOut(BaseModel):
 
 
 class RuleUpdateRequest(BaseModel):
-    """PUT /rules/{id}, chỉ field có mặt trong request mới bị đổi (vd chỉ gửi `mode` thì `params` override hiện có,
-    nếu có, giữ nguyên); gửi `params` thì GHI đè toàn bộ bộ tham số override (không merge từng key với override cũ)."""
+    """PUT /rules/{id}: chỉ đổi field có trong request. `params` ghi đè toàn bộ bộ tham số, không merge từng key."""
 
     mode: str | None = None
     params: dict[str, Any] | None = None
-
-
-# Sức khoẻ mô hình
 
 
 class ModelVersionOut(BaseModel):
@@ -365,8 +357,8 @@ class ScoreDriftOut(BaseModel):
 
     psi: float | None
     verdict: str
-    ml_alert_share_reference: float | None  # tỉ lệ lần thử mà riêng hybrid_cp2 đã đủ cảnh báo, cửa sổ đầu
-    ml_alert_share_current: float | None  # … cửa sổ gần nhất
+    ml_alert_share_reference: float | None  # tỉ lệ lần thử mà riêng hybrid_cp2 đủ cảnh báo, cửa sổ đầu
+    ml_alert_share_current: float | None  # cửa sổ gần nhất
 
 
 class DomainShiftOut(BaseModel):
@@ -382,8 +374,7 @@ class DomainShiftOut(BaseModel):
 
 class ModelHealthOut(BaseModel):
     versions: list[ModelVersionOut]
-    # "Trôi" = cửa sổ đầu của log thật (tham chiếu) so với cửa sổ gần nhất (hiện tại), cùng nguồn. Trước đây là train
-    # RBA so với log thật (giờ ở rba_gap_*), nên mọi đặc trưng luôn "trôi đáng kể".
+    # Trôi: cửa sổ đầu so với cửa sổ gần nhất của log thật; khoảng cách với dữ liệu train RBA nằm ở rba_gap_*.
     drift_computed_at: datetime | None  # None = chưa từng tính
     drift_low_confidence: bool
     drift_n_reference: int
@@ -392,14 +383,11 @@ class ModelHealthOut(BaseModel):
     drift_reference_to: datetime | None = None
     drift_current_from: datetime | None = None
     drift_current_to: datetime | None = None
-    drift_top_features: list[FeatureDriftOut]  # sắp theo PSI giảm dần, tối đa 15 đặc trưng trôi nhiều nhất
+    drift_top_features: list[FeatureDriftOut]  # tối đa 15 đặc trưng trôi nhiều nhất, PSI giảm dần
     score_drift: ScoreDriftOut | None = None  # None = mô hình chưa nạp
     rba_gap_n_reference: int = 0
-    rba_gap_top_features: list[FeatureDriftOut] = []  # khoảng cách train RBA -> cửa sổ gần nhất (giải thích, không phải trôi)
+    rba_gap_top_features: list[FeatureDriftOut] = []  # khoảng cách train RBA -> cửa sổ gần nhất, không phải trôi
     domain_shift: DomainShiftOut | None = None
-
-
-# Hồ sơ rủi ro user
 
 
 class KnownDeviceOut(BaseModel):
@@ -434,15 +422,15 @@ class UserRiskProfileOut(BaseModel):
 
 
 class UserProfileOut(BaseModel):
-    """GET /users/{id}/profile, "hồ sơ rủi ro theo user (timeline, alert, thiết bị/quốc gia quen)"."""
+    """GET /users/{id}/profile: timeline, cảnh báo, thiết bị và quốc gia quen của tài khoản."""
 
     id: int
     username: str
     created_at: datetime
     importance: float
-    timeline: list[LoginEventOut]  # gần đây nhất trước, giới hạn LIMIT trong router (không phân trang, xem docstring router)
+    timeline: list[LoginEventOut]  # giới hạn số lượng trong router
     alerts: list[AlertOut]
     known_devices: list[KnownDeviceOut]
     known_locations: list[KnownLocationOut]
-    risk_profile: UserRiskProfileOut | None  # None = chưa đủ phản hồi để có ngưỡng riêng, dùng ngưỡng nhóm
-    action_bands: ActionBandsOut  # ngưỡng đang áp cho tài khoản này (ngưỡng nhóm + phần nới riêng, nếu có)
+    risk_profile: UserRiskProfileOut | None  # None = chưa đủ phản hồi, dùng ngưỡng nhóm
+    action_bands: ActionBandsOut  # ngưỡng nhóm + phần nới riêng nếu có

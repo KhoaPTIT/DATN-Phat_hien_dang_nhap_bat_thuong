@@ -1,5 +1,4 @@
-"""Phép đo chỉ tính lần thử được chấm (bỏ bước gửi mã OTP và lần thử bị cửa `/login` từ chối), và tách riêng các biến thể mà hệ thống
-đã khoá kẻ tấn công bằng tín hiệu khác trước khi tín hiệu riêng kịp chấm ("bị chặn sớm")."""
+"""Phép đo chỉ tính lần thử được chấm và tách riêng biến thể đã bị chặn sớm bởi tín hiệu khác."""
 
 import json
 
@@ -18,7 +17,7 @@ def _step(malicious=True, hits=(), kind="login", gated=False):
 
 
 def test_load_records_keeps_only_scored_attempts_and_counts_gated_malicious_ones(tmp_path):
-    setup_gated = {**_step(gated=True), "gate": "setup"}  # khoá dựng sẵn của kịch bản: không phải "hệ thống chặn sớm"
+    setup_gated = {**_step(gated=True), "gate": "setup"}  # khoá dựng sẵn của kịch bản không tính là hệ thống chặn sớm
     record = {"id": "v", "family": "f", "kind": "attack",
               "steps": [_step(), _step(kind="otp_fail"), {**_step(gated=True), "gate": "system"}, _step(gated=True, malicious=False), setup_gated]}
     path = tmp_path / "evaluation.jsonl"

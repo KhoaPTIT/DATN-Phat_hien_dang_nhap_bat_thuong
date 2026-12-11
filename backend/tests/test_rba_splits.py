@@ -1,4 +1,4 @@
-"""Chia train/val/test/late: không rò rỉ IP tấn công giữa các tập, thứ tự thời gian đúng."""
+"""Chia train/val/test/late: không rò rỉ IP tấn công giữa các tập, đúng thứ tự thời gian."""
 
 import pandas as pd
 import pytest
@@ -97,8 +97,8 @@ def test_row_weights_restore_natural_attack_share():
     test_ip = _ip_in_group("test", "9.9.8")
     df = _frame(
         [
-            ("2020-03-01", train_ip, True, False),  # tấn công trong train: giữ 70% IP -> trọng số 1/0.7
-            ("2020-10-10", test_ip, True, False),  # tấn công trong test: giữ 15% IP -> trọng số 1/0.15
+            ("2020-03-01", train_ip, True, False),  # giữ 70% IP tấn công trong train nên trọng số 1/0.7
+            ("2020-10-10", test_ip, True, False),  # giữ 15% IP tấn công trong test nên trọng số 1/0.15
             ("2020-03-01", test_ip, True, False),  # bị loại -> trọng số 1
             ("2020-10-10", "5.5.5.5", False, False),  # bình thường -> 1
         ]

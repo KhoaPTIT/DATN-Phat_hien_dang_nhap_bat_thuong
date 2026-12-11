@@ -1,8 +1,6 @@
-"""Chứng minh đường SQL (DuckDB, chạy trên toàn bộ dữ liệu) cho đúng kết quả như đặc tả Python,
-và đặc trưng không rò rỉ thông tin từ tương lai.
+"""Đường SQL (DuckDB) phải cho cùng kết quả với đặc tả Python và không rò rỉ thông tin tương lai.
 
-Dữ liệu ngẫu nhiên có cố ý: sự kiện trùng micro-giây, sự kiện cách đúng 1h/24h/7d (sát biên cửa sổ),
-tài khoản không tồn tại, ASN/quốc gia/UA thiếu, chuỗi thất bại rồi thành công.
+Dữ liệu ngẫu nhiên cố ý có sự kiện trùng micro-giây và sự kiện sát biên cửa sổ.
 """
 
 import math
@@ -25,7 +23,7 @@ _ASNS = [None, 100, 200, 300, 400]
 
 def make_events(n_bursts=14, per_burst=48, seed=0):
     rng = np.random.default_rng(seed)
-    users = [None] * 3 + list(range(1, 21))  # None nhiều hơn 1 lần để có nhiều lần thử vào tài khoản không tồn tại
+    users = [None] * 3 + list(range(1, 21))  # None lặp lại để có nhiều lần thử vào tài khoản không tồn tại
     ips = [f"10.0.{i // 8}.{i % 8}" for i in range(30)]
     uas = [f"ua{i}" for i in range(10)] + [None]
 

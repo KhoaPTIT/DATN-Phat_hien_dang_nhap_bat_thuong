@@ -97,7 +97,7 @@ def test_rows_of_the_same_cluster_are_resampled_together():
     score = np.array([9.0, 9.0, 1.0, 1.0, 5.0, 4.0, 3.0, 2.0])
     same_cluster = np.array([0, 0, 0, 0, 1, 2, 3, 4])  # mọi ca dương tính cùng một cụm
     tight = M.evaluate(y, score, cluster=same_cluster, n_boot=100, seed=0)
-    assert tight.ci["roc_auc"][0] == tight.ci["roc_auc"][1] == tight.values["roc_auc"]  # chỉ có 1 cụm -> không dao động
+    assert tight.ci["roc_auc"][0] == tight.ci["roc_auc"][1] == tight.values["roc_auc"]  # chỉ có 1 cụm nên không dao động
 
     independent = M.evaluate(y, score, n_boot=200, seed=0)
     assert independent.ci["roc_auc"][0] < independent.ci["roc_auc"][1]

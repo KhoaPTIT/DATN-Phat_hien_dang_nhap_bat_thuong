@@ -1,10 +1,6 @@
-"""ETL: `auth.txt.gz` (~1,05 tỉ sự kiện, 7,6 GB nén) -> parquet chỉ gồm sự kiện của tài khoản người dùng (`U…@DOM…`).
+"""ETL `auth.txt.gz` (~1,05 tỉ sự kiện) -> parquet chỉ gồm sự kiện của tài khoản người dùng (`U…@DOM…`).
 
-Bỏ tài khoản máy (`C…$@…`), `SYSTEM`, `LOCAL SERVICE`, `ANONYMOUS LOGON`: red team của LANL dùng thông tin đăng nhập của người dùng (`U…`),
-và hệ thống đồ án cũng là phát hiện theo tài khoản người dùng. Một lượt đọc luồng bằng DuckDB (không giải nén ra đĩa, không nạp vào RAM).
-
-    cd backend
-    venv\\Scripts\\python.exe -m ml.lanl.etl # ~vài chục phút; ghi ml/data/lanl/auth_users.parquet, redteam.parquet
+Bỏ tài khoản máy và tài khoản hệ thống vì red team của LANL dùng thông tin đăng nhập của người dùng.
 """
 
 from __future__ import annotations

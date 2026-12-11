@@ -17,12 +17,16 @@ venv\Scripts\python.exe -m ml.corpus.run --split both --workers 6   # ~3 phút -
 - **15 họ tấn công**: dò mật khẩu (có thể đoán trúng), nhồi thông tin, rải mật khẩu chậm, botnet phân tán, xoay User-Agent,
   dò danh sách tài khoản, di chuyển bất khả thi, tài khoản ngủ đông, mô phỏng tinh vi, proxy cùng nước, thành công sau chuỗi
   sai, đăng nhập qua Tor/datacenter/VPN, client bot/kịch bản, thử từ nhiều quốc gia, nhịp đều như máy.
-- **10 họ hợp lệ "khó"**: dùng theo thói quen, tài khoản mới, gõ sai 1–3 lần, quên mật khẩu (sai 4–6 lần rồi đúng), người
+- **10 họ hợp lệ "khó"**: dùng theo thói quen, tài khoản mới, gõ sai 1-3 lần, quên mật khẩu (sai 4-6 lần rồi đúng), người
   dùng VPN, văn phòng chung một IP (NAT), đi công tác nước ngoài (thời gian bay hợp lý), thiết bị mới, đổi wifi/4G nhiều nhà
   mạng Việt Nam, đăng nhập ban đêm.
 - **30 biến thể mỗi họ mỗi bộ**, ngẫu nhiên có seed (nạn nhân, IP, nhịp, số bước, giờ quen, thiết bị); bộ hiệu chỉnh dùng seed
-  0–29, bộ đánh giá seed 1000–1029, không giao nhau. Tổng: 2 × 750 biến thể, ~4.700 lần thử mỗi bộ.
+  0-29, bộ đánh giá seed 1000-1029, không giao nhau. Tổng: 2 × 750 biến thể, ~4.700 lần thử mỗi bộ.
 - **Nhãn từng lần thử**: lần thử của kẻ tấn công = độc hại; lần thử của chính chủ (kể cả trong kịch bản tấn công) = hợp lệ.
+- **Thời gian**: tính bằng giây so với 00:00 UTC của "ngày đo"; lịch sử thói quen nằm ở các ngày trước (giây âm), được ghi
+  thẳng như lần đăng nhập thành công thật, không qua pipeline và không được chấm.
+- **Ngưỡng của các họ** chọn quanh ngưỡng thật của luật và có cả biến thể dưới ngưỡng, để đo hệ thống bắt được bao nhiêu chứ
+  không dựng kịch bản chắc chắn bị bắt.
 - **Kho IP thật** (13 kho × 30 IP): FPT, VNPT, Viettel (đúng ASN, nhiều tỉnh thành), Mỹ, Singapore, Thái Lan, Hàn Quốc, Trung
   Quốc, Đức, Nga, Tor exit, datacenter, VPN.
 - **Mỗi lần thử ghi**: hành động, điểm, luật đã khớp (kèm shadow), xác suất `hybrid_cp2` và `ml_geo`, luật đã ép hành động -
@@ -37,8 +41,8 @@ venv\Scripts\python.exe -m ml.corpus.run --split both --workers 6   # ~3 phút -
 | AUC `ml_geo` (lần thử đã qua cổng cold-start) | 0,932 | 0,922 |
 | AUC điểm cuối | 0,650 | 0,639 |
 
-- **Báo nhầm rất cao** trên lưu lượng hợp lệ khó: VPN 100% lần thử, đi công tác 56–65%, thiết bị mới 51–57%, gõ sai 33–41%,
-  văn phòng NAT 32%, cả dùng theo thói quen 14–18%. Ba phần tư số báo nhầm do `hybrid_cp2` một mình vượt ngưỡng.
+- **Báo nhầm rất cao** trên lưu lượng hợp lệ khó: VPN 100% lần thử, đi công tác 56-65%, thiết bị mới 51-57%, gõ sai 33-41%,
+  văn phòng NAT 32%, cả dùng theo thói quen 14-18%. Ba phần tư số báo nhầm do `hybrid_cp2` một mình vượt ngưỡng.
 - **`hybrid_cp2` trông như ngược chiều trên lưu lượng kiểu Việt Nam**: trung vị 0,29 cho lần thử hợp lệ, 0,06 cho lần thử tấn
   công. Đính chính ([`vn-recalibration.md`](vn-recalibration.md)): AUC 0,23 là **nghịch lý Simpson**, tách theo kết
   quả đăng nhập thì AUC 0,88 (thành công) và 0,94 (thất bại). Lần thất bại (đa số là tấn công) chỉ được 1/3 thành phần chấm nên
@@ -50,7 +54,7 @@ venv\Scripts\python.exe -m ml.corpus.run --split both --workers 6   # ~3 phút -
 ## Mở rộng
 
 Thêm 2 họ tấn công (`distributed_botnet_local`: botnet IP Việt Nam nhiều nhà mạng; `login_burst`, đăng nhập thành công dồn dập) và
-2 họ hợp lệ khó (`relogin`: đăng nhập lại 2–8 lần liền; `office_nat_day`, 15–25 nhân viên sau một NAT cả ngày, nhiều người gõ sai
+2 họ hợp lệ khó (`relogin`: đăng nhập lại 2-8 lần liền; `office_nat_day`, 15-25 nhân viên sau một NAT cả ngày, nhiều người gõ sai
 một lần): 29 họ, 870 biến thể mỗi phần. Bản chạy mở rộng ghi ra `ml/artifacts/corpus/mr27/`, bản trước (`ml/artifacts/corpus/*.jsonl`)
 giữ nguyên vì số "trước" dựa trên nó. Mỗi luật khớp ghi thêm cờ `forces`. Số đo: [`behavior-expansion-1.md`](behavior-expansion-1.md).
 

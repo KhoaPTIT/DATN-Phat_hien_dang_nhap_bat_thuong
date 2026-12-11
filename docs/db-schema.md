@@ -43,7 +43,7 @@ Bảng quan trọng nhất: mọi lần thử đăng nhập, thành công lẫn 
 | asn | INTEGER | nullable, indexed, tra bằng GeoLite2-ASN, NULL khi IP riêng/không có trong CSDL |
 | os_name / browser_name | VARCHAR(64) | nullable, parse User-Agent (`app/utils/device.py`), cùng bộ giá trị RBA |
 | device_type | VARCHAR(16) | nullable, `mobile`\|`desktop`\|`tablet`\|`bot`\|`unknown` |
-| hybrid_risk_score | INTEGER | nullable, 0–100, điểm rủi ro duy nhất của lần thử (hybrid risk engine). xoá hai cột song song cũ: `risk_score` (điểm cộng tay của tầng 2; là bản sao điểm này) và `ml_anomaly_score` (tầng 3; là nguồn `ml_geo` bên trong điểm này) |
+| hybrid_risk_score | INTEGER | nullable, 0-100, điểm rủi ro duy nhất của lần thử (hybrid risk engine). xoá hai cột song song cũ: `risk_score` (điểm cộng tay của tầng 2; là bản sao điểm này) và `ml_anomaly_score` (tầng 3; là nguồn `ml_geo` bên trong điểm này) |
 | hybrid_action | VARCHAR(16) | nullable, `allow`\|`alert`\|`step_up`\|`lock` của hybrid risk engine; `step_up`/`lock` được thực thi thật (xem `response_actions`, `otp_challenges`) |
 | is_synthetic | BOOLEAN | default false, phân biệt dữ liệu giả lập |
 | created_at | TIMESTAMPTZ | default now() |
@@ -61,7 +61,7 @@ không được ghi, để máy của người đoán trúng mật khẩu không
 | Cột | Kiểu | Ghi chú |
 |---|---|---|
 | user_id | INTEGER PK, FK → users.id | |
-| avg_login_hour | FLOAT | giờ đăng nhập trung bình (0–23.99), nullable đến khi đủ dữ liệu |
+| avg_login_hour | FLOAT | giờ đăng nhập trung bình (0-23.99), nullable đến khi đủ dữ liệu |
 | stddev_login_hour | FLOAT | độ lệch chuẩn |
 | successful_login_count | INTEGER | default 0, dùng để xác định còn ở "chế độ học" không (< 10) |
 | first_login_at | TIMESTAMPTZ | nullable, dùng để xác định đủ 7 ngày chưa |

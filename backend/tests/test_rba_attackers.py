@@ -1,4 +1,4 @@
-"""Mô phỏng kẻ tấn công: mỗi loại đúng "biết gì về nạn nhân", không để lại dấu vân tay, đặc trưng đúng pipeline."""
+"""Mô phỏng kẻ tấn công: mỗi loại biết đúng thông tin về nạn nhân, không để lại dấu vân tay."""
 
 import duckdb
 import numpy as np
@@ -15,7 +15,7 @@ N_USERS = 40
 
 
 def make_events(seed=0):
-    """~10.000 đăng nhập trải 20 ngày: mỗi user có quốc gia/ASN/thiết bị "nhà" riêng, đủ dày để luôn có người cho."""
+    """~10.000 đăng nhập trong 20 ngày, mỗi user có quốc gia/ASN/thiết bị riêng."""
     rng = np.random.default_rng(seed)
     rows = []
     for i in range(20 * 24 * 20):
@@ -42,7 +42,7 @@ def world():
     users = np.arange(1, N_USERS + 1)
     rng = np.random.default_rng(1)
     picked = rng.permutation(users)[:30]
-    anchors = []  # đăng nhập gốc: một đăng nhập thật, thành công của nạn nhân trong ngày 10–15
+    anchors = []  # đăng nhập gốc: một lần thành công của nạn nhân trong ngày 10-15
     for uid in picked:
         pool = events[(events["uid"] == uid) & events["success"] & (events["t"] >= 10 * DAY_US) & (events["t"] < 15 * DAY_US)]
         anchors.append(pool.iloc[int(rng.integers(0, len(pool)))])
@@ -82,7 +82,7 @@ DONOR_COLUMNS = ("ip", "asn", "country", "ua", "browser", "os", "device_type")
 
 
 def first_donor_after(events, row, extra=None):
-    """Đăng nhập thật thành công đầu tiên của người khác sau mốc chèn (tuỳ chọn: thoả thêm điều kiện), tính lại bằng pandas."""
+    """Đăng nhập thành công đầu tiên của người khác sau mốc chèn, tính lại bằng pandas."""
     pool = events[(events["t"] > row.t) & events["success"] & (events["uid"] != row.uid)]
     if extra is not None:
         pool = pool[extra(pool)]
@@ -91,7 +91,7 @@ def first_donor_after(events, row, extra=None):
 
 def test_every_attacker_borrows_the_ip_of_a_real_login_of_someone_else_right_after_the_planned_time(world):
     events, _, injected, _ = world
-    assert not injected["ip"].str.startswith("sim-attacker-").any()  # không dùng IP bịa: IP hoàn toàn mới là dấu vân tay
+    assert not injected["ip"].str.startswith("sim-attacker-").any()  # IP hoàn toàn mới là dấu vân tay nên không bịa IP
     same_as_donor = {  # điều kiện thêm của từng loại lên người cho (naive: không có)
         "naive": None,
         "vpn": lambda r: (lambda p: p["country"] == r.country),  # cùng quốc gia với đăng nhập gốc
@@ -132,7 +132,7 @@ def test_targeted_attacker_is_a_perfect_mimic_of_the_replaced_login_except_for_t
     for row in injected[injected["attacker_type"] == "targeted"].itertuples():
         victim = victims.loc[victims.victim_id == row.victim_id].iloc[0]
         profile = victim_profile(events, victim)
-        # mọi thuộc tính hồ sơ đúng bằng đăng nhập gốc (không phải "hay gặp nhất"/"gần nhất": xem docstring attackers.py)
+        # mọi thuộc tính hồ sơ đúng bằng đăng nhập gốc
         assert (row.country, row.asn, row.ua, row.browser, row.os, row.device_type) == tuple(
             profile[c] for c in ("country", "asn", "ua", "browser", "os", "device_type")
         )
@@ -196,7 +196,7 @@ def test_select_victims_uses_only_eligible_rows_balances_types_and_replaces_a_re
     assert victims["attacker_type"].value_counts().nunique() == 1  # chia đều
     assert not (set(victims["uid"]) & (set(range(5)) | {20, 21, 22}))  # giai đoạn khác, user bị loại
     assert (victims["t_inj_us"] == victims["anchor_us"]).all()  # đăng nhập giả thay đăng nhập thật đúng thời điểm đó
-    by_row = table.set_index("row_id")  # anchor_row_id trỏ đúng đăng nhập gốc (cùng user, cùng thời điểm) và đủ điều kiện
+    by_row = table.set_index("row_id")  # anchor_row_id trỏ đúng đăng nhập gốc và đủ điều kiện
     anchors = by_row.loc[victims["anchor_row_id"]]
     assert (anchors["user_id"].to_numpy() == victims["uid"].to_numpy()).all()
     assert all(A._to_us(ts) == a for ts, a in zip(anchors["ts"], victims["anchor_us"]))
@@ -206,9 +206,9 @@ def test_select_victims_uses_only_eligible_rows_balances_types_and_replaces_a_re
 
 
 def test_select_victims_follows_login_volume_so_the_positives_match_the_rows_used_as_negatives():
-    """Chọn mỗi user một lần (hay loại user đã là nạn nhân ở bộ khác) làm user hoạt động nhiều bị đại diện thiếu ở phía dương
-    tính nhưng vẫn có mặt ở phía âm tính (âm tính lấy theo dòng); mô hình học "thuộc tính của họ = hợp lệ" (audit: nhóm độ hiếm
-    tách được 95% ở val). Chọn thuần theo dòng thì mọi user chiếm phần nạn nhân đúng bằng phần đăng nhập của họ."""
+    """Nạn nhân chọn theo dòng (user hoạt động nhiều bị chọn nhiều hơn) để phía dương khớp phía âm tính;
+    chọn mỗi user một lần làm mô hình học "thuộc tính của user nhiều đăng nhập = hợp lệ".
+    """
     start = pd.Timestamp("2020-09-05")
     heavy = [(10_000 + u, start + pd.Timedelta(minutes=10 * k)) for u in range(20) for k in range(200)]  # 20 user × 200 đăng nhập
     single = [(u, start + pd.Timedelta(minutes=7 * u)) for u in range(2000)]  # 2.000 user × 1 đăng nhập
@@ -221,7 +221,7 @@ def test_select_victims_follows_login_volume_so_the_positives_match_the_rows_use
         victims = A.select_victims(table, A.SimulationConfig(per_type=100, seed=seed))  # 300 nạn nhân trên 4.000 + 2.000 dòng
         assert len(victims) == 300 and victims["anchor_row_id"].is_unique
         heavy_share.append(float((victims["uid"] >= 10_000).mean()))
-    assert all(0.55 < share < 0.78 for share in heavy_share), heavy_share  # user nhiều đăng nhập giữ 2/3 số dòng -> ~2/3 nạn nhân
+    assert all(0.55 < share < 0.78 for share in heavy_share), heavy_share  # user nhiều đăng nhập giữ 2/3 số dòng nên ~2/3 nạn nhân
     assert victims["uid"].duplicated().any()  # cùng một user có thể bị chọn nhiều lần
 
 
@@ -241,8 +241,9 @@ def test_attacker_features_use_the_mr3_pipeline_and_match_the_spec(world):
 
 
 def test_replaced_logins_leave_the_event_stream_so_counts_are_conserved(world):
-    """Đăng nhập gốc bị bỏ khỏi luồng sự kiện khi tính đặc trưng: đăng nhập giả thay thế, không cộng thêm vào số đếm toàn cục
-    (nếu chỉ chèn, độ hiếm/LLR của đăng nhập giả lệch đều vài phần vạn so với đăng nhập thật và LightGBM học được độ lệch)."""
+    """Đăng nhập gốc bị bỏ khỏi luồng sự kiện, nên số đếm toàn cục không bị cộng thêm
+    (nếu chỉ chèn, độ hiếm của đăng nhập giả lệch đều và LightGBM học được độ lệch).
+    """
     events, victims, injected, con = world
     replaced = victims.loc[victims["victim_id"].isin(injected["victim_id"]), "anchor_row_id"]
     kwargs = dict(end_us=10**15, infra_chunk_rows=10**7)
@@ -260,12 +261,11 @@ def test_replaced_logins_leave_the_event_stream_so_counts_are_conserved(world):
             assert got[name] == pytest.approx(spec[name], rel=1e-4, abs=1e-4, nan_ok=True), name
 
     diff = (swapped.set_index("row_id")[list(names)] - inserted.set_index("row_id")[list(names)]).abs().to_numpy()
-    assert np.nanmax(diff) > 1e-4  # bỏ đăng nhập gốc thật sự đổi đặc trưng (test có tác dụng, không so hai thứ giống nhau)
+    assert np.nanmax(diff) > 1e-4  # bỏ đăng nhập gốc thật sự đổi đặc trưng
 
 
 def test_ip_context_of_a_fake_login_is_the_real_history_of_the_borrowed_ip(world):
-    """IP mượn là IP thật nên đặc trưng IP của đăng nhập giả là hoạt động thật của IP đó trước mốc chèn, không phải "IP chưa
-    từng ai dùng" (toàn số 0, độ hiếm cực đại) mà mô hình dùng làm lối tắt."""
+    """Đặc trưng IP của đăng nhập giả là hoạt động thật của IP mượn trước mốc chèn, không phải "IP chưa ai dùng"."""
     events, _, injected, con = world
     feats = A.compute_attacker_features(con, injected, "SELECT * FROM events_src", end_us=10**15, infra_chunk_rows=10**7)
     record = lambda r: EventRecord(int(r.t), None if pd.isna(r.uid) else int(r.uid), r.ip, None if pd.isna(r.asn) else int(r.asn), r.country, r.ua, r.browser, r.os, r.device_type, bool(r.success))
@@ -334,7 +334,7 @@ def test_select_victims_supports_train_val_periods_and_user_exclusions():
     assert train["victim_id"].max() < 1_000_000 <= val["victim_id"].min()  # id không trùng giữa hai bộ
     assert not (set(train["anchor_row_id"]) & set(val["anchor_row_id"]))  # đăng nhập gốc khác nhau (giai đoạn khác nhau)
     assert len(train) == 300 and len(val) == 300
-    assert set(train["uid"]) & set(val["uid"])  # nhưng user có thể chung: user hoạt động nhiều xuất hiện ở cả hai (như khi triển khai)
+    assert set(train["uid"]) & set(val["uid"])  # user hoạt động nhiều có thể xuất hiện ở cả hai bộ
 
 
 def test_profile_comes_from_the_anchor_login_and_victims_with_invalid_anchors_are_dropped(world):
@@ -364,7 +364,7 @@ def test_profile_comes_from_the_anchor_login_and_victims_with_invalid_anchors_ar
         A.simulate_attackers(local, victim, "events_src")
         results.add(tuple(local.execute("SELECT victim_id, a_country, a_asn, a_ua, a_browser, a_os, a_device FROM victim_profile ORDER BY victim_id").fetchall()))
     assert len(results) == 1  # cùng một kết quả bất kể số luồng
-    # nạn nhân 1: đăng nhập gốc thất bại; nạn nhân 2: đăng nhập gốc của user khác; nạn nhân 3: chưa từng đăng nhập thành công trước mốc
+    # nạn nhân 1: đăng nhập gốc thất bại; 2: đăng nhập gốc của user khác; 3: chưa từng thành công trước mốc
     assert next(iter(results)) == ((0, "AA", 2, "uaA", "B 2.0", "O 2", "tablet"),)
 
 

@@ -1,6 +1,6 @@
 # Kiểm thử end-to-end toàn luồng
 
-> **Ghi chép theo thời điểm**: mô tả và số đo lúc đó, giữ để truy vết; hệ thống đã thay đổi ở các MR sau (đến). Bản hiện hành: [`architecture.md`](architecture.md) · mục lục tài liệu: [`README.md`](README.md).
+> **Ghi chép theo thời điểm**: mô tả thiết kế và số đo tại thời điểm thực hiện; hệ thống đã thay đổi sau đó. Bản hiện hành: [`architecture.md`](architecture.md) · mục lục: [`README.md`](README.md).
 
 Môi trường: backend + frontend + Postgres + Redis chạy đồng thời như môi
 trường demo thật (`docker compose up -d`, `uvicorn`, `npm run dev`), dashboard

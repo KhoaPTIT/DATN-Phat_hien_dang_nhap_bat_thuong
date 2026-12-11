@@ -1,5 +1,4 @@
-"""POST /alerts/{id}/feedback: "Đúng"/"Báo nhầm" ghi vào Alert + nhật ký kiểm toán. Chỉ ghi nhận phản hồi -
-không chỉnh UserRiskProfile ngay (việc đó là của scripts/retrain_from_feedback.py, xem tests/test_retrain_from_feedback.py)."""
+"""Phản hồi "Đúng"/"Báo nhầm" chỉ ghi vào Alert và audit log, không chỉnh UserRiskProfile ngay."""
 
 from app.models import Admin, Alert, AuditLog, LoginEvent, User, UserRiskProfile
 from app.security import hash_password

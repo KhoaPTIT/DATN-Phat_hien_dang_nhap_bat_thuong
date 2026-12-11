@@ -1,10 +1,10 @@
 # Đo 7 hành vi còn "chưa đo" (bổ sung về sau)
 
-> **Ghi chép theo thời điểm (về sau)**: mô tả và số đo lúc đó, giữ để truy vết; hệ thống đã thay đổi ở các MR sau (đến). Bản hiện hành: [`architecture.md`](architecture.md) · mục lục tài liệu: [`README.md`](README.md).
+> **Ghi chép theo thời điểm**: mô tả thiết kế và số đo tại thời điểm thực hiện; hệ thống đã thay đổi sau đó. Bản hiện hành: [`architecture.md`](architecture.md) · mục lục: [`README.md`](README.md).
 
 > **Ảnh chụp kết quả trước** (còn tầng 1 và tầng 2). hai tầng đó đã gộp vào rule engine v2, so sánh trước/sau trên đúng các kịch bản này: [`rule-unification.md`](rule-unification.md) mục 3. Chạy lại script để có kết quả hiện tại.
 >
-> **:** Tầng 3 không còn alert `ml_anomaly` (thành nguồn `ml_geo` của hybrid); bộ chạy kịch bản dùng chung đã sửa cách dựng lịch sử nền, đo lại: [`geo-model-integration.md`](geo-model-integration.md) mục 5–6.
+> **:** Tầng 3 không còn alert `ml_anomaly` (thành nguồn `ml_geo` của hybrid); bộ chạy kịch bản dùng chung đã sửa cách dựng lịch sử nền, đo lại: [`geo-model-integration.md`](geo-model-integration.md) mục 5-6.
 
 Người dùng yêu cầu kiểm chứng trực tiếp (không chỉ đọc mã) cho 7 hành vi còn đánh dấu "chưa đo" ở [`behavior-coverage-matrix.md`](behavior-coverage-matrix.md). Dùng lại nguyên hạ tầng kịch bản thật (`ml/attack_scenarios.py` + `scripts/attack_scenario_runner.py`), không phải MR mới, không đổi checklist.
 

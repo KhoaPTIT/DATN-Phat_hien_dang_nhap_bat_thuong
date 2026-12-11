@@ -1,21 +1,6 @@
-"""Kiểm chứng "kiểu tấn công mới": python -m ml.rba.holdout [attack-ip|sim|all]
+"""Kiểm chứng với kiểu tấn công mới: giấu hẳn một họ tấn công khỏi train/val, huấn luyện lại rồi đo recall của họ đó.
 
-Câu hỏi: mô hình học từ các họ tấn công đã biết có bắt được một họ chưa từng thấy không? Cách đo: giấu hẳn một họ tấn công
-khỏi tập huấn luyện và tập chọn mô hình (dừng sớm, hiệu chỉnh), huấn luyện lại, rồi đo phần bắt được của chính họ đó ở giai đoạn
-test (chưa từng dùng khi học) so với đúng mô hình ấy khi đã thấy họ. Đặt cạnh các bộ phát hiện không dùng nhãn tấn công.
-
-Dòng lệnh: python -m ml.rba.holdout [attack-ip|variants|sim|all] [--n-boot N] [--families it_luot,rai_rong]
-
-Hai loạt thí nghiệm:
-1. Họ IP tấn công (nhãn `Is Attack IP`): họ định nghĩa theo hành vi của IP trên toàn bộ dữ liệu (chậm và ít, rải rộng), theo
-   nhà mạng/quốc gia nguồn và theo loại thiết bị. RBA gần như không có thiết bị bot (2 trong 2,5 triệu dòng hợp lệ) nên "bot/
-   thiết bị" của kế hoạch được thay bằng loại thiết bị (máy tính/máy tính bảng so với điện thoại, họ thiểu số của tấn công).
-   Lưu ý: họ theo hành vi được xác định bằng thống kê cả giai đoạn của IP, chỉ để phân nhóm khi đánh giá, không phải đặc trưng.
-2. Kiểu kẻ tấn công mô phỏng: giấu lần lượt Naive, VPN, Targeted (và học chỉ từ Naive rồi chấm Targeted).
-ATO thật là họ "chưa từng thấy" theo thiết kế (141 ca không bao giờ vào huấn luyện), kết quả đã có.
-
-Quy tắc chống rò rỉ: dòng của họ bị loại khỏi train và val (dương tính); mọi thứ khác giữ nguyên (siêu tham số, hạt giống, dừng
-sớm theo val đã bỏ họ). Ngưỡng đo ở FPR cố định trên chính âm tính test (như bảng trước); âm tính = đăng nhập hợp lệ giai đoạn test.
+Định nghĩa họ và kết quả: docs/ml-holdout-ablation.md.
 """
 
 from __future__ import annotations
@@ -45,7 +30,7 @@ from ml.rba.scorers import SCORER_FACTORIES
 IP_STATS_PARQUET = RBA_DATA_DIR / "attack_ip_stats.parquet"
 OUT_DIR = Path(__file__).resolve().parents[1] / "artifacts" / "rba_mr7"
 METRIC_KEYS = ("roc_auc", "recall@fpr=0.01", "recall@fpr=0.001")
-DOMINANT_ASN = 393398  # mạng chiếm ~62% số dòng tấn công của RBA (kiểm chứng trên dữ liệu, xem docs)
+DOMINANT_ASN = 393398  # chiếm ~62% số dòng tấn công của RBA
 
 
 @dataclass(frozen=True)
@@ -69,12 +54,8 @@ FAMILIES: tuple[Family, ...] = (
 FAMILY_BY_KEY = {f.key: f for f in FAMILIES}
 
 
-# ------------------------------------------------------------------------------------------- dữ liệu và họ
-
-
 def build_attack_ip_stats(full_parquet: Path = FULL_PARQUET, out_path: Path | None = IP_STATS_PARQUET) -> pd.DataFrame:
-    """Hành vi mỗi IP tấn công trên toàn bộ dữ liệu: số lượt thử, số lần thành công, số tài khoản thật bị nhắm (không tính "thùng
-    chứa" tài khoản không tồn tại). ATO không tính vào (nhãn riêng)."""
+    """Hành vi mỗi IP tấn công: số lượt thử, số lần thành công, số tài khoản thật bị nhắm (không tính ATO)."""
     import duckdb
 
     con = duckdb.connect()
@@ -96,22 +77,19 @@ def load_attack_ip_stats() -> pd.DataFrame:
 
 
 def load_table_with_attributes() -> pd.DataFrame:
-    """Bảng đặc trưng + trọng số dân số + các thuộc tính thô (quốc gia, ASN, loại thiết bị) để định nghĩa họ."""
+    """Bảng đặc trưng, trọng số dân số và thuộc tính thô (quốc gia, ASN, loại thiết bị) để định nghĩa họ."""
     df = eval_tasks.add_population_weights(eval_tasks.load_model_table())
     attrs = pq.read_table(SAMPLE_PARQUET, columns=["row_id", "country", "asn", "device_type"]).to_pandas()
     return df.merge(attrs, on="row_id", how="left")
 
 
 def add_family_columns(df: pd.DataFrame, stats: pd.DataFrame, families=FAMILIES) -> pd.DataFrame:
-    """Thêm cột bool `fam_<key>`: dòng tấn công thuộc họ nào. Dòng không phải IP tấn công luôn False."""
+    """Thêm cột bool `fam_<key>` cho dòng tấn công thuộc họ tương ứng."""
     out = df.merge(stats[["ip", "attempts", "successes", "users"]], on="ip", how="left")
     attack = out["is_attack_ip"].to_numpy(dtype=bool)
     for family in families:
         out[f"fam_{family.key}"] = attack & np.asarray(family.rule(out), dtype=bool)
     return out.drop(columns=["attempts", "successes", "users"])
-
-
-# --------------------------------------------------------------------------------------- học không có họ
 
 
 def _drop_family(triple, column: str):
@@ -121,17 +99,14 @@ def _drop_family(triple, column: str):
 
 
 def attack_ip_sets_without(df: pd.DataFrame, key: str):
-    """Tập huấn luyện/chọn mô hình của `gbm_attack_ip` với mọi dòng tấn công của họ `key` bị loại (cả train lẫn val)."""
+    """Tập train/val của `gbm_attack_ip` sau khi loại mọi dòng của họ `key`."""
     column = f"fam_{key}"
     return tuple(_drop_family(triple, column) for triple in models.attack_ip_sets(df))
 
 
 def sim_sets_without(df: pd.DataFrame, trainval: pd.DataFrame, drop_types: tuple[str, ...]):
-    """Tập huấn luyện/chọn của `gbm_attacker_sim` không có các kiểu kẻ tấn công mô phỏng trong `drop_types`."""
+    """Tập train/val của `gbm_attacker_sim` không có các kiểu kẻ tấn công trong `drop_types`."""
     return models.simulated_attacker_sets(df, trainval[~trainval["attacker_type"].isin(drop_types)])
-
-
-# ------------------------------------------------------------------------------------------- đo lường
 
 
 def summarize(y: np.ndarray, score: np.ndarray, weight: np.ndarray, cluster: np.ndarray, n_boot: int, seed: int = 0) -> dict:
@@ -140,7 +115,7 @@ def summarize(y: np.ndarray, score: np.ndarray, weight: np.ndarray, cluster: np.
 
 
 def _hybrid_parts(hybrid: En.HybridMinTail, frame: pd.DataFrame):
-    """Điểm thô và xác suất đuôi (đã qua cổng) của từng thành phần hybrid trên `frame`."""
+    """Điểm thô và xác suất đuôi (đã qua cổng) của từng thành phần hybrid."""
     raw, tails = [], []
     for component in hybrid.components:
         s = np.asarray(component.scorer(frame), dtype=float)
@@ -157,18 +132,15 @@ def _score_from_tails(tails: np.ndarray) -> np.ndarray:
 
 
 def _recalibrated_tail(scorer, gate, reference: pd.DataFrame, frame: pd.DataFrame) -> np.ndarray:
-    """Xác suất đuôi của một thành phần mới: hiệu chỉnh trên đăng nhập hợp lệ của val (qua cổng của chính nó), áp lên `frame`."""
+    """Xác suất đuôi của thành phần mới, hiệu chỉnh trên đăng nhập hợp lệ của val."""
     ref = reference if gate is None else reference[gate(reference)]
     calibrator = En.EcdfCalibrator.fit(scorer(ref), ref["pop_weight"].to_numpy())
     tail = calibrator.tail(scorer(frame))
     return tail if gate is None else np.where(gate(frame), tail, 1.0)
 
 
-# ------------------------------------------------------------------------- loạt 1: họ IP tấn công
-
-
 def run_attack_ip_holdout(df: pd.DataFrame, families=FAMILIES, n_boot: int = 200, rounds: int = 1500, log=print) -> dict:
-    """`df`: bảng có cột `fam_<key>` (add_family_columns), `pop_weight`, `ip`. Trả kết quả đủ để dựng bảng tài liệu."""
+    """`df` cần cột `fam_<key>`, `pop_weight`, `ip`."""
     from ml.rba.train import _val_reference
 
     started = time.time()
@@ -189,7 +161,7 @@ def run_attack_ip_holdout(df: pd.DataFrame, families=FAMILIES, n_boot: int = 200
         "gbm_attack_ip (đã thấy họ)": raw[0],
         "hybrid (đã thấy họ)": _score_from_tails(tails),
     }
-    gate_ip = hybrid.components[0].gate  # None: thành phần IP tấn công không có cổng
+    gate_ip = hybrid.components[0].gate  # thành phần IP tấn công không có cổng
 
     results = []
     for family in families:
@@ -233,8 +205,8 @@ def _without_groups(*groups: str) -> list[str]:
     return [f for f in FEATURE_NAMES if not any(f in FEATURE_GROUPS[g] for g in groups)]
 
 
-# Biến thể đặc trưng cho câu hỏi "bỏ đặc trưng kiểu định danh (độ hiếm) có giúp mô hình tổng quát sang họ chưa thấy không?".
-# Ablation (ml/rba/ablation.py) cho thấy nhóm độ hiếm một mình đã đủ và nhóm hạ tầng IP làm giảm hiệu năng ở test.
+# Kiểm tra bỏ đặc trưng độ hiếm có giúp mô hình tổng quát sang họ chưa thấy không;
+# ablation cho thấy nhóm độ hiếm một mình đã đủ còn nhóm hạ tầng IP làm giảm hiệu năng ở test.
 VARIANTS = {
     "bỏ độ hiếm": _without_groups("rarity"),
     "bỏ hạ tầng IP": _without_groups("infra_ip"),
@@ -243,8 +215,7 @@ VARIANTS = {
 
 
 def run_attack_ip_variant_holdout(df: pd.DataFrame, variants=None, families=FAMILIES, n_boot: int = 200, rounds: int = 1500, log=print) -> dict:
-    """Như `run_attack_ip_holdout` nhưng cho các biến thể đặc trưng của `gbm_attack_ip`: mỗi biến thể được huấn luyện một lần trên
-    mọi họ ("đã thấy") và một lần cho mỗi họ bị giấu ("chưa thấy"). Chỉ đo GBM (không chấm lại các bộ phát hiện không đổi)."""
+    """Như `run_attack_ip_holdout` cho các biến thể đặc trưng của `gbm_attack_ip`, chỉ đo GBM."""
     variants = variants or VARIANTS
     started = time.time()
     test = df[(df["partition"] == "test") & ~df["in_warmup"]].reset_index(drop=True)
@@ -276,8 +247,6 @@ def run_attack_ip_variant_holdout(df: pd.DataFrame, variants=None, families=FAMI
         ))
     return {"kind": "attack_ip_variants", "n_boot": n_boot, "variants": {k: len(v) for k, v in variants.items()}, "families": results}
 
-
-# ------------------------------------------------------------------ loạt 2: kiểu kẻ tấn công mô phỏng
 
 SIM_VARIANTS = {
     "khong_naive": ("naive",),
@@ -339,9 +308,6 @@ def run_sim_holdout(df: pd.DataFrame, trainval: pd.DataFrame, attackers_test: pd
     return {"kind": "sim", "n_boot": n_boot, "variants": results}
 
 
-# ------------------------------------------------------------------------------------------- bảng tài liệu
-
-
 def _cell(entry: dict, key: str = "recall@fpr=0.01", with_ci: bool = False) -> str:
     value, (lo, hi) = entry[key]["value"], entry[key]["ci95"]
     if key == "roc_auc":
@@ -373,8 +339,7 @@ def sim_markdown(result: dict) -> str:
 
 
 def variants_markdown(result: dict, full: dict | None = None) -> str:
-    """Bảng: họ bị giấu × biến thể đặc trưng, mỗi ô "đã thấy → chưa thấy" (recall@FPR 1%). `full`: kết quả `run_attack_ip_holdout`
-    để thêm cột mô hình đủ 50 đặc trưng."""
+    """Bảng họ bị giấu × biến thể đặc trưng, ô "đã thấy → chưa thấy" (recall@FPR 1%)."""
     labels = list(result["variants"])
     full_by_key = {f["key"]: f for f in full["families"]} if full else {}
     columns = (["đủ 50 đặc trưng"] if full else []) + [f"{l} ({n})" for l, n in result["variants"].items()]
@@ -389,9 +354,6 @@ def variants_markdown(result: dict, full: dict | None = None) -> str:
             cells.append(f"{r[f'{label} (đã thấy họ)']['recall@fpr=0.01']['value']:.1%} → **{r[f'{label} (chưa thấy họ)']['recall@fpr=0.01']['value']:.1%}**")
         lines.append(f"| **{fam['label']}** | {fam['test_rows']:,} | " + " | ".join(cells) + " |")
     return "\n".join(lines)
-
-
-# --------------------------------------------------------------------------------------------- dòng lệnh
 
 
 def main() -> int:

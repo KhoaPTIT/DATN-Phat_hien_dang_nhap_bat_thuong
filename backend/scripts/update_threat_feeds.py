@@ -1,17 +1,4 @@
-"""Tải danh sách threat-intel công khai về backend/threat_intel/.
-
-Chạy: python -m scripts.update_threat_feeds
-
-Nguồn (đều công khai, dạng văn bản thuần, dùng cho rule Tor/VPN/datacenter):
-  - Tor Project: danh sách exit node chính thức.
-  - X4BNet/lists_vpn: dải CIDR datacenter và VPN thương mại (danh sách cộng đồng,
-    không đầy đủ và có thể báo nhầm với VPN doanh nghiệp hợp lệ, chỉ là tín hiệu
-    tham khảo, không phải kết luận).
-
-Mỗi dòng được kiểm tra bằng module ipaddress; nếu bản tải về rỗng/hỏng thì giữ
-nguyên file cũ. File ghi nguyên tử (ghi tạm rồi thay thế) để tiến trình đang đọc
-không bao giờ thấy file dở dang.
-"""
+"""Tải danh sách threat intel công khai (Tor exit node, dải datacenter/VPN) về backend/threat_intel/."""
 
 from __future__ import annotations
 
@@ -55,7 +42,7 @@ FEEDS = [
 
 
 def parse_feed_text(text: str, kind: str) -> tuple[list[str], int]:
-    """Trả (các dòng hợp lệ đã chuẩn hoá, số dòng không hợp lệ). Bỏ dòng trống và dòng chú thích."""
+    """Trả (các dòng hợp lệ đã chuẩn hoá, số dòng không hợp lệ)."""
     valid: list[str] = []
     invalid = 0
     for raw in text.splitlines():
@@ -76,7 +63,7 @@ def _download(url: str) -> str:
     if not url.startswith("https://"):
         raise ValueError(f"chỉ chấp nhận https: {url}")
     request = urllib.request.Request(url, headers={"User-Agent": "lad-threat-feed-updater/1.0"})
-    with urllib.request.urlopen(request, timeout=_TIMEOUT_SECONDS) as response:  # noqa: S310 — https đã kiểm tra ở trên
+    with urllib.request.urlopen(request, timeout=_TIMEOUT_SECONDS) as response:  # noqa: S310 - https đã kiểm tra ở trên
         body = response.read(_MAX_BYTES + 1)
     if len(body) > _MAX_BYTES:
         raise ValueError("file vượt giới hạn 10MB")
@@ -116,7 +103,7 @@ def main() -> int:
             info = update_feed(feed)
             results.append(info)
             print(f"[OK]   {feed.filename}: {info['entries']:,} mục ({info['invalid_lines']} dòng bỏ qua)")
-        except Exception as exc:  # noqa: BLE001 — một nguồn lỗi không được chặn các nguồn còn lại
+        except Exception as exc:  # noqa: BLE001 - một nguồn lỗi không được chặn các nguồn còn lại
             failed += 1
             print(f"[LỖI]  {feed.filename}: {exc}")
 

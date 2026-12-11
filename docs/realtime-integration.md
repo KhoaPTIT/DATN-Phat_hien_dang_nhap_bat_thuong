@@ -1,6 +1,6 @@
 # Tích hợp realtime: (CP3)
 
-> **Ghi chép theo thời điểm**: mô tả và số đo lúc đó, giữ để truy vết; hệ thống đã thay đổi ở các MR sau (đến). Bản hiện hành: [`architecture.md`](architecture.md) · mục lục tài liệu: [`README.md`](README.md).
+> **Ghi chép theo thời điểm**: mô tả thiết kế và số đo tại thời điểm thực hiện; hệ thống đã thay đổi sau đó. Bản hiện hành: [`architecture.md`](architecture.md) · mục lục: [`README.md`](README.md).
 
 Nối rule engine v2 và hybrid risk engine vào luồng `/login` thật, thay vì chỉ chạy trên RBA ngoại
 tuyến. Migration schema: [`db-schema.md`](db-schema.md). Không tự sinh từ script-11 (không có một "lượt chạy

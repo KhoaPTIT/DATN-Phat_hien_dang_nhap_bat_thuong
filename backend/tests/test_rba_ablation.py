@@ -1,4 +1,4 @@
-"""Ablation theo nhóm đặc trưng: cấu hình đúng, và phép đo tìm ra đúng nhóm mang tín hiệu."""
+"""Ablation theo nhóm đặc trưng: cấu hình đúng và tìm ra đúng nhóm mang tín hiệu."""
 
 import numpy as np
 import pandas as pd

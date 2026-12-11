@@ -1,12 +1,6 @@
-"""Mô hình cho bộ RBA: LightGBM có giám sát; kNN-distance và Autoencoder không giám sát.
+"""Mô hình cho bộ RBA: LightGBM có giám sát, kNN-distance và Autoencoder không giám sát.
 
-Mọi mô hình là một hàm `frame -> điểm` (càng cao càng đáng ngờ) để đi qua đúng khung đánh giá.
-
-Nguồn nhãn cho học có giám sát (không bao giờ dùng 141 ca ATO thật để học hay chọn mô hình):
-  - `Is Attack IP` (train, chia theo nhóm IP): lưu lượng tấn công hàng loạt, dò mật khẩu, nhồi thông tin đăng nhập.
-  - Kẻ tấn công mô phỏng (ml/rba/attackers.py, nạn nhân giai đoạn train): tấn công vào tài khoản có lịch sử với
-    mật khẩu đúng, kiểu tấn công mà nhãn IP không có. ATO thật chỉ dùng để đánh giá cuối cùng.
-Chọn siêu tham số / dừng sớm / hiệu chỉnh chỉ dùng phân vùng `val`; `test` và `late` chỉ để báo cáo.
+Mỗi mô hình là hàm `frame -> điểm`. Không dùng 141 ca ATO thật để học hay chọn mô hình.
 """
 
 from __future__ import annotations
@@ -58,9 +52,6 @@ def legit_success(df: pd.DataFrame) -> pd.Series:
     return (df["cur_success"] == 1) & ~df["is_attack_ip"] & ~df["is_ato"]
 
 
-# --------------------------------------------------------------------------------------------- LightGBM
-
-
 @dataclass
 class GbmScorer:
     name: str
@@ -106,7 +97,7 @@ def train_gbm(
     rounds: int = 1500,
     early_stopping: int = 60,
 ) -> GbmScorer:
-    """`train`/`val` = (bảng đặc trưng, nhãn 0/1, trọng số). Dừng sớm theo average precision (có trọng số) trên val."""
+    """`train`/`val` = (đặc trưng, nhãn 0/1, trọng số). Dừng sớm theo average precision có trọng số trên val."""
     merged = {**DEFAULT_GBM_PARAMS, **(params or {})}
     categorical = [f for f in CATEGORICAL_FEATURES if f in features]
     (x_tr, y_tr, w_tr), (x_va, y_va, w_va) = train, val
@@ -137,15 +128,12 @@ def train_gbm(
     return scorer
 
 
-# ----------------------------------------------------------------------------- tập huấn luyện có giám sát
-
-
 def _split_rows(df: pd.DataFrame, partition: str) -> pd.DataFrame:
     return df[(df["partition"] == partition) & ~df["in_warmup"]]
 
 
 def attack_ip_sets(df: pd.DataFrame):
-    """Nhãn `Is Attack IP`: mọi dòng của phân vùng, trọng số quy về dân số (`pop_weight`)."""
+    """Nhãn `Is Attack IP` cho mọi dòng của phân vùng, trọng số `pop_weight`."""
     out = []
     for partition in ("train", "val"):
         rows = _split_rows(df, partition)
@@ -154,13 +142,14 @@ def attack_ip_sets(df: pd.DataFrame):
 
 
 def _positive_weights(n_positive: int, negative_weight: float, prior: float) -> np.ndarray:
-    """Trọng số mỗi ca dương tính để tổng trọng số dương = prior/(1−prior) × tổng trọng số âm (tỉ lệ tiên nghiệm cho trước)."""
+    """Trọng số dương tính để tổng trọng số dương = prior/(1−prior) × tổng trọng số âm."""
     return np.full(n_positive, prior / (1.0 - prior) * negative_weight / max(n_positive, 1), dtype=np.float32)
 
 
 def simulated_attacker_sets(df: pd.DataFrame, attackers: pd.DataFrame, prior: float = 0.02, negative_cap: int = 600_000, seed: int = RANDOM_STATE):
-    """Dương tính: kẻ tấn công mô phỏng của giai đoạn tương ứng. Âm tính: đăng nhập hợp lệ thành công của tài khoản đã có lịch sử
-    cùng giai đoạn (cùng loại dòng như lúc đánh giá, `cur_success` và "tài khoản mới" không thành lối tắt). `prior`: tỉ lệ tấn công giả định."""
+    """Dương tính: kẻ tấn công mô phỏng. Âm tính: đăng nhập hợp lệ thành công của tài khoản đã có lịch sử
+    cùng giai đoạn, để `cur_success` và "tài khoản mới" không thành lối tắt. `prior`: tỉ lệ tấn công giả định.
+    """
     out = []
     for partition in ("train", "val"):
         negatives = _split_rows(df, partition)
@@ -178,8 +167,7 @@ def simulated_attacker_sets(df: pd.DataFrame, attackers: pd.DataFrame, prior: fl
 
 
 def combined_sets(df: pd.DataFrame, attackers: pd.DataFrame, rho: float = 0.5, seed: int = RANDOM_STATE):
-    """Một mô hình cho cả hai kiểu tấn công. Âm tính: mọi dòng không thuộc IP tấn công/ATO. Dương tính: dòng IP tấn công
-    (trọng số dân số) + kẻ tấn công mô phỏng với tổng trọng số = rho × tổng trọng số dương của IP tấn công."""
+    """Một mô hình cho cả hai kiểu tấn công; kẻ tấn công mô phỏng có tổng trọng số = rho × trọng số dương của IP tấn công."""
     out = []
     for partition in ("train", "val"):
         rows = _split_rows(df, partition)
@@ -194,8 +182,6 @@ def combined_sets(df: pd.DataFrame, attackers: pd.DataFrame, rho: float = 0.5, s
     return out
 
 
-# --------------------------------------------------------------------------------- không giám sát (khoảng cách)
-
 _COUNT_LIKE = [
     name for name in FEATURE_NAMES
     if name.startswith(("u_n_", "u_attempts", "u_fails", "u_distinct", "ip_attempts", "ip_distinct", "ip_unknown", "ip_prior", "asn_attempts", "asn_distinct", "u_secs", "u_age", "u_fail_streak"))
@@ -203,7 +189,7 @@ _COUNT_LIKE = [
 
 
 class FeaturePreprocessor:
-    """log1p cho đặc trưng đếm, điền giá trị thiếu bằng trung vị của tập học, chuẩn hoá, giống hệt Isolation Forest."""
+    """log1p cho đặc trưng đếm, điền thiếu bằng trung vị, chuẩn hoá (như Isolation Forest)."""
 
     def _log(self, x: np.ndarray) -> np.ndarray:
         x = x.copy()
@@ -231,9 +217,10 @@ def _legit_train_sample(df: pd.DataFrame, rows: int, seed: int) -> pd.DataFrame:
 
 
 class KnnDistanceScorer:
-    """Điểm = khoảng cách trung bình tới k láng giềng gần nhất trong một tập tham chiếu các đăng nhập bình thường (train).
-    Không dùng nhãn để học (nhãn chỉ để loại các dòng đã biết là tấn công khỏi tập tham chiếu). Cùng họ với LOF nhưng
-    không chuẩn hoá theo mật độ cục bộ nên chạy được trên hàng triệu dòng bằng phép nhân ma trận (BLAS)."""
+    """Điểm = khoảng cách trung bình tới k láng giềng gần nhất trong tập đăng nhập bình thường của train.
+
+    Không chuẩn hoá theo mật độ cục bộ như LOF nên chạy được trên hàng triệu dòng.
+    """
 
     def __init__(self, k: int = 10, reference_rows: int = 30_000, chunk: int = 1500):
         self.k, self.reference_rows, self.chunk = k, reference_rows, chunk
@@ -257,7 +244,7 @@ class KnnDistanceScorer:
 
 
 class AutoencoderScorer:
-    """Mạng nén (32-12-32) học tái tạo đăng nhập bình thường; điểm = sai số tái tạo bình phương trung bình."""
+    """Autoencoder (32-12-32) học tái tạo đăng nhập bình thường; điểm = sai số tái tạo bình phương trung bình."""
 
     def __init__(self, sample_rows: int = 300_000, max_iter: int = 40):
         self.sample_rows, self.max_iter = sample_rows, max_iter

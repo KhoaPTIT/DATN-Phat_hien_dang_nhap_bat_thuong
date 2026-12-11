@@ -1,13 +1,8 @@
-"""MR36 — chạy lần lượt 7 kịch bản tấn công cho buổi demo, có lời dẫn và dừng chờ giữa các bước.
+r"""Chạy lần lượt 7 kịch bản tấn công cho buổi demo, mỗi kịch bản một tài khoản và một IP giả riêng.
 
-Mỗi kịch bản nhắm MỘT tài khoản riêng và đến từ MỘT IP giả riêng (qua X-Forwarded-For) — cảnh báo không bị gộp vào nhau (một sự cố trên
-cùng tài khoản = một cảnh báo, MR23) và khoá tự động không rơi vào máy người trình bày. Chạy trên dữ liệu demo sạch (demo\\reset.ps1),
-dashboard mở sẵn để xem cảnh báo hiện real-time.
-
-    cd attack-sim
-    ..\\backend\\venv\\Scripts\\python.exe demo_all.py            # dừng chờ Enter giữa các kịch bản
-    ..\\backend\\venv\\Scripts\\python.exe demo_all.py --auto 8   # tự chạy, nghỉ 8 giây giữa các kịch bản
-    ..\\backend\\venv\\Scripts\\python.exe demo_all.py --only 4   # chỉ chạy kịch bản 4
+    ..\backend\venv\Scripts\python.exe demo_all.py            # dừng chờ Enter giữa các kịch bản
+    ..\backend\venv\Scripts\python.exe demo_all.py --auto 8   # tự chạy, nghỉ 8 giây
+    ..\backend\venv\Scripts\python.exe demo_all.py --only 4   # chỉ chạy kịch bản 4
 """
 
 from __future__ import annotations
@@ -43,12 +38,13 @@ def _login(base_url: str, username: str, password: str, ip: str) -> str:
     if response.status_code == 423:
         return "423 — bị KHOÁ"
     if body.get("step_up_required"):
-        return f"200 — phải nhập OTP (mã demo {body.get('demo_otp_code')})"
+        code = body.get('demo_otp_code')
+        return f"200 — phải nhập OTP ({f'mã demo {code}' if code else 'mã đã gửi qua email'})"
     return f"{response.status_code} — {'đăng nhập thành công' if body.get('success') else body.get('message')}"
 
 
 def _script(name: str, *args: str) -> None:
-    sys.stdout.flush()  # lời dẫn in TRƯỚC đầu ra của script con (khi đầu ra bị chuyển hướng, stdout có bộ đệm)
+    sys.stdout.flush()  # in lời dẫn trước đầu ra của script con
     subprocess.run([sys.executable, str(HERE / name), *args], check=False)
 
 

@@ -1,11 +1,11 @@
 # Mô hình B (địa lý-thời gian): dữ liệu từ thư viện tấn công mô phỏng v2
 
-> **Ghi chép theo thời điểm**: mô tả và số đo lúc đó, giữ để truy vết; hệ thống đã thay đổi ở các MR sau (đến). Bản hiện hành: [`architecture.md`](architecture.md) · mục lục tài liệu: [`README.md`](README.md).
+> **Ghi chép theo thời điểm**: mô tả thiết kế và số đo tại thời điểm thực hiện; hệ thống đã thay đổi sau đó. Bản hiện hành: [`architecture.md`](architecture.md) · mục lục: [`README.md`](README.md).
 
 > mô hình này là nguồn bằng chứng `ml_geo` của hybrid risk engine (không còn alert `ml_anomaly` riêng), có cổng
 > cold-start, và dữ liệu sinh với seed cố định, xem [`geo-model-integration.md`](geo-model-integration.md).
 
-`docs/checklist.md` ghi: "Mô hình B (địa lý-thời gian) chuyển sang cần thư viện kịch bản tấn công
+Yêu cầu đặt ra: "Mô hình B (địa lý-thời gian) cần thư viện kịch bản tấn công
 và simulator hiện tại (`ml/generate_dataset.py`) dựa trên DB". "Mô hình B" **không phải một mô hình xây mới**, chính
 là tầng 3 đã có (Isolation Forest/LOF/Autoencoder, [`docs/ml-evaluation.md`](ml-evaluation.md)), đặc trưng
 [`ml/features.py`](../backend/ml/features.py) (giờ trong ngày, khoảng cách tới "nhà", thiết bị/vị trí mới), đúng phần
@@ -65,7 +65,7 @@ nhỏ so với phân phối thường thấy), loại tín hiệu Isolation Fore
 
 Bản của tài liệu này ghi: `ml/generate_dataset.py` **không cố định random seed**, nên số đo giữa hai lần chạy (vd
 56,9% recall trên 5 kiểu gốc trong lần chạy so với 78,3%) không so sánh được, nhiều khả năng là dao động
-ngẫu nhiên (mẫu 13–62 ca mỗi kiểu), không phải "thêm 2 kiểu mới làm hỏng mô hình". Trong chính lần chạy đó, 2 kiểu
+ngẫu nhiên (mẫu 13-62 ca mỗi kiểu), không phải "thêm 2 kiểu mới làm hỏng mô hình". Trong chính lần chạy đó, 2 kiểu
 còn có recall cao hơn 5 kiểu gốc (78,1% so với 56,9%).
 
 Đã cố định seed **và** mốc thời gian (`--seed`, `--reference-time`): số trong bảng trên chạy lại ra đúng như vậy. Trên

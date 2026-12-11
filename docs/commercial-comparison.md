@@ -1,6 +1,6 @@
 # So với công cụ thương mại và baseline học thuật
 
-> **Ghi chép theo thời điểm**: mô tả và số đo lúc đó, giữ để truy vết; hệ thống đã thay đổi ở các MR sau (đến). Bản hiện hành: [`architecture.md`](architecture.md) · mục lục tài liệu: [`README.md`](README.md).
+> **Ghi chép theo thời điểm**: mô tả thiết kế và số đo tại thời điểm thực hiện; hệ thống đã thay đổi sau đó. Bản hiện hành: [`architecture.md`](architecture.md) · mục lục: [`README.md`](README.md).
 
 Hai câu hỏi khác nhau, trả lời riêng: (1) hệ thống này **thiếu gì** so với sản phẩm thương mại trưởng thành (Okta,
 Microsoft Entra ID Protection, Auth0), đọc từ tài liệu công khai, không có quyền truy cập nội bộ, không đo được
@@ -53,7 +53,7 @@ sánh **công bằng nhất** trong tài liệu này vì cùng dữ liệu, cùn
 
 | Họ tấn công | Freeman et al. 2016 (`freeman_all`) | `hybrid_cp2` (hệ thống này) |
 |---|---|---|
-| ATO thật, tương lai (38 ca) | 15,8% [7–29] | **36,8%**[21–51] |
+| ATO thật, tương lai (38 ca) | 15,8% [7-29] | **36,8%**[21-51] |
 | IP tấn công (test) | 0,3% | **12,4%** |
 | Kẻ tấn công Naive (mô phỏng) | 35,0% | 36,4% (tương đương, Freeman hơi thấp hơn) |
 | Kẻ tấn công VPN (mô phỏng) | 26,5% | 27,0% (tương đương) |

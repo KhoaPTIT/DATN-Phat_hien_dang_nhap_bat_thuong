@@ -1,4 +1,4 @@
-"""Báo cáo tinh chỉnh: chọn bậc chỉ trên train, các bộ luật gộp, ngân sách đơn điệu, định dạng tài liệu và hồ sơ cấu hình."""
+"""Báo cáo tinh chỉnh luật: chọn bậc chỉ trên train, gộp bộ luật, ngân sách đơn điệu, định dạng tài liệu và hồ sơ."""
 
 import json
 
@@ -13,7 +13,7 @@ from ml.rba.rule_tuning import LADDERS
 
 
 def synthetic_frame(n: int = 6_000, seed: int = 0) -> pd.DataFrame:
-    """Khung như `load_frame`: dòng bình thường được luật khớp thưa và ở bậc thấp, dòng tấn công khớp nhiều hơn và ở bậc cao hơn; thêm 12 ca ATO (8 quá khứ, 4 tương lai)."""
+    """Dòng bình thường khớp thưa ở bậc thấp, dòng tấn công khớp nhiều ở bậc cao; thêm 12 ca ATO."""
     rng = np.random.default_rng(seed)
     partition = rng.choice(["train", "val", "test", "late"], size=n, p=[0.5, 0.15, 0.2, 0.15])
     attack = rng.random(n) < 0.08
@@ -31,7 +31,7 @@ def synthetic_frame(n: int = 6_000, seed: int = 0) -> pd.DataFrame:
         level = np.zeros(len(df), dtype=np.uint8)
         alive = rng.random(len(df)) < np.where(is_attack, 0.7, 0.35)  # xác suất khớp ở bậc lỏng nhất
         level[alive] = 1
-        for rung in range(2, len(ladder.rungs) + 1):  # mỗi bậc chặt hơn giữ lại 55% (dòng tấn công 80%): các lần khớp lồng nhau
+        for rung in range(2, len(ladder.rungs) + 1):  # mỗi bậc chặt hơn giữ lại 55% (dòng tấn công 80%)
             alive &= rng.random(len(df)) < np.where(is_attack, 0.8, 0.55)
             level[alive] = rung
         df[ladder.column] = level
@@ -77,7 +77,7 @@ def test_both_procedures_are_recomputed_independently(frame, payload):
 
 
 def test_selection_never_looks_at_test_late_or_ato_and_the_original_procedure_not_even_at_val(frame):
-    """Xoá cờ ở phân vùng khác không được làm đổi bậc chọn: quy trình đặt trước chỉ dùng train, quy trình sửa chỉ dùng train và val; test, late và ATO không bao giờ."""
+    """Quy trình đặt trước chỉ dùng train, quy trình sửa dùng train và val; không bao giờ dùng test, late hay ATO."""
     subset = LADDERS[:3]
 
     def payload_with(zeroed):
@@ -103,7 +103,7 @@ def test_a_stricter_budget_never_selects_a_looser_rung(payload):
     for name, entry in payload["ladders"].items():
         for procedure in ("train_only", "train_val"):
             picked = [entry["selected"][procedure][str(b)] for b in payload["budgets"]]  # ngân sách 2, 5, 10: tăng dần
-            as_number = [len(entry["rungs"]) + 1 if p is None else p for p in picked]  # không chọn được = chặt hơn mọi bậc
+            as_number = [len(entry["rungs"]) + 1 if p is None else p for p in picked]  # không chọn được nghĩa là chặt hơn mọi bậc
             assert as_number[0] >= as_number[1] >= as_number[2], (name, procedure)
 
 
@@ -127,7 +127,7 @@ def test_the_rule_sets_are_unions_of_their_member_ladders(frame, payload):
 
 def test_a_rule_without_any_usable_rung_becomes_shadow_in_the_profile(payload):
     profile = payload["profile"]
-    RuleConfig.from_dict(profile)  # hồ sơ phải nạp được
+    RuleConfig.from_dict(profile)
     for entry in payload["ladders"].values():
         siblings = [(l.name, payload["ladders"][l.name]) for l in LADDERS if l.rule_id == entry["rule_id"]]
         usable = [n for n, s in siblings if s["selected"]["train_val"][str(RT.PRIMARY_BUDGET)] is not None and n not in RT.PROFILE_EXCLUDED]

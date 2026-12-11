@@ -1,20 +1,6 @@
-"""Trích xuất ma trận đặc trưng từ login_events (user101-140) + nhãn
-labels.csv → ml/data/features.csv.
+"""Trích xuất đặc trưng từ login_events (user101-140) và labels.csv -> ml/data/features.csv.
 
-Xử lý tuần tự theo thời gian, riêng cho từng user (giống hệt cách hệ thống
-thật sẽ thấy dữ liệu real-time), đây là bước quan trọng nhất để tránh rò
-rỉ dữ liệu tương lai vào đặc trưng (xem ml/features.py).
-
-Ngoài 9 đặc trưng cho ML, còn ghi thêm 4 cột "ngữ cảnh" (avg/stddev giờ,
-số lần đăng nhập, lần đầu tiên), không dùng làm input cho ML, chỉ để
-ml/evaluate.py dựng lại đúng `UserBaseline` và gọi thẳng hàm
-`compute_risk_score()` của tầng 2 (nguyên văn hàm đã chạy thật, nay ở
-ml/tier2_baseline.py làm phương pháp đối chứng), đảm bảo so sánh tầng 2 vs
-tầng 3 công bằng, không phải bản viết lại song song có thể lệch nhau.
-
-Chạy (sau khi đã chạy ml/generate_dataset.py):
-    cd backend
-    venv\\Scripts\\python.exe -m ml.extract_features
+Xử lý tuần tự theo thời gian cho từng tài khoản để không rò rỉ dữ liệu tương lai vào đặc trưng.
 """
 
 from __future__ import annotations
@@ -63,7 +49,7 @@ def main() -> None:
             state = UserHistoryState()
             for event in events:
                 if event.id not in labels:
-                    continue  # bản ghi không thuộc tập ML (VD dữ liệu dashboard cũ)
+                    continue  # không thuộc tập ML
 
                 is_anomaly, anomaly_type = labels[event.id]
                 features = compute_features(
@@ -76,9 +62,7 @@ def main() -> None:
                     created_at=event.created_at,
                 )
 
-                # Ngữ cảnh cho tầng 2 thật (xem docstring đầu file), tính từ
-                # Lịch sử trước sự kiện này, giống hệt nguyên tắc chống rò rỉ
-                # dữ liệu tương lai áp dụng cho đặc trưng ML.
+                # Ngữ cảnh cho tầng 2, chỉ tính từ lịch sử trước sự kiện này.
                 if len(state.login_hours) >= 2:
                     avg_hour_so_far = sum(state.login_hours) / len(state.login_hours)
                     stddev_hour_so_far = statistics.pstdev(state.login_hours)

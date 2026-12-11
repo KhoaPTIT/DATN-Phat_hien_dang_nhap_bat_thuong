@@ -12,27 +12,3 @@ npm-debug.log*
 .idea
 .DS_Store
 Thumbs.db
-
-# Dependencies and build
-node_modules/
-dist/
-.wrangler/
-
-# Environment and secrets
-.env
-.env.*
-!.env.example
-*.secret
-*.pem
-*.key
-.dev.vars
-.dev.vars.*
-
-# Backup and temporary files
-*backup*
-*.bak
-*.log
-*.tmp
-.claude/
-__pycache__/
-

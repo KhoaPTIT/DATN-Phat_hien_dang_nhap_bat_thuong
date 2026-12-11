@@ -1,6 +1,4 @@
-"""ml/tier2_baseline.py, công thức cộng điểm tay của tầng 2, chỉ còn là phương pháp đối chứng cho phép so
-sánh tầng 2 với ML ở ml/evaluate.py. Giữ các test cốt lõi của test_scoring.py cũ để con số "tầng 2" trong báo cáo vẫn tái
-lập đúng công thức đã chạy thật (luồng thật giờ dùng luật v2: tests/test_pipeline_mr21.py)."""
+"""Công thức cộng điểm tầng 2, giữ lại để tái lập phép so sánh với ML ở ml/evaluate.py."""
 
 from datetime import datetime, timedelta, timezone
 

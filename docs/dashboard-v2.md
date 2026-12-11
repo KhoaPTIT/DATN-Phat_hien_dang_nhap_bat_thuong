@@ -1,6 +1,6 @@
 # Dashboard v2
 
-> **Ghi chép theo thời điểm**: mô tả và số đo lúc đó, giữ để truy vết; hệ thống đã thay đổi ở các MR sau (đến). Bản hiện hành: [`architecture.md`](architecture.md) · mục lục tài liệu: [`README.md`](README.md).
+> **Ghi chép theo thời điểm**: mô tả thiết kế và số đo tại thời điểm thực hiện; hệ thống đã thay đổi sau đó. Bản hiện hành: [`architecture.md`](architecture.md) · mục lục: [`README.md`](README.md).
 
 Bốn mảng của checklist: hồ sơ rủi ro theo user, trang chiến dịch/hiệu năng rule-ML/sức khoẻ model, chỉnh ngưỡng +
 bật/tắt rule từ giao diện admin, bộ lọc mở rộng + kiểm thử responsive. Không phải một mô phỏng đo độ chính xác như

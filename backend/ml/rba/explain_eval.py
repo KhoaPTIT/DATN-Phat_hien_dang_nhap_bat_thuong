@@ -1,19 +1,6 @@
-"""Đo chất lượng giải thích cảnh báo: python -m ml.rba.explain_eval [reference|faithfulness|global|examples|operating|latency|all] [--hybrid tên]
+"""Đo chất lượng giải thích cảnh báo: độ trung thực (xoá/giữ yếu tố), SHAP toàn cục, ví dụ, ngưỡng vận hành và độ trễ.
 
-1. `faithfulness`, phép thử "XOÁ / giữ yếu TỐ". Giải thích chỉ có ích nếu nó trỏ đúng thứ mô hình dựa vào. Với các đăng nhập bị hybrid báo,
-   chấm lại đúng thành phần đã báo sau khi đưa một số yếu tố về mức "thường thấy" của đăng nhập hợp lệ:
-   - cần thiết: xoá các yếu tố nêu trong giải thích (tối đa 3), cảnh báo có biến mất (điểm thành phần tụt dưới ngưỡng) không? Và chỉ xoá yếu tố đứng đầu?
-   - đủ: xoá mọi yếu tố trừ những yếu tố được nêu, cảnh báo có còn không?
-   Đối chứng: cùng số yếu tố nhưng chọn ngẫu nhiên, và cùng số yếu tố nhưng là những yếu tố quan trọng nhất toàn cục của thành phần (giống nhau cho
-   mọi cảnh báo), giải thích theo từng cảnh báo phải hơn cả hai thì mới có giá trị hơn một bảng "đặc trưng quan trọng" chung.
-2. `global`, yếu tố hay đứng đầu giải thích nhất và đóng góp SHAP trung bình theo yếu tố.
-3. `examples`, câu giải thích cho ca thật, có ngữ cảnh "thường … → nay …" dựng từ lịch sử tài khoản trong RBA (ATO, IP tấn công, báo nhầm).
-4. `operating`, ngưỡng vận hành, số cảnh báo nhầm trên 10.000 đăng nhập, độ chính xác cảnh báo theo tỉ lệ tấn công giả định.
-5. `latency`, thời gian giải thích một cảnh báo (từng dòng một, như luồng realtime sẽ gọi).
-
-Chỉ dùng phân vùng `test` (và `val` để chọn ngưỡng). Mặc định chạy trên `hybrid_cp2` (chốt ở CP2, ml/rba/selection.py) và ghi vào
-backend/ml/artifacts/rba_cp2/explain/; `--hybrid hybrid` chạy trên hybrid và ghi vào backend/ml/artifacts/rba_mr8/. Đây là kiểm tra trung thực của giải thích, không
-phải chỉ số phát hiện; các cảnh báo được chọn ở đây là cảnh báo của test nên độ phủ ATO/IP tấn công vẫn theo các báo cáo–.
+Phương pháp chi tiết: docs/ml-explanations.md.
 """
 
 from __future__ import annotations
@@ -34,19 +21,16 @@ from ml.rba import ensemble as En
 from ml.rba import explain as Ex
 from ml.rba.features import FEATURE_NAMES, FREEMAN_ATTRS, RBA_CATCHALL_USER_ID, EventRecord
 
-OUT_DIR = Path(__file__).resolve().parents[1] / "artifacts" / "rba_mr8"  # kết quả cho hybrid (`--hybrid hybrid`)
-CP2_OUT_DIR = Path(__file__).resolve().parents[1] / "artifacts" / "rba_cp2" / "explain"  # kết quả cho hybrid chốt ở CP2
+OUT_DIR = Path(__file__).resolve().parents[1] / "artifacts" / "rba_mr8"  # `--hybrid hybrid`
+CP2_OUT_DIR = Path(__file__).resolve().parents[1] / "artifacts" / "rba_cp2" / "explain"  # `--hybrid hybrid_cp2`
 HYBRID_NAME = "hybrid_cp2"
 FPR_TARGETS = (0.01, 0.001)
 N_RANDOM = 5  # số lần bốc ngẫu nhiên cho nhóm đối chứng
-MAX_HISTORY_EVENTS = 5_000  # user có quá nhiều sự kiện (thùng "tài khoản không tồn tại", user khổng lồ) không dựng ngữ cảnh
-
-
-# ------------------------------------------------------------------------------------------------ nạp đầu vào
+MAX_HISTORY_EVENTS = 5_000  # user quá nhiều sự kiện thì không dựng ngữ cảnh
 
 
 class World:
-    """Bảng đặc trưng, các bài kiểm tra, hybrid đã huấn luyện, ngưỡng chọn trên val và bộ giải thích."""
+    """Bảng đặc trưng, bài kiểm tra, hybrid đã huấn luyện, ngưỡng chọn trên val và bộ giải thích."""
 
     def __init__(self, df: pd.DataFrame, attackers: pd.DataFrame, hybrid: En.HybridMinTail, reference: Ex.ExplainReference, target_fpr: float = 0.01):
         self.df, self.attackers, self.hybrid, self.reference = df, attackers, hybrid, reference
@@ -57,8 +41,7 @@ class World:
 
     @classmethod
     def load(cls, target_fpr: float = 0.01, hybrid_name: str = HYBRID_NAME) -> "World":
-        """Nạp bảng đặc trưng, kẻ tấn công mô phỏng và hybrid đã huấn luyện từ đĩa (`hybrid`: `python -m ml.rba.train`;
-        `hybrid_cp2`: bản chốt ở CP2, `python -m ml.rba.selection`)."""
+        """Nạp bảng đặc trưng, kẻ tấn công mô phỏng và hybrid đã huấn luyện (`hybrid` từ `ml.rba.train`, `hybrid_cp2` từ `ml.rba.selection`)."""
         df = eval_tasks.add_population_weights(eval_tasks.load_model_table())
         return cls(df, pd.read_parquet(eval_tasks.ATTACKERS_PARQUET), joblib.load(models.ARTIFACT_DIR / f"{hybrid_name}.joblib"), load_or_build_reference(df), target_fpr)
 
@@ -67,7 +50,7 @@ class World:
 
 
 def hybrid_thresholds(hybrid, df: pd.DataFrame) -> dict[float, float]:
-    """Ngưỡng hybrid cho từng FPR mục tiêu, chọn chỉ trên đăng nhập hợp lệ thành công của val (như analysis.hybrid_attribution)."""
+    """Ngưỡng hybrid cho từng FPR mục tiêu, chọn trên đăng nhập hợp lệ thành công của val."""
     val = analysis._val_legit_success_task(df).frame
     scores, weights = hybrid(val), val["pop_weight"].to_numpy()
     return {target: En.threshold_for_fpr(scores, weights, target) for target in FPR_TARGETS}
@@ -82,11 +65,8 @@ def load_or_build_reference(df: pd.DataFrame) -> Ex.ExplainReference:
         return reference
 
 
-# ------------------------------------------------------------------------------------------------ xoá yếu tố
-
-
 def neutralize(frame: pd.DataFrame, concept_sets: Sequence[Sequence[str]], reference: Ex.ExplainReference) -> pd.DataFrame:
-    """Đưa mọi đặc trưng của các yếu tố đã chọn (mỗi dòng một tập) về mức thường thấy; `llr_sum` được tính lại từ bảy llr_* cho nhất quán."""
+    """Đưa đặc trưng của các yếu tố đã chọn về mức thường thấy; tính lại `llr_sum` từ bảy llr_*."""
     features = FEATURE_NAMES
     concepts = Ex.EXPLAINABLE_CONCEPTS
     x = frame[features].to_numpy(dtype=float).copy()
@@ -109,7 +89,7 @@ def neutralize(frame: pd.DataFrame, concept_sets: Sequence[Sequence[str]], refer
 
 
 def component_score(component: En.Component, frame: pd.DataFrame) -> np.ndarray:
-    """−log10 xác suất đuôi của riêng thành phần (không qua cổng: chỉ đo tác động lên mô hình)."""
+    """−log10 xác suất đuôi của riêng thành phần, không qua cổng."""
     return -np.log10(component.calibrator.tail(component.scorer(frame)))
 
 
@@ -118,10 +98,10 @@ def _complement(sets: Sequence[Sequence[str]], universe: Sequence[str] = Ex.EXPL
 
 
 def deletion_test(explainer: Ex.HybridExplainer, frame: pd.DataFrame, explanations: Sequence[Ex.Explanation], seed: int = 0, n_random: int = N_RANDOM) -> list[dict]:
-    """Mỗi thành phần đã báo động: tỉ lệ cảnh báo biến mất khi xoá yếu tố (`necessity_k`: cả k yếu tố nêu ra; `necessity_1`: chỉ yếu tố đầu),
-    tỉ lệ cảnh báo còn khi chỉ giữ các yếu tố nêu ra (`sufficiency_k`), tỉ lệ điểm còn lại khi chỉ giữ chúng (`retention_k`; điểm cảnh báo sát
-    ngưỡng nên "còn cảnh báo" là phép thử khắt khe, tỉ lệ điểm cho biết các yếu tố nêu ra giải thích được bao nhiêu phần) và điểm tụt khi xoá
-    (`drop_k`), cho giải thích / ngẫu nhiên / quan trọng toàn cục."""
+    """Với mỗi thành phần đã báo động: tỉ lệ cảnh báo biến mất khi xoá yếu tố (`necessity_k`, `necessity_1`),
+    tỉ lệ còn cảnh báo khi chỉ giữ yếu tố nêu ra (`sufficiency_k`) và tỉ lệ điểm còn lại (`retention_k`).
+    So với chọn ngẫu nhiên và chọn theo độ quan trọng toàn cục.
+    """
     rows = []
     for component in explainer.hybrid.components:
         index = [i for i, e in enumerate(explanations) if e.component == component.name]
@@ -134,19 +114,19 @@ def deletion_test(explainer: Ex.HybridExplainer, frame: pd.DataFrame, explanatio
 
         attr = Ex.attribute(component.scorer, sub)
         all_concepts, scores, _ = Ex.concept_scores(attr, sub)
-        # chỉ xét yếu tố mà mô hình thật sự có đặc trưng (bản CP2 bỏ nhóm đặc trưng ở một số thành phần): xoá yếu tố mô hình không dùng thì vô nghĩa
+        # Chỉ xét đặc trưng được mô hình sử dụng.
         used = [c for c in all_concepts if any(f in attr.features for f in Ex.CONCEPTS[c])]
         concepts = used
-        by_importance = np.argsort(-np.maximum(scores[:, [all_concepts.index(c) for c in used]], 0.0).mean(axis=0))  # yếu tố quan trọng nhất toàn cục của thành phần trên tập này
+        by_importance = np.argsort(-np.maximum(scores[:, [all_concepts.index(c) for c in used]], 0.0).mean(axis=0))  # yếu tố quan trọng nhất toàn cục của thành phần
 
         def outcome(sets):
-            """(cảnh báo biến mất khi xoá `sets`, cảnh báo còn khi chỉ giữ `sets`, điểm tụt khi xoá, tỉ lệ điểm còn khi chỉ giữ), trung bình trên các dòng."""
+            """Trung bình trên các dòng: tỉ lệ mất cảnh báo khi xoá, còn cảnh báo khi chỉ giữ, điểm tụt và điểm còn lại."""
             after = component_score(component, neutralize(sub, sets, explainer.reference))
             kept = component_score(component, neutralize(sub, _complement(sets, used), explainer.reference))
             return float((after <= explainer.threshold).mean()), float((kept > explainer.threshold).mean()), float((before - after).mean()), float((kept / before).mean())
 
         def measure(count):
-            """Ba cách chọn `count[i]` yếu tố cho dòng i: theo giải thích, quan trọng toàn cục, ngẫu nhiên (trung bình `n_random` lần bốc)."""
+            """Ba cách chọn `count[i]` yếu tố: theo giải thích, theo quan trọng toàn cục, ngẫu nhiên (trung bình `n_random` lần)."""
             out = {
                 "explanation": outcome([p[:n] for p, n in zip(picked, count)]),
                 "global": outcome([[concepts[c] for c in by_importance[:n]] for n in count]),
@@ -168,7 +148,7 @@ def deletion_test(explainer: Ex.HybridExplainer, frame: pd.DataFrame, explanatio
 
 
 def evaluation_sets(world: World, seed: int = 0, legit_sample: int = 60_000, attack_sample: int = 6_000) -> dict[str, pd.DataFrame]:
-    """Các nhóm đăng nhập để đo giải thích (mọi ca đều thuộc giai đoạn test trừ ATO: lấy cả 141 ca cho đủ mẫu, chỉ để đo giải thích, không để đo phát hiện)."""
+    """Các nhóm đăng nhập để đo giải thích; ATO lấy cả 141 ca cho đủ mẫu (chỉ đo giải thích, không đo phát hiện)."""
     attack_ip = world.tasks["attack_ip/test"].frame.query("y")
     legit = world.tasks["ato/future"].frame.query("~y")
     sims = pd.concat([world.tasks[f"attacker/{k}"].frame.query("y") for k in ("naive", "vpn", "targeted")])
@@ -195,13 +175,13 @@ def run_faithfulness(world: World, log=print) -> dict:
 
 
 def text_length(explanations: Sequence[Ex.Explanation]) -> dict:
-    """Độ dài (ký tự) của câu giải thích, phải đủ ngắn để đọc lướt (định dạng rút gọn của cảnh báo hiện tại), và số cảnh báo không có yếu tố nào."""
+    """Độ dài câu giải thích và số cảnh báo không có yếu tố nào."""
     lengths = np.array([len(e.text) for e in explanations]) if explanations else np.zeros(1)
     return {"median": float(np.median(lengths)), "p95": float(np.percentile(lengths, 95)), "max": int(lengths.max()), "empty": int(sum(1 for e in explanations if not e.factors))}
 
 
 def concept_frequency(explanations: Sequence[Ex.Explanation]) -> dict[str, dict[str, float]]:
-    """Thành phần -> yếu tố -> phần cảnh báo có yếu tố đó trong giải thích (sắp giảm dần)."""
+    """Thành phần -> yếu tố -> phần cảnh báo có yếu tố đó, sắp giảm dần."""
     out: dict[str, dict[str, float]] = {}
     for component in sorted({e.component for e in explanations}):
         group = [e for e in explanations if e.component == component]
@@ -210,11 +190,8 @@ def concept_frequency(explanations: Sequence[Ex.Explanation]) -> dict[str, dict[
     return out
 
 
-# ------------------------------------------------------------------------------------------------ toàn cục
-
-
 def global_shap_table(scorer: models.GbmScorer, frame: pd.DataFrame, weights: np.ndarray | None = None) -> list[dict]:
-    """Đóng góp SHAP tuyệt đối trung bình (có trọng số) theo yếu tố, và hướng: phần dòng mà yếu tố đẩy điểm lên."""
+    """Đóng góp SHAP tuyệt đối trung bình theo yếu tố và phần dòng mà yếu tố đẩy điểm lên."""
     attr = Ex.shap_attribution(scorer, frame)
     concepts, scores, _ = Ex.concept_scores(attr, frame)
     w = np.ones(len(frame)) if weights is None else np.asarray(weights, dtype=float)
@@ -226,7 +203,7 @@ def global_shap_table(scorer: models.GbmScorer, frame: pd.DataFrame, weights: np
 
 
 def run_global(world: World, sample: int = 30_000, seed: int = 0) -> dict:
-    """SHAP toàn cục của hai LightGBM: `gbm_attack_ip` trên mọi đăng nhập test, `gbm_attacker_sim` trên đăng nhập hợp lệ có lịch sử + kẻ tấn công mô phỏng."""
+    """SHAP toàn cục của `gbm_attack_ip` (mọi đăng nhập test) và `gbm_attacker_sim` (hợp lệ có lịch sử + kẻ tấn công mô phỏng)."""
     components = {c.name: c for c in world.hybrid.components}
     test = world.df[(world.df["partition"] == "test") & ~world.df["in_warmup"]].sample(sample, random_state=seed)
     attack_task = world.tasks["attacker/naive"].frame
@@ -237,11 +214,8 @@ def run_global(world: World, sample: int = 30_000, seed: int = 0) -> dict:
     }
 
 
-# ------------------------------------------------------------------------------------------------ ví dụ thật có ngữ cảnh
-
-
 def fetch_events(row_ids: Sequence[int], user_ids: Sequence[int]) -> tuple[dict[int, EventRecord], dict[int, list[EventRecord]]]:
-    """Sự kiện thô của các dòng đã chọn và toàn bộ lịch sử của user tương ứng (từ rba_full.parquet)."""
+    """Sự kiện thô của các dòng đã chọn và toàn bộ lịch sử của user tương ứng."""
     users = [int(u) for u in user_ids if int(u) != RBA_CATCHALL_USER_ID]
     path = str(etl.FULL_PARQUET).replace("\\", "/")
     ids = ",".join(str(int(r)) for r in row_ids) or "-1"
@@ -262,8 +236,7 @@ def fetch_events(row_ids: Sequence[int], user_ids: Sequence[int]) -> tuple[dict[
 
 
 def contexts_for(frame: pd.DataFrame) -> list[Ex.Context | None]:
-    """Ngữ cảnh "thường … → nay …" cho từng dòng của bảng đặc trưng. None nếu không dựng được (thiếu dòng gốc, hoặc user có quá nhiều sự kiện);
-    thùng "tài khoản không tồn tại" không nạp lịch sử nên chỉ có giá trị lần này, không có giá trị quen thuộc."""
+    """Ngữ cảnh "thường … → nay …" cho từng dòng; None nếu thiếu dòng gốc hoặc user quá nhiều sự kiện."""
     by_row, history = fetch_events(frame["row_id"].tolist(), frame["user_id"].tolist())
     out: list[Ex.Context | None] = []
     for row_id, user_id in zip(frame["row_id"], frame["user_id"]):
@@ -274,7 +247,7 @@ def contexts_for(frame: pd.DataFrame) -> list[Ex.Context | None]:
 
 
 def pick_examples(scores: np.ndarray, n: int) -> list[int]:
-    """n chỉ số nằm ở các phân vị đều nhau của điểm (đại diện, không chọn lọc ca đẹp nhất)."""
+    """n chỉ số ở các phân vị đều nhau của điểm, để ví dụ mang tính đại diện."""
     order = np.argsort(scores, kind="stable")
     return sorted({int(order[round(q * (len(order) - 1))]) for q in np.linspace(0.15, 0.85, n)}) if len(order) else []
 
@@ -297,17 +270,14 @@ def run_examples(world: World, per_set: int = 3) -> list[dict]:
     return out
 
 
-# ------------------------------------------------------------------------------------------------ ngưỡng vận hành
-
-
 def precision_at(recall: float, fpr: float, prevalence: float) -> float:
-    """Trong các cảnh báo, bao nhiêu phần là tấn công thật khi tấn công chiếm `prevalence` số đăng nhập (công thức Bayes)."""
+    """Precision khi tấn công chiếm tỉ lệ `prevalence` (công thức Bayes)."""
     hit, false = recall * prevalence, fpr * (1.0 - prevalence)
     return hit / (hit + false) if hit + false > 0 else 0.0
 
 
 def run_operating(world: World) -> dict:
-    """Mỗi mức FPR: ngưỡng chọn trên val, FPR thực tế trên test và late, recall theo họ tấn công, cảnh báo nhầm trên 10.000 đăng nhập."""
+    """Mỗi mức FPR: ngưỡng trên val, FPR thực tế trên test/late, recall theo họ tấn công, cảnh báo nhầm trên 10.000 đăng nhập."""
     df, hybrid = world.df, world.hybrid
     legit = df[~df["in_warmup"] & eval_tasks._legit_success(df)]
     positives = {
@@ -328,8 +298,7 @@ def run_operating(world: World) -> dict:
 
 
 def run_latency(world: World, n: int = 150, seed: int = 0) -> dict:
-    """Mili-giây để giải thích một cảnh báo, gọi từng dòng một: `total` (gồm chấm điểm lại ba thành phần để biết thành phần nào báo) và `explain`
-    (chỉ phần giải thích của thành phần đã báo, thứ luồng realtime phải trả thêm khi đã có điểm)."""
+    """Mili-giây để giải thích một cảnh báo: `total` gồm chấm lại ba thành phần, `explain` chỉ phần giải thích."""
     legit = world.tasks["ato/future"].frame.query("~y")
     pool = world.flagged(legit.sample(min(60_000, len(legit)), random_state=seed))
     pool = pool.sample(min(n, len(pool)), random_state=seed)
@@ -350,13 +319,11 @@ def run_latency(world: World, n: int = 150, seed: int = 0) -> dict:
     return {"n": len(pool), "total_ms": summary(total), "explain_ms": summary(explain_only)}
 
 
-# ------------------------------------------------------------------------------------------------ bảng markdown
-
 _COMPONENT_VI = {"ip_tan_cong": "IP tấn công", "chiem_tai_khoan": "chiếm tài khoản", "bat_thuong": "bất thường"}
 
 
 def faithfulness_markdown(result: dict) -> str:
-    """Bốn bảng nhỏ: cần thiết (xoá k yếu tố), cần thiết (chỉ xoá yếu tố đầu), đủ (chỉ giữ k yếu tố), điểm còn lại. Mỗi bảng: giải thích / ngẫu nhiên / quan trọng toàn cục."""
+    """Bốn bảng: cần thiết (xoá k yếu tố, xoá yếu tố đầu), đủ (giữ k yếu tố), điểm còn lại."""
     specs = [
         ("necessity_k", "Xoá các yếu tố nêu ra → phần cảnh báo BIẾN MẤT (cao = giải thích trỏ đúng thứ mô hình dựa vào)"),
         ("necessity_1", "Chỉ xoá yếu tố ĐỨNG ĐẦU → phần cảnh báo biến mất"),
@@ -432,9 +399,6 @@ def operating_markdown(result: dict) -> str:
         cells = [f"{precision_at(level['recall']['ATO thật tương lai (38)'], level['fpr']['test'], prevalence):.2%}" for level in result["levels"]]
         lines.append(f"| 1 trên {1 / prevalence:,.0f} | " + " | ".join(cells) + " |")
     return "\n".join(lines)
-
-
-# ------------------------------------------------------------------------------------------------ dòng lệnh
 
 
 def _save(name: str, payload, directory: Path) -> None:

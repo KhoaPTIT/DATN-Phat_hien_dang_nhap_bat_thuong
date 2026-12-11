@@ -1,14 +1,6 @@
-"""GeoIP lookup wrapper, dùng chung cho toàn bộ detection engine.
+"""Tra cứu GeoIP và ASN; mọi lỗi trả None thay vì raise.
 
-Xử lý an toàn khi lookup thất bại (IP nội bộ, IP không có trong DB, chưa có
-file .mmdb), luôn trả None thay vì raise lỗi làm sập luồng đăng nhập.
-
-Khi chưa có file GeoLite2-City.mmdb thật (cần tài khoản MaxMind miễn phí,
-xem docs/geoip-setup.md), module tự chuyển sang "chế độ mock": vẫn đúng
-interface, chỉ nhận diện đúng IP private/reserved + vài IP mẫu công khai,
-còn lại trả None (được log như lookup thất bại, không phải lỗi crash).
-Khi có file .mmdb thật đặt vào backend/geoip/, code gọi (rules.py, routers)
-không cần sửa gì, tự động chuyển qua dùng dữ liệu thật.
+Thiếu GeoLite2-City.mmdb (docs/geoip-setup.md) thì chạy chế độ mock, chỉ nhận IP private và vài IP mẫu.
 """
 
 from __future__ import annotations
@@ -29,7 +21,7 @@ _LOG_DIR = os.path.join(os.path.dirname(__file__), "..", "..", "logs")
 os.makedirs(_LOG_DIR, exist_ok=True)
 
 logger = logging.getLogger("geoip")
-if not logger.handlers:  # tránh add handler trùng khi module bị reload (pytest, uvicorn --reload)
+if not logger.handlers:  # tránh add handler trùng khi module bị reload
     handler = logging.FileHandler(os.path.join(_LOG_DIR, "geoip_lookup_failures.log"), encoding="utf-8")
     handler.setFormatter(logging.Formatter("%(asctime)s %(message)s"))
     logger.addHandler(handler)
@@ -69,7 +61,7 @@ def _get_reader():
         try:
             _reader = geoip2.database.Reader(db_path)
             logger.info(f"Đã tải GeoLite2 database thật từ {db_path}")
-        except Exception as exc:  # noqa: BLE001 — file hỏng/không đọc được, coi như không có
+        except Exception as exc:  # noqa: BLE001 - file hỏng/không đọc được, coi như không có
             logger.warning(f"Không mở được file GeoLite2 tại {db_path}: {exc}")
             _reader = None
     else:
@@ -86,13 +78,9 @@ def _record_failure(ip: str, reason: str) -> None:
     logger.warning(f"lookup thất bại ip={ip} reason={reason}")
 
 
-# Cache kết quả lookup trong thời gian ngắn, cùng 1 IP gọi
-# liên tiếp (VD brute force/credential stuffing từ 1 địa chỉ) không phải
-# tra file .mmdb lại mỗi lần. reader.city() của geoip2 vốn đã rất nhanh
-# (memory-mapped), cache này chủ yếu có giá trị khi sau này đổi sang một
-# provider GeoIP qua mạng (HTTP) chậm hơn nhiều.
+# Cache ngắn hạn cho IP lặp lại liên tiếp (vd brute force từ một địa chỉ).
 _CACHE_TTL_SECONDS = 300
-# Trần số mục mỗi cache: kẻ xoay vòng hàng chục nghìn IP không làm bộ nhớ tiến trình tăng mãi.
+# Giới hạn số mục để kẻ xoay vòng nhiều IP không làm bộ nhớ tăng mãi.
 _CACHE_MAX_ENTRIES = 50_000
 
 
@@ -108,7 +96,7 @@ _lookup_cache: dict[str, tuple[float, Optional[GeoResult]]] = {}
 
 
 def lookup_ip(ip: str) -> Optional[GeoResult]:
-    """Tra vị trí theo IP (có cache TTL). Trả None nếu thất bại, không bao giờ raise."""
+    """Tra vị trí theo IP (có cache TTL); lỗi trả None."""
     cached = _lookup_cache.get(ip)
     if cached is not None:
         cached_at, cached_result = cached
@@ -144,11 +132,10 @@ def _lookup_ip_uncached(ip: str) -> Optional[GeoResult]:
         except geoip2.errors.AddressNotFoundError:
             _record_failure(ip, "not found in GeoLite2 db")
             return None
-        except Exception as exc:  # noqa: BLE001 — bất kỳ lỗi thư viện nào cũng không được sập luồng login
+        except Exception as exc:  # noqa: BLE001 - bất kỳ lỗi thư viện nào cũng không được sập luồng login
             _record_failure(ip, f"geoip2 error: {exc}")
             return None
 
-    # Chế độ mock (chưa có file .mmdb thật)
     if ip in _MOCK_LOCATIONS:
         return _MOCK_LOCATIONS[ip]
 
@@ -156,9 +143,7 @@ def _lookup_ip_uncached(ip: str) -> Optional[GeoResult]:
     return None
 
 
-# --- ASN (giai đoạn mở rộng) -------------------------------------------
-# File GeoLite2-ASN.mmdb là DB riêng, không nằm trong GeoLite2-City. Thiếu file
-# thì lookup_asn() trả None (đặc trưng ASN coi như "không rõ"), không raise.
+# GeoLite2-ASN.mmdb là file riêng; thiếu file thì lookup_asn() trả None.
 
 
 @dataclass
@@ -198,7 +183,7 @@ def _get_asn_reader():
 
 
 def lookup_asn(ip: str) -> Optional[AsnResult]:
-    """Tra ASN theo IP (có cache TTL). Trả None nếu không có dữ liệu, không bao giờ raise."""
+    """Tra ASN theo IP (có cache TTL); lỗi trả None."""
     cached = _asn_cache.get(ip)
     if cached is not None:
         cached_at, cached_result = cached

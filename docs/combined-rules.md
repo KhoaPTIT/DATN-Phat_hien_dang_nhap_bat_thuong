@@ -1,6 +1,6 @@
 # Luật kết hợp: đo bốn tổ hợp, giữ một
 
-> **Ghi chép theo thời điểm**: mô tả và số đo lúc đó, giữ để truy vết; hệ thống đã thay đổi ở các MR sau (đến). Bản hiện hành: [`architecture.md`](architecture.md) · mục lục tài liệu: [`README.md`](README.md).
+> **Ghi chép theo thời điểm**: mô tả thiết kế và số đo tại thời điểm thực hiện; hệ thống đã thay đổi sau đó. Bản hiện hành: [`architecture.md`](architecture.md) · mục lục: [`README.md`](README.md).
 
 Mã: luật `anonymizer_new_device` trong [`rules_reputation.py`](../backend/app/detection/engine/rules_reputation.py), kho IP `datacenter_vn`
 trong [`ml/corpus/ip_pools.py`](../backend/ml/corpus/ip_pools.py), họ dữ liệu trong [`ml/corpus/families.py`](../backend/ml/corpus/families.py),
@@ -31,9 +31,9 @@ gộp bằng max với `tor_exit`/`vpn_ip`/`datacenter_ip` (cùng một IP). Hai
 
 - **Hành động tối thiểu `step_up`**: chủ tài khoản (vd người dùng VPN đổi điện thoại) qua được bằng OTP; kẻ chỉ có mật khẩu bị chặn, nếu
   đoán OTP thì `otp_guessing` khoá.
-- **Trọng số giữ ở mức của IP (trần 0,31)** dù số đo LR cho 0,66–0,81: phần "thiết bị mới" đã nằm trong nhóm mô hình (`ml_geo`, `hybrid_cp2`).
+- **Trọng số giữ ở mức của IP (trần 0,31)** dù số đo LR cho 0,66-0,81: phần "thiết bị mới" đã nằm trong nhóm mô hình (`ml_geo`, `hybrid_cp2`).
   Bản đầu dùng trọng số đo được (trần chung 0,57) thì cộng với mô hình thành **khoá 29/44** lần đăng nhập của người dùng VPN hợp lệ đổi điện
-  thoại; hạ còn 0,45–0,50 vẫn khoá 11 lần. Với `step_up` + 0,31: **0 lần khoá**, 29 lần OTP, cùng lý do "đếm trùng" (hai mô hình
+  thoại; hạ còn 0,45-0,50 vẫn khoá 11 lần. Với `step_up` + 0,31: **0 lần khoá**, 29 lần OTP, cùng lý do "đếm trùng" (hai mô hình
   gộp bằng max) và (nhóm danh tiếng gộp bằng max).
 
 ## 3. Kết quả
@@ -62,7 +62,7 @@ cảnh báo 44 → 44.
 
 - **"Sao chỉ thêm một luật kết hợp?"** Đã đo cả bốn: hai cái báo nhầm người dùng VPN thật (đổi nước, gõ sai), một cái không bắt thêm được lần
   thử nào. Thêm luật vô ích chỉ làm hệ thống khó giải thích hơn.
-- **"Trọng số đo được 0,66–0,81 sao lại dùng 0,31?"** Vì phần vượt mức IP ("thiết bị mới") mô hình đã tính; cộng nữa là đếm trùng và đo được
+- **"Trọng số đo được 0,66-0,81 sao lại dùng 0,31?"** Vì phần vượt mức IP ("thiết bị mới") mô hình đã tính; cộng nữa là đếm trùng và đo được
   hậu quả (khoá người dùng thật). Hành động của luật đến từ mức tối thiểu "xác thực thêm", không từ điểm.
 - **"Kẻ tấn công dùng VPS trong nước thì sao?"** Đó là ca luật này nhắm tới: 97% bị bắt nhờ chính nó, và 61/64 lần thử phải OTP.
 - **"Người dùng VPN bị làm phiền?"** Chỉ khi đăng nhập qua VPN bằng thiết bị chưa từng dùng, một lần OTP; dùng máy quen qua VPN thì không.

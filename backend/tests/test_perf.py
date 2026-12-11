@@ -1,4 +1,4 @@
-"""App/detection/perf.py: đo độ trễ trong tiến trình (p50/p95/p99), không lẫn giữa các giai đoạn, không raise khi rỗng."""
+"""Đo độ trễ trong tiến trình: percentile đúng, không lẫn giữa các giai đoạn, không raise khi rỗng."""
 
 import time
 

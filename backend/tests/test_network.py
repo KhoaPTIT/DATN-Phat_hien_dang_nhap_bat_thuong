@@ -1,5 +1,4 @@
-"""Kiểm tra nhiệm vụ 6.1, resolve_client_ip chỉ tin X-Forwarded-For khi
-TRUST_FORWARDED_FOR được bật tường minh (mặc định phải là False), và chỉ khi kết nối đến từ proxy tin cậy, đọc từ phải sang."""
+"""`resolve_client_ip` chỉ tin X-Forwarded-For khi bật TRUST_FORWARDED_FOR và kết nối đến từ proxy tin cậy."""
 
 from types import SimpleNamespace
 
@@ -36,7 +35,7 @@ def test_trusts_forwarded_header_only_when_enabled_and_from_a_trusted_proxy(sett
 
 def test_reads_right_to_left_so_client_cannot_choose_its_ip_behind_a_proxy(settings):
     settings(True, proxies=frozenset({"127.0.0.1", "10.0.0.2"}))
-    # client tự khai "1.2.3.4", proxy nối IP thật 5.6.7.8 vào cuối, rồi một proxy tin cậy nội bộ
+    # client tự khai "1.2.3.4", proxy nối IP thật 5.6.7.8 vào cuối, rồi qua một proxy nội bộ tin cậy
     assert resolve_client_ip(_fake_request("1.2.3.4, 5.6.7.8, 10.0.0.2")) == "5.6.7.8"
 
 

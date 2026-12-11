@@ -1,9 +1,6 @@
-"""Kho IP thật cho bộ dữ liệu hiệu chỉnh: lấy mẫu có seed trong các dải của nhà mạng, rồi chỉ giữ IP mà cơ sở GeoIP
-trên máy (GeoLite2-City/ASN, `app/detection/geoip.py`) xác nhận đúng quốc gia + ASN kỳ vọng và có toạ độ, không bịa IP, không
-gán tay quốc gia. IP ẩn danh lấy từ chính các danh sách tình báo đã tải (`backend/threat_intel/`).
-
-Kết quả phụ thuộc phiên bản GeoLite trên máy (đổi bản cập nhật thì kho có thể đổi), bộ dữ liệu ghi lại quốc gia/ASN/thành phố
-của từng IP đã dùng nên vẫn tra lại được."""
+"""Kho IP thật cho bộ dữ liệu hiệu chỉnh: lấy mẫu có seed trong dải của nhà mạng rồi chỉ giữ IP mà GeoLite
+xác nhận đúng quốc gia và ASN. IP ẩn danh lấy từ danh sách threat intel đã tải.
+"""
 
 from __future__ import annotations
 
@@ -16,7 +13,7 @@ from pathlib import Path
 THREAT_INTEL_DIR = Path(__file__).resolve().parents[2] / "threat_intel"
 POOL_SIZE = 30
 
-# tên kho -> (dải ứng viên, quốc gia kỳ vọng, ASN kỳ vọng, None = chấp nhận mọi ASN của quốc gia đó)
+# tên kho -> (dải ứng viên, quốc gia, ASN kỳ vọng hoặc None = mọi ASN)
 _SPECS: dict[str, tuple[tuple[str, ...], str, frozenset[int] | None]] = {
     "vn_fpt": (("42.112.0.0/13", "118.68.0.0/14", "210.245.0.0/17", "1.52.0.0/14"), "VN", frozenset({18403})),
     "vn_vnpt": (("14.160.0.0/11", "113.160.0.0/11", "123.16.0.0/12"), "VN", frozenset({45899})),
@@ -33,7 +30,7 @@ VN_POOLS = ("vn_fpt", "vn_vnpt", "vn_viettel")
 FOREIGN_POOLS = ("us", "sg", "th", "kr", "cn", "de", "ru")
 TRAVEL_POOLS = ("sg", "th", "kr")  # điểm đến công tác/du lịch gần, hợp lý cho người dùng Việt Nam
 ANONYMIZER_POOLS = ("tor", "datacenter", "vpn")
-VN_DATACENTER_POOLS = ("datacenter_vn",)  # Dải datacenter (danh sách threat_intel) đặt ở Việt Nam, VPS thuê trong nước
+VN_DATACENTER_POOLS = ("datacenter_vn",)  # dải datacenter đặt ở Việt Nam
 
 
 @dataclass(frozen=True)
@@ -96,8 +93,7 @@ def _intel_pool(name: str, size: int) -> tuple[IpInfo, ...]:
 
 
 def _vn_datacenter_pool(size: int) -> tuple[IpInfo, ...]:
-    """IP trong các dải datacenter của danh sách threat_intel mà GeoLite đặt ở Việt Nam (VPS/đám mây trong nước), kẻ tấn công "ở cùng
-    nước" với nạn nhân. Không đòi có thành phố (dải hosting thường chỉ định vị được quốc gia)."""
+    """IP trong dải datacenter mà GeoLite đặt ở Việt Nam (VPS trong nước); không đòi có thành phố."""
     from app.detection.geoip import lookup_asn, lookup_ip
 
     rng = random.Random("ip-pool:datacenter_vn")
@@ -125,7 +121,7 @@ def _vn_datacenter_pool(size: int) -> tuple[IpInfo, ...]:
 
 @lru_cache(maxsize=1)
 def build_pools(size: int = POOL_SIZE) -> dict[str, tuple[IpInfo, ...]]:
-    """Mọi kho IP, xác định theo seed (cùng máy, cùng bản GeoLite -> cùng kết quả). Lỗi rõ ràng nếu thiếu GeoLite."""
+    """Mọi kho IP theo seed; lỗi nếu thiếu GeoLite."""
     pools = {name: _geo_pool(name, size) for name in _SPECS}
     pools.update({name: _intel_pool(name, size) for name in ANONYMIZER_POOLS})
     pools["datacenter_vn"] = _vn_datacenter_pool(size)

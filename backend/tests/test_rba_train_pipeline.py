@@ -1,4 +1,4 @@
-"""Chạy thử toàn bộ quy trình huấn luyện trên dữ liệu tổng hợp nhỏ (bắt lỗi ghép nối trước khi chạy dữ liệu thật)."""
+"""Chạy thử toàn bộ quy trình huấn luyện trên dữ liệu tổng hợp nhỏ để bắt lỗi ghép nối."""
 
 import json
 
@@ -100,7 +100,7 @@ def test_hybrid_scores_every_task_row_and_names_its_trigger(trained):
     assert len(scores) == 400 and not np.isnan(scores).any() and (scores >= 0).all()
     assert set(hybrid.triggered_by(frame)) <= {"ip_tan_cong", "chiem_tai_khoan", "bat_thuong"}
     failed = frame[frame["cur_success"] == 0]
-    # cổng "thành công": với đăng nhập thất bại chỉ bộ phát hiện IP tấn công được phép báo động
+    # cổng "thành công": với đăng nhập thất bại chỉ bộ phát hiện IP tấn công được báo động
     assert set(hybrid.triggered_by(failed)) <= {"ip_tan_cong", "chiem_tai_khoan", "bat_thuong"}
     assert (hybrid._tails(failed)[:, 1:] == 1.0).all()
 

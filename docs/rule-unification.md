@@ -1,6 +1,6 @@
 # Một bộ luật duy nhất
 
-> **Ghi chép theo thời điểm**: mô tả và số đo lúc đó, giữ để truy vết; hệ thống đã thay đổi ở các MR sau (đến). Bản hiện hành: [`architecture.md`](architecture.md) · mục lục tài liệu: [`README.md`](README.md).
+> **Ghi chép theo thời điểm**: mô tả thiết kế và số đo tại thời điểm thực hiện; hệ thống đã thay đổi sau đó. Bản hiện hành: [`architecture.md`](architecture.md) · mục lục: [`README.md`](README.md).
 
 Trước đây, một lần đăng nhập đi qua **năm cơ chế chồng nhau**: tầng 1 (ba luật đếm Redis riêng, mỗi lần khớp
 tạo một alert riêng), tầng 2 (bảng cộng điểm tay, alert `high_risk_score`), tầng 3 (ML địa lý-thời gian,
@@ -104,7 +104,7 @@ thật** (DB cô lập, mô hình `hybrid_cp2` thật), trước và về sau. "
 - Số cảnh báo không tính `ml_anomaly` trên 17 kịch bản: **44 → 15** (gộp: dò mật khẩu 5 lần sai trước đây ra 5 alert tầng 1 +
   5 alert tầng 2, giờ ra 1 alert hybrid nhờ chống trùng lặp). hoàn tất mục tiêu "một sự cố = một cảnh báo" ([`incident-unification.md`](incident-unification.md)).
 - Các khoảng trống đã biết **vẫn còn**, không đổi: dò danh sách tài khoản, bot UA, Tor/datacenter/VPN, thử từ nhiều quốc gia
-  không có cảnh báo (trọng số 0–5%, không có hành động tối thiểu), (mức hành động có số đo báo nhầm) và–.
+  không có cảnh báo (trọng số 0-5%, không có hành động tối thiểu), (mức hành động có số đo báo nhầm) và-.
 
 ## 4. Đánh đổi và giới hạn
 

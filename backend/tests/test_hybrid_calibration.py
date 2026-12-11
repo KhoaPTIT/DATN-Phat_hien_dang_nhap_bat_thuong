@@ -17,9 +17,6 @@ from app.detection.hybrid.calibration import (
 from app.detection.hybrid.combine import noisy_or
 
 
-# ------------------------------------------------------------------------------------------------ MonotonicCalibrator
-
-
 def test_interpolates_linearly_between_breakpoints_and_clamps_outside_the_range():
     cal = MonotonicCalibrator((0.0, 2.0, 4.0), (0.0, 0.5, 1.0))
     assert cal.probability(1.0) == pytest.approx(0.25) and cal.probability(3.0) == pytest.approx(0.75)
@@ -58,12 +55,9 @@ def test_calibrator_round_trips_through_json():
         MonotonicCalibrator.from_dict({"xs": [0.0, 1.0]})  # thiếu "ys"
 
 
-# ------------------------------------------------------------------------------------------------ RuleWeightEntry / RuleWeights
-
-
 @pytest.mark.parametrize("kwargs", [{"weight": 1.5}, {"weight": 0.2, "n": -1}, {"weight": 0.2, "ci95": (0.5, 0.1)}])
 def test_rule_weight_entry_validates_its_fields(kwargs):
-    RuleWeightEntry(0.2, True, 500, (0.1, 0.3))  # hợp lệ, không raise
+    RuleWeightEntry(0.2, True, 500, (0.1, 0.3))
     with pytest.raises(HybridConfigError):
         RuleWeightEntry(kwargs.get("weight", 0.2), True, kwargs.get("n", 0), kwargs.get("ci95"))
 
@@ -88,7 +82,7 @@ def test_rule_weights_round_trips():
 
 
 def test_a_profile_from_before_mr21_with_an_override_list_still_loads():
-    """ Bỏ `override_rule_ids` (thay bằng `min_action` của luật), hồ sơ cũ còn khoá đó vẫn phải nạp được, khoá bị bỏ qua."""
+    """Hồ sơ cũ còn khoá `override_rule_ids` vẫn phải nạp được, khoá bị bỏ qua."""
     legacy = {"weights": {"brute_force": {"weight": 0.1, "calibrated": True, "n": 5, "ci95": None}}, "override_rule_ids": ["blocklist_hit"], "default_weight": 0.05}
     weights = RuleWeights.from_dict(legacy)
     assert weights.weight_of("brute_force") == 0.1 and "override_rule_ids" not in weights.to_dict()
@@ -103,9 +97,6 @@ def test_action_floor_is_the_lowest_score_of_each_action():
 def test_rule_weights_rejects_an_out_of_range_default():
     with pytest.raises(HybridConfigError):
         RuleWeights(default_weight=1.5)
-
-
-# ------------------------------------------------------------------------------------------------ ActionBands
 
 
 def test_classifies_scores_into_the_four_actions_with_closed_open_boundaries():
@@ -124,13 +115,11 @@ def test_bands_round_trip_through_json():
     assert ActionBands.from_dict(json.loads(json.dumps(bands.to_dict()))) == bands
 
 
-# ------------------------------------------------------------------------------------------------ nguồn ml_geo
-
-RBA_BANDS = ActionBands(32, 58, 70)  # ngưỡng của hồ sơ rba_calibrated.json
+RBA_BANDS = ActionBands(32, 58, 70)  # ngưỡng của rba_calibrated.json
 
 
 def test_geo_probability_is_anchored_at_the_alert_threshold():
-    """Biên độ 0 (đúng ngưỡng của mô hình) -> đúng alert_at/100: một mình tầng 3 cảnh báo đúng khi mô hình gắn cờ."""
+    """Biên độ 0 cho đúng alert_at/100: một mình tầng 3 cảnh báo khi mô hình gắn cờ."""
     for bands in (RBA_BANDS, ActionBands(40, 65, 85)):
         assert geo_probability(0.0, 48.0, bands) == pytest.approx(bands.alert_at / 100)
         assert bands.classify(round(geo_probability(1e-4, 48.0, bands) * 100)) == "alert"
@@ -150,8 +139,7 @@ def test_geo_probability_survives_extreme_margins():
 
 
 def test_the_geo_cap_means_the_geo_model_plus_one_more_alert_worthy_signal_reaches_step_up():
-    """Định nghĩa của trần: noisy-OR(trần, alert_at) = step_up_at, một mình chỉ cảnh báo, thêm một tín hiệu độc lập đủ
-    cảnh báo thì mới yêu cầu xác thực thêm."""
+    """noisy-OR(trần, alert_at) = step_up_at: một mình chỉ cảnh báo, thêm một tín hiệu đủ cảnh báo mới thành step_up."""
     cap = geo_cap(RBA_BANDS)
     assert cap == pytest.approx(1 - 0.42 / 0.68)  # 0,382 với ngưỡng 32/58
     assert RBA_BANDS.alert_at / 100 < cap < RBA_BANDS.step_up_at / 100
@@ -159,12 +147,9 @@ def test_the_geo_cap_means_the_geo_model_plus_one_more_alert_worthy_signal_reach
 
 
 def test_the_geo_cap_never_falls_below_the_alert_threshold():
-    narrow = ActionBands(45, 50, 90)  # công thức cho 0,09 < 0,45: khi đó giữ ngưỡng alert để tầng 3 một mình vẫn cảnh báo được
+    narrow = ActionBands(45, 50, 90)  # khi trần < alert_at thì giữ alert_at để tầng 3 một mình vẫn cảnh báo được
     assert geo_cap(narrow) == pytest.approx(0.45)
     assert geo_probability(1.0, 48.0, narrow) == pytest.approx(0.45)
-
-
-# ------------------------------------------------------------------------------------------------ HybridProfile
 
 
 def _profile(with_ml=True):
@@ -197,9 +182,6 @@ def test_profile_rejects_unknown_top_level_keys_and_bad_json(tmp_path):
 def test_a_profile_without_bands_is_rejected():
     with pytest.raises(HybridConfigError):
         HybridProfile.from_dict({"rule_weights": {}})
-
-
-# ------------------------------------------------------------------------------------------------ độ lệch miền
 
 
 def test_domain_shift_round_trips_and_old_profiles_without_it_still_load():

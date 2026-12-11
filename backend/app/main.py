@@ -14,9 +14,7 @@ logger = logging.getLogger("main")
 
 
 def _startup() -> None:
-    """Nạp threat intel + phiên bản mô hình hybrid một lần khi tiến trình khởi động (không phải mỗi lần đăng nhập).
-    Lỗi ở đây không được chặn ứng dụng khởi động, `load_threat_intel_at_startup`/`ensure_registered` tự nuốt lỗi và ghi
-    log, hybrid risk engine khi đó chạy ở hồ sơ dự phòng (chỉ luật, không có ML) cho tới khi khắc phục và khởi động lại."""
+    """Nạp threat intel và mô hình hybrid khi khởi động; lỗi chỉ ghi log và engine chạy hồ sơ dự phòng không có ML."""
     from app.detection import hybrid_runtime, model_registry
     from app.detection.rule_engine_runtime import load_threat_intel_at_startup
 
@@ -25,7 +23,7 @@ def _startup() -> None:
     try:
         model_registry.ensure_registered(db)
         hybrid_runtime.load_at_startup(db)
-    except Exception:  # noqa: BLE001 — không được chặn khởi động ứng dụng
+    except Exception:  # noqa: BLE001 - không được chặn khởi động ứng dụng
         logger.exception("lỗi khi khởi tạo danh sách Tor/VPN và bộ chấm điểm")
     finally:
         db.close()
@@ -33,7 +31,6 @@ def _startup() -> None:
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
-    """`Lifespan` thay `@app.on_event("startup")` (FastAPI đã ngừng khuyến dùng)."""
     _startup()
     yield
 
@@ -41,8 +38,7 @@ async def lifespan(_app: FastAPI):
 app = FastAPI(title="Anomaly Login Detection API", version="0.1.0", lifespan=lifespan)
 
 
-# Chỉ đúng nguồn frontend, đúng các phương thức/header API dùng. Không dùng cookie (JWT đi trong header Authorization) nên không
-# bật allow_credentials, trình duyệt không gửi kèm cookie/thông tin đăng nhập nào sang API từ trang khác.
+# JWT đi trong header nên không bật allow_credentials.
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.frontend_origins,

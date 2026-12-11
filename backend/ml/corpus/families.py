@@ -1,14 +1,8 @@
-"""Các họ tấn công và họ lưu lượng hợp lệ "khó" của bộ dữ liệu hiệu chỉnh. Mỗi họ là một hàm `rng, pools -> Variant`;
-mọi thứ ngẫu nhiên (nạn nhân, IP, nhịp, số bước, giờ quen, thiết bị) lấy từ `random.Random(f"{họ}:{seed}")` nên cùng seed
-luôn ra cùng biến thể. Tách bộ hiệu chỉnh / bộ đánh giá theo seed (`SPLIT_SEEDS`), hai khoảng không giao nhau.
+"""Các họ tấn công và họ lưu lượng hợp lệ khó của bộ dữ liệu hiệu chỉnh.
 
-Nhãn ở mức từng lần thử (`Step.malicious`): lần thử của kẻ tấn công = True; lần thử của chính chủ tài khoản (kể cả trong
-một kịch bản tấn công, vd lần đăng nhập ở nhà ngay trước lần chiếm tài khoản) = False. Lịch sử (`history`) chỉ để dựng
-"thói quen", được ghi thẳng như lần đăng nhập thành công thật, không qua pipeline, không chấm.
-
-Thời gian: giây tương đối so với 00:00 UTC của "ngày đo"; lịch sử là các ngày trước đó (giây âm). Ngưỡng của các họ chọn
-quanh ngưỡng thật của luật (vd 5–12 lần sai cho dò mật khẩu, ngưỡng luật là 5), có biến thể dưới ngưỡng, đúng ý đồ: đo
-hệ thống bắt được bao nhiêu, không phải dựng kịch bản để chắc chắn bắt được."""
+Mỗi họ là hàm `rng, pools -> Variant`; mọi thứ ngẫu nhiên lấy từ `random.Random(f"{họ}:{seed}")` nên cùng seed
+luôn ra cùng biến thể. Bộ hiệu chỉnh và bộ đánh giá tách theo `SPLIT_SEEDS`.
+"""
 
 from __future__ import annotations
 
@@ -51,12 +45,12 @@ class Step:
     offset_s: float
     user_agent: str
     malicious: bool = False
-    kind: str = "login"  # "login": một lần đăng nhập (qua cửa `/login` rồi pipeline); "otp_fail": một lần gửi sai mã OTP
+    kind: str = "login"  # "login": một lần đăng nhập; "otp_fail": một lần gửi sai mã OTP
 
 
 @dataclass(frozen=True)
 class Lock:
-    """Tài khoản/IP đã bị khoá trước biến thể (vd hệ thống vừa tự khoá), còn hiệu lực đến `until_s`."""
+    """Khoá có sẵn trước biến thể, còn hiệu lực đến `until_s`."""
 
     kind: str  # "username" | "ip"
     value: str
@@ -68,7 +62,7 @@ class Variant:
     family: str
     kind: str  # "attack" | "benign"
     seed: int
-    accounts: tuple[str, ...]  # tài khoản có thật cần tạo trước (tên không có ở đây = tên không tồn tại)
+    accounts: tuple[str, ...]  # tài khoản có thật cần tạo trước
     history: tuple[Step, ...]
     steps: tuple[Step, ...]
     locks: tuple[Lock, ...] = ()
@@ -81,16 +75,13 @@ class Variant:
 Pools = dict[str, tuple[IpInfo, ...]]
 
 
-# ------------------------------------------------------------------------------------------------------- tiện ích
-
-
 def _ip(rng: random.Random, pools: Pools, names: tuple[str, ...], *, exclude: IpInfo | None = None) -> IpInfo:
     candidates = [ip for name in names for ip in pools[name] if exclude is None or ip.ip != exclude.ip]
     return rng.choice(candidates)
 
 
 def _other_vn(rng: random.Random, pools: Pools, home: IpInfo, *, same_city: bool) -> IpInfo:
-    """IP Việt Nam của nhà mạng khác, cùng thành phố với `home` nếu có (proxy/mimic tinh vi), không thì bất kỳ."""
+    """IP Việt Nam của nhà mạng khác, ưu tiên cùng thành phố với `home`."""
     others = [ip for name in VN_POOLS if name != home.pool for ip in pools[name]]
     if same_city:
         local = [ip for ip in others if ip.city == home.city]
@@ -100,12 +91,12 @@ def _other_vn(rng: random.Random, pools: Pools, home: IpInfo, *, same_city: bool
 
 
 def _habit(rng: random.Random) -> float:
-    """Giờ quen (giây kể từ 00:00 UTC): 07:00–21:00 giờ Việt Nam."""
+    """Giờ quen (giây kể từ 00:00 UTC): 07:00-21:00 giờ Việt Nam."""
     return rng.uniform(0, 14) * HOUR
 
 
 def _history(rng: random.Random, user: str, ip: IpInfo, ua: str, *, n: int, habit: float, last_day: int = 1) -> tuple[Step, ...]:
-    """`n` lần thành công, mỗi ngày tối đa một lần (thỉnh thoảng nghỉ), quanh giờ quen ± 1 giờ, kết thúc `last_day` ngày trước."""
+    """`n` lần thành công, mỗi ngày tối đa một lần, quanh giờ quen ± 1 giờ, kết thúc `last_day` ngày trước."""
     days = sorted(rng.sample(range(last_day, last_day + n * 2), n), reverse=True)
     return tuple(Step(user, True, ip, -d * DAY + habit + rng.uniform(-HOUR, HOUR), ua) for d in days)
 
@@ -131,9 +122,6 @@ def _distance_km(a: IpInfo, b: IpInfo) -> float:
     from app.utils.geo import haversine_distance
 
     return haversine_distance(a.latitude, a.longitude, b.latitude, b.longitude)
-
-
-# ------------------------------------------------------------------------------------------------------- họ tấn công
 
 
 def brute_force(rng, pools, seed):
@@ -313,8 +301,7 @@ def regular_rhythm(rng, pools, seed):
 
 
 def distributed_botnet_local(rng, pools, seed):
-    """Botnet cùng khu vực: 5–10 IP dân cư Việt Nam (nhiều nhà mạng), mỗi IP 1–2 lần sai vào một tài khoản. Không có quốc gia lạ hay
-    di chuyển bất khả thi để dựa vào ( chỉ bắt được botnet nước ngoài nhờ khoảng cách địa lý)."""
+    """Botnet cùng khu vực: 5-10 IP dân cư Việt Nam, mỗi IP 1-2 lần sai vào một tài khoản; không có quốc gia lạ để dựa vào."""
     user, home, ua, habit, history = _victim(rng, pools, "distributed_botnet_local", seed)
     candidates = [ip for name in VN_POOLS for ip in pools[name] if ip.ip != home.ip]
     bots = rng.sample(candidates, rng.randint(5, 10))
@@ -326,8 +313,7 @@ def distributed_botnet_local(rng, pools, seed):
 
 
 def login_burst(rng, pools, seed):
-    """Đăng nhập thành công dồn dập bằng thông tin đã đánh cắp (công cụ lấy phiên/cào dữ liệu): 5–20 lần, cách nhau 10–90 giây, từ
-    1–2 IP của kẻ tấn công. Có biến thể dưới ngưỡng luật (8 lần/10 phút)."""
+    """Đăng nhập thành công dồn dập bằng thông tin đã đánh cắp: 5-20 lần, cách nhau 10-90 giây, từ 1-2 IP."""
     user, home, ua, habit, history = _victim(rng, pools, "login_burst", seed)
     ips = [_attacker_ip(rng, pools, home) for _ in range(rng.randint(1, 2))]
     attacker_ua = rng.choice(SCRIPT_UAS) if rng.random() < 0.5 else rng.choice(BROWSER_UAS)
@@ -339,9 +325,10 @@ def login_burst(rng, pools, seed):
 
 
 def otp_guessing(rng, pools, seed):
-    """Kẻ đã có mật khẩu (lộ từ nơi khác) bị đòi OTP và đoán mã: mỗi lượt đăng nhập đúng mật khẩu rồi gửi 5 mã sai (hết lượt của mã),
-    1–4 lượt, rồi đăng nhập lại thêm một lần. Một lượt là dưới ngưỡng luật (5 < 10). Giả định mỗi lần đăng nhập của kẻ này đều bị đòi OTP: bộ
-    chạy ghi lần sai mã như `POST /login/verify-otp`, bất kể pipeline ra hành động gì."""
+    """Kẻ có mật khẩu bị đòi OTP và đoán mã: mỗi lượt gửi 5 mã sai, 1-4 lượt, rồi đăng nhập lại.
+
+    Một lượt dưới ngưỡng luật (5 < 10); giả định mỗi lần đăng nhập đều bị đòi OTP.
+    """
     user, home, ua, habit, history = _victim(rng, pools, "otp_guessing", seed)
     ip = _other_vn(rng, pools, home, same_city=False)
     attacker_ua = rng.choice(BROWSER_UAS)
@@ -357,8 +344,7 @@ def otp_guessing(rng, pools, seed):
 
 
 def locked_hammering(rng, pools, seed):
-    """Tài khoản đang bị khoá 30 phút; kẻ tấn công cứ thử tiếp 5–40 lần trong lúc khoá (bị cửa `/login` từ chối ngay, không qua
-    pipeline), rồi thử thêm 1–4 lần sau khi khoá hết hạn."""
+    """Tài khoản đang bị khoá 30 phút; kẻ tấn công thử tiếp 5-40 lần trong lúc khoá rồi 1-4 lần sau khi hết hạn."""
     user, home, ua, habit, history = _victim(rng, pools, "locked_hammering", seed)
     ip = _attacker_ip(rng, pools, home)
     attacker_ua = rng.choice(BROWSER_UAS + SCRIPT_UAS)
@@ -373,8 +359,7 @@ def locked_hammering(rng, pools, seed):
 
 
 def account_checker(rng, pools, seed):
-    """Sau nhồi thông tin: kẻ có danh sách mật khẩu đúng vào lần lượt 3–12 tài khoản từ một IP bằng một công cụ/trình duyệt (IP và
-    thiết bị đều lạ với từng tài khoản), xen 0–3 lần thử tên không tồn tại. Dưới 5 tài khoản là dưới ngưỡng luật."""
+    """Kẻ có danh sách mật khẩu đúng vào lần lượt 3-12 tài khoản từ một IP, xen 0-3 tên không tồn tại."""
     accounts = tuple(_account("account_checker", seed, i) for i in range(rng.randint(3, 12)))
     history = []
     for user in accounts:
@@ -390,8 +375,7 @@ def account_checker(rng, pools, seed):
 
 
 def vn_vps_takeover(rng, pools, seed):
-    """Kẻ có mật khẩu đúng thuê VPS ở Việt Nam để "ở cùng nước" với nạn nhân (không có quốc gia lạ để dựa vào): 0–2 lần sai rồi đăng
-    nhập được, bằng trình duyệt của kẻ tấn công."""
+    """Kẻ có mật khẩu thuê VPS ở Việt Nam để cùng nước với nạn nhân: 0-2 lần sai rồi đăng nhập được."""
     user, home, ua, habit, history = _victim(rng, pools, "vn_vps_takeover", seed)
     ip = _ip(rng, pools, VN_DATACENTER_POOLS)
     attacker_ua = rng.choice(BROWSER_UAS)
@@ -401,9 +385,6 @@ def vn_vps_takeover(rng, pools, seed):
         t += rng.uniform(10, 120)
     steps.append(Step(user, True, ip, t, attacker_ua, True))
     return (user,), history, steps
-
-
-# ------------------------------------------------------------------------------------------------ họ hợp lệ "khó"
 
 
 def routine(rng, pools, seed):
@@ -430,7 +411,7 @@ def typo(rng, pools, seed):
 
 
 def heavy_typo(rng, pools, seed):
-    """Khó nhất cho luật dò mật khẩu: chính chủ quên mật khẩu, sai 4–6 lần trong vài phút rồi đăng nhập được."""
+    """Chính chủ quên mật khẩu, sai 4-6 lần trong vài phút rồi đăng nhập được."""
     user, home, ua, habit, history = _victim(rng, pools, "heavy_typo", seed)
     n, window = rng.randint(4, 6), rng.uniform(1, 8) * MINUTE
     start = habit + rng.uniform(-HOUR, HOUR)
@@ -446,11 +427,11 @@ def vpn_user(rng, pools, seed):
 
 
 def office_nat(rng, pools, seed):
-    """5–15 đồng nghiệp đăng nhập trong một giờ qua cùng một IP văn phòng (NAT), giống nguồn nhồi thông tin."""
+    """5-15 đồng nghiệp đăng nhập trong một giờ qua cùng IP văn phòng (NAT), giống nguồn nhồi thông tin."""
     office = _ip(rng, pools, VN_POOLS)
     accounts = tuple(_account("office_nat", seed, i) for i in range(rng.randint(5, 15)))
     history, steps = [], []
-    start = rng.uniform(0, 3) * HOUR  # 07:00–10:00 giờ Việt Nam
+    start = rng.uniform(0, 3) * HOUR  # 07:00-10:00 giờ Việt Nam
     for user in accounts:
         ua = rng.choice(BROWSER_UAS)
         history += _history(rng, user, office, ua, n=rng.randint(5, 20), habit=start + rng.uniform(0, HOUR))
@@ -463,7 +444,7 @@ def office_nat(rng, pools, seed):
 
 
 def business_travel(rng, pools, seed):
-    """Bay sang nước gần (Singapore, Thái Lan, Hàn Quốc) với thời gian di chuyển hợp lý, dùng thiết bị quen."""
+    """Bay sang nước gần với thời gian di chuyển hợp lý, dùng thiết bị quen."""
     user, home, ua, habit, history = _victim(rng, pools, "business_travel", seed)
     dest = _ip(rng, pools, TRAVEL_POOLS)
     flight = _distance_km(home, dest) / 800 * HOUR + 2 * HOUR  # 800 km/h + thủ tục
@@ -484,7 +465,7 @@ def new_device(rng, pools, seed):
 
 
 def mobile_isp_switch(rng, pools, seed):
-    """Wifi nhà (FPT/VNPT) xen 4G Viettel cùng thành phố, IP mới mỗi lần nhưng nhà mạng đã quen."""
+    """Wifi nhà xen 4G cùng thành phố, IP mới mỗi lần nhưng nhà mạng đã quen."""
     user = _account("mobile_isp_switch", seed)
     home = _ip(rng, pools, ("vn_fpt", "vn_vnpt"))
     mobiles = [ip for ip in pools["vn_viettel"] if ip.city == home.city] or list(pools["vn_viettel"])
@@ -505,8 +486,7 @@ def night_login(rng, pools, seed):
 
 
 def relogin(rng, pools, seed):
-    """Chính chủ đăng nhập lại liên tục vài lần (hết phiên, nhiều tab, đổi giữa máy tính và điện thoại): 2–8 lần cách nhau 15–150
-    giây ở nhà; 8 lần chỉ ở ~10% biến thể (ca xấu nhất: ứng dụng lỗi phiên). Đối chứng cho luật đăng nhập dồn dập."""
+    """Chính chủ đăng nhập lại 2-8 lần cách nhau 15-150 giây (8 lần chỉ ở ~10% biến thể). Đối chứng cho đăng nhập dồn dập."""
     user, home, ua, habit, history = _victim(rng, pools, "relogin", seed)
     phone = rng.choice(MOBILE_UAS)
     n = rng.choice((2, 2, 3, 3, 3, 4, 4, 5, 6, 8))
@@ -518,14 +498,12 @@ def relogin(rng, pools, seed):
 
 
 def office_nat_day(rng, pools, seed):
-    """NAT văn phòng lớn cả ngày làm việc: 15–25 nhân viên cùng một IP, mỗi người 1–2 lần đăng nhập trong 8 giờ, 60–90% có một lần
-    gõ sai trước, nhiều tài khoản khác nhau sai ở một IP, rải rác, mỗi tài khoản một lần: đúng dáng "rải mật khẩu chậm". Khác `office_nat`
-    (5–15 người trong một giờ, giống nhồi thông tin)."""
+    """NAT văn phòng cả ngày: 15-25 nhân viên cùng IP, 60-90% gõ sai một lần trước, giống rải mật khẩu chậm."""
     office = _ip(rng, pools, VN_POOLS)
     accounts = tuple(_account("office_nat_day", seed, i) for i in range(rng.randint(15, 25)))
     typo_rate = rng.uniform(0.6, 0.9)
     history, steps = [], []
-    start = rng.uniform(0, 2) * HOUR  # 07:00–09:00 giờ Việt Nam
+    start = rng.uniform(0, 2) * HOUR  # 07:00-09:00 giờ Việt Nam
     for user in accounts:
         ua = rng.choice(BROWSER_UAS)
         history += _history(rng, user, office, ua, n=rng.randint(5, 20), habit=start + rng.uniform(0, HOUR))
@@ -539,8 +517,7 @@ def office_nat_day(rng, pools, seed):
 
 
 def otp_typo(rng, pools, seed):
-    """Đối chứng cho `otp_guessing`: chính chủ bị đòi OTP và gõ sai mã 1–5 lần; hết lượt (5 lần) thì đăng nhập lại và sai thêm 0–2 lần
-    trước khi đúng, tối đa 7 lần sai."""
+    """Đối chứng cho `otp_guessing`: chính chủ gõ sai OTP 1-5 lần, tối đa 7 lần sai."""
     user, home, ua, habit, history = _victim(rng, pools, "otp_typo", seed)
     t = habit + rng.uniform(-HOUR, HOUR)
     steps = [Step(user, True, home, t, ua)]
@@ -558,8 +535,7 @@ def otp_typo(rng, pools, seed):
 
 
 def locked_owner(rng, pools, seed):
-    """Đối chứng cho `blocked_retry`: chính chủ bị khoá nhầm 30 phút, thử lại 1–8 lần trong lúc khoá (đúng mật khẩu, bị từ chối), rồi
-    đăng nhập sau khi khoá hết hạn. 8 lần chỉ ở ~10% biến thể."""
+    """Đối chứng cho `blocked_retry`: chính chủ bị khoá nhầm 30 phút, thử lại 1-8 lần rồi đăng nhập sau khi hết hạn."""
     user, home, ua, habit, history = _victim(rng, pools, "locked_owner", seed)
     start = habit + rng.uniform(-HOUR, HOUR)
     until = start + 30 * MINUTE
@@ -569,8 +545,7 @@ def locked_owner(rng, pools, seed):
 
 
 def training_lab(rng, pools, seed):
-    """Đối chứng khó cho `multi_account_success`: 5–15 nhân viên đăng nhập trong 1 giờ ở phòng máy đào tạo, IP lạ và máy lạ với mọi
-    người. Luật không phân biệt được (giới hạn đã biết), họ này đo đúng cái giá đó."""
+    """Đối chứng khó cho `multi_account_success`: 5-15 nhân viên đăng nhập ở phòng máy đào tạo, IP và máy lạ với mọi người."""
     lab = _ip(rng, pools, VN_POOLS)
     lab_ua = rng.choice(BROWSER_UAS)
     accounts = tuple(_account("training_lab", seed, i) for i in range(rng.randint(5, 15)))
@@ -583,8 +558,7 @@ def training_lab(rng, pools, seed):
 
 
 def event_wifi(rng, pools, seed):
-    """Đối chứng cho `multi_account_success`: 5–15 người dự hội nghị đăng nhập qua wifi khách sạn (IP lạ với mọi người) bằng máy của
-    chính mình trong 2 giờ."""
+    """Đối chứng cho `multi_account_success`: 5-15 người dùng wifi khách sạn bằng máy của mình trong 2 giờ."""
     venue = _ip(rng, pools, VN_POOLS)
     accounts = tuple(_account("event_wifi", seed, i) for i in range(rng.randint(5, 15)))
     history, steps = [], []
@@ -597,7 +571,7 @@ def event_wifi(rng, pools, seed):
 
 
 def vpn_typo(rng, pools, seed):
-    """Đối chứng: người dùng VPN gõ sai mật khẩu 1–2 lần rồi đúng, bằng máy của chính mình (đo tổ hợp "VPN + đăng nhập sai")."""
+    """Đối chứng: người dùng VPN gõ sai 1-2 lần rồi đúng."""
     user, home, ua, habit, history = _victim(rng, pools, "vpn_typo", seed)
     ip = _ip(rng, pools, ("vpn",))
     t, steps = habit + rng.uniform(-HOUR, HOUR), []
@@ -609,7 +583,7 @@ def vpn_typo(rng, pools, seed):
 
 
 def vpn_new_device(rng, pools, seed):
-    """Đối chứng khó cho `anonymizer_new_device`: người dùng VPN đăng nhập qua VPN bằng điện thoại mới (chưa từng dùng), 1–2 lần."""
+    """Đối chứng khó cho `anonymizer_new_device`: người dùng VPN đăng nhập bằng điện thoại mới."""
     user, home, ua, habit, history = _victim(rng, pools, "vpn_new_device", seed)
     phone = rng.choice([u for u in MOBILE_UAS if u != ua])
     steps = [Step(user, True, _ip(rng, pools, ("vpn",)), d * DAY + habit + rng.uniform(-HOUR, HOUR), phone) for d in range(rng.randint(1, 2))]
@@ -620,15 +594,15 @@ FAMILIES: dict[str, tuple[str, Callable]] = {
     **{f.__name__: ("attack", f) for f in (
         brute_force, credential_stuffing, password_spray_slow, distributed_botnet, ua_rotation, account_enumeration,
         impossible_travel, dormant_account, targeted_mimic, same_country_proxy, success_after_failures, anonymizer_login,
-        bot_client, country_hop, regular_rhythm, distributed_botnet_local, login_burst,  # 2 họ:
-        otp_guessing, locked_hammering, account_checker,  #
-        vn_vps_takeover,  #
+        bot_client, country_hop, regular_rhythm, distributed_botnet_local, login_burst,
+        otp_guessing, locked_hammering, account_checker,
+        vn_vps_takeover,
     )},
     **{f.__name__: ("benign", f) for f in (
         routine, new_account, typo, heavy_typo, vpn_user, office_nat, business_travel, new_device, mobile_isp_switch, night_login,
-        relogin, office_nat_day,  #
-        otp_typo, locked_owner, training_lab, event_wifi,  #
-        vpn_typo, vpn_new_device,  #
+        relogin, office_nat_day,
+        otp_typo, locked_owner, training_lab, event_wifi,
+        vpn_typo, vpn_new_device,
     )},
 }
 
@@ -638,7 +612,7 @@ def build_variant(family: str, seed: int, pools: Pools) -> Variant:
     rng = random.Random(f"{family}:{seed}")
     built = builder(rng, pools, seed)
     accounts, history, steps = built[:3]
-    locks = tuple(built[3]) if len(built) > 3 else ()  # Khoá có sẵn trước biến thể
+    locks = tuple(built[3]) if len(built) > 3 else ()  # khoá có sẵn trước biến thể
     steps = tuple(sorted(steps, key=lambda s: s.offset_s))
     assert all(math.isfinite(s.offset_s) for s in steps)
     if kind == "benign":

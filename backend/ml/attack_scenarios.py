@@ -1,19 +1,6 @@
-"""Thư viện tấn công mô phỏng v2: 9 kịch bản thuần (không đụng DB/pipeline, chỉ đặc tả chuỗi lần thử), khác
-hẳn `scripts/alert_intelligence_sim.py` (đã tự nhận là "một giá trị lịch sử tự đặt của tôi, không phải thư viện
-tấn công đối kháng thật, để ngỏ"): mỗi kịch bản ở đây nhắm thẳng vào ngưỡng thật của một luật cụ thể
-(`docs/rule-catalog.md`), dùng IP công KHAI thật đã xác nhận GeoIP/ASN qua `app.detection.geoip` (không phải IP bịa)
-để né/khớp đúng tín hiệu địa lý/hạ tầng như tấn công thật sẽ gặp.
+"""9 kịch bản tấn công mô phỏng, chỉ đặc tả chuỗi lần thử; mỗi kịch bản nhắm vào ngưỡng của một luật cụ thể.
 
-Hai nơi tiêu thụ cùng một `ScenarioSpec` (tách khỏi phần thực thi, spec này không biết gì về DB/pipeline):
-  1. `scripts/attack_scenario_runner.py` (checklist "runner + scorecard"): phát lại qua `run_detection_pipeline` thật,
-     đo có phát hiện không / bao lâu / bằng gì.
-  2. Dữ liệu huấn luyện cho "mô hình B" (địa lý-thời gian, `ml/generate_dataset.py` + `ml/train.py`, xem
-     `docs/checklist.md` "chuyển sang"): một số kịch bản (không phải kịch bản nhiều bước như botnet/spray -
-     những kịch bản đó không hợp với khuôn "một dòng nhãn bất thường" của `ml/generate_dataset.py`) được chuyển thành
-     nhãn bất thường mới, xem `docs/attack-scenarios-v2.md` mục Mô hình B.
-
-`targeted_mimic` cố ý thiết kế để khó phát hiện (không luật nào khớp, chỉ còn tín hiệu ML yếu), đây là kịch bản
-"ML dẫn đầu" mà đã nói để ngỏ; báo cáo TRUNG thực nếu hệ thống bỏ sót, không coi là lỗi runner.
+Dùng IP công khai đã kiểm tra GeoIP/ASN.
 """
 
 from __future__ import annotations
@@ -29,8 +16,7 @@ MOBILE_UA = "Mozilla/5.0 (Linux; Android 14; SM-S911B) AppleWebKit/537.36 (KHTML
 CURL_UA = "curl/8.7.1"
 DEVICE_POOL = (CHROME_UA, FIREFOX_UA, EDGE_UA, SAFARI_UA, MOBILE_UA)
 
-# IP công KHAI thật, GeoIP/ASN đã xác nhận trực tiếp qua app.detection.geoip.lookup_ip/lookup_asn (không phải suy
-# đoán) trước khi dùng, cùng kỷ luật đã áp dụng cho HANOI_IP/US_IP/CHINA_IP ở scripts/alert_intelligence_sim.py.
+# GeoIP/ASN đã kiểm tra bằng app.detection.geoip.lookup_ip/lookup_asn.
 HANOI_FPT_IP = "210.245.88.1"  # FPT Telecom, ASN 18403, VN/Hanoi (21.0184, 105.8461), IP "nhà" của nạn nhân mẫu
 HCMC_VNPT_IP = "14.169.1.1"  # VNPT Corp, ASN 45899, VN/Ho Chi Minh City (10.822, 106.6257), cùng nước, khác ASN/thành phố
 HUE_VIETTEL_IP = "203.113.128.1"  # Viettel Group, ASN 7552, VN (16.1667, 107.8333), cùng nước, ASN thứ 3 (đủ hiếm)
@@ -41,21 +27,20 @@ ALIBABA_CN_IP = "223.5.5.5"  # Alibaba, ASN 45102, CN/Hangzhou (30.2943, 120.166
 ZENLAYER_CN_IP = "114.114.114.114"  # Zenlayer, ASN 21859, CN (34.7732, 113.722)
 CLOUDFLARE_IP = "1.1.1.1"  # Cloudflare, ASN 13335, không có city/country (geo rỗng), có ASN
 QUAD9_IP = "9.9.9.9"  # Quad9, ASN 19281, không có city/country, có ASN
-# "Botnet": nhiều IP công KHAI thật, ASN khác nhau, mô phỏng nhiều máy bị chiếm chứ không phải một dải giả.
+# Botnet: nhiều IP công khai thuộc các ASN khác nhau.
 BOTNET_IPS = (GOOGLE_US_IP, LEVEL3_US_IP, ALIBABA_CN_IP, ZENLAYER_CN_IP, CLOUDFLARE_IP, QUAD9_IP, HCMC_VNPT_IP, HUE_VIETTEL_IP)
 
 
 @dataclass(frozen=True)
 class AttemptSpec:
-    """Một lần thử, thuần, không đụng DB. `username`: có thể không tồn tại (dò tài khoản). `offset_s`: giây kể từ
-    mốc bắt đầu kịch bản (có thể âm cho các bước BASELINE chèn trước ngày tấn công thật sự bắt đầu)."""
+    """Một lần thử. `username` có thể không tồn tại. `offset_s`: giây kể từ mốc bắt đầu (âm với bước BASELINE)."""
 
     username: str
     success: bool
     ip: str
     offset_s: float
     user_agent: str = CHROME_UA
-    is_attack_step: bool = True  # False = bước BASELINE (lịch sử quen thuộc), không tính vào "bước phát hiện thứ mấy"
+    is_attack_step: bool = True  # False = bước BASELINE, không tính vào thứ tự bước phát hiện
 
 
 @dataclass(frozen=True)
@@ -63,10 +48,10 @@ class ScenarioSpec:
     id: str
     title: str
     description: str
-    rule_hint: str  # mã luật (hoặc "hybrid_ml") kỳ vọng bắt được, gợi ý để đối chiếu trong scorecard, không phải khẳng định
-    victim_usernames: tuple[str, ...]  # tài khoản phải được tạo trước khi phát lại attempts (kể cả tài khoản không tồn tại thì để rỗng)
+    rule_hint: str  # mã luật (hoặc "hybrid_ml") kỳ vọng bắt được, chỉ để đối chiếu
+    victim_usernames: tuple[str, ...]  # tài khoản phải tạo trước khi phát lại
     attempts: tuple[AttemptSpec, ...]
-    expect_detectable: bool = True  # False = kịch bản cố ý khó (targeted_mimic), "miss" ở đây không phải lỗi runner
+    expect_detectable: bool = True  # False = kịch bản cố ý khó, "miss" không phải lỗi runner
 
     @property
     def attack_attempts(self) -> tuple[AttemptSpec, ...]:
@@ -82,13 +67,10 @@ def _stuffing_usernames(n: int) -> tuple[str, ...]:
 
 
 def _baseline(usernames: Sequence[str], ip: str, *, count: int = 10, hour_offset_s: float = 10 * 3600) -> tuple[AttemptSpec, ...]:
-    """`count` lần đăng nhập thành công bình thường/tài khoản, cách nhau ~1 ngày, kết thúc trước mốc tấn công (offset
-    âm), thiết lập lịch sử/thiết bị quen thuộc trước khi tấn công. Bắt buộc cho mọi kịch bản (kể cả kịch bản không
-    cần tín hiệu "mới" của riêng luật nó nhắm tới): nếu không, tài khoản "trắng" hoàn toàn khiến tầng 3 (`ml_anomaly`,
-    Tuần 7) tự báo chỉ vì đây là lần đăng nhập đầu tiên, xác nhận trực tiếp khi dựng (một tài khoản mới, đăng
-    nhập thành công lần đầu, không có gì bất thường khác, vẫn tự tạo alert `ml_anomaly`), không kiểm soát biến nhiễu
-    này thì không thể phân biệt "phát hiện đúng kiểu tấn công" với "phát hiện vì tài khoản mới toanh", cùng tinh thần
-    hai biến nhiễu đã tự phát hiện và kiểm soát khi dựng feedback_loop_sim.py."""
+    """`count` lần thành công bình thường, cách nhau ~1 ngày, trước mốc tấn công.
+
+    Bắt buộc cho mọi kịch bản: tài khoản chưa có lịch sử sẽ bị mô hình địa lý-thời gian báo chỉ vì là lần đầu.
+    """
     return tuple(
         AttemptSpec(username=u, success=True, ip=ip, offset_s=-(count - i) * 86400 + hour_offset_s, user_agent=CHROME_UA, is_attack_step=False)
         for u in usernames
@@ -96,15 +78,12 @@ def _baseline(usernames: Sequence[str], ip: str, *, count: int = 10, hour_offset
     )
 
 
-# ------------------------------------------------------------------------------------------------ 1. Rải mật khẩu chậm
-
-
 def build_slow_password_spray(rng) -> ScenarioSpec:
-    """Nhắm `password_spray_slow` (min_users=15, max_fails_per_user=3, window_s=86400), 1 IP thử 18 tài khoản, đúng 1
-    lần sai mỗi tài khoản, cách nhau ~25 phút (18 × 25' ≈ 7,5 giờ < 24h), chậm đủ để không chạm `credential_stuffing`
-    (min_fails=10 trong chỉ 300 giây: 25 phút/lần thì 300 giây chỉ lọt đúng 1 lần thử, không bao giờ đủ 10)."""
+    """Nhắm `password_spray_slow`: 1 IP thử 18 tài khoản, mỗi tài khoản sai 1 lần, cách nhau ~25 phút (≈ 7,5 giờ < 24h),
+    đủ chậm để không chạm `credential_stuffing` (10 lần sai trong 300 giây).
+    """
     usernames = _spray_usernames(18)
-    baseline = _baseline(usernames, HANOI_FPT_IP, count=6)  # 6/TK đủ thiết lập quen thuộc, không cần nhiều vì đây không phải trọng tâm đo
+    baseline = _baseline(usernames, HANOI_FPT_IP, count=6)  # 6 lần đủ tạo thói quen, không phải trọng tâm đo
     attack = tuple(
         AttemptSpec(username=u, success=False, ip=HUE_VIETTEL_IP, offset_s=i * 25 * 60, user_agent=CHROME_UA)
         for i, u in enumerate(usernames)
@@ -116,12 +95,8 @@ def build_slow_password_spray(rng) -> ScenarioSpec:
     )
 
 
-# ------------------------------------------------------------------------------------------------ 2. Botnet phân tán
-
-
 def build_distributed_botnet(rng) -> ScenarioSpec:
-    """Nhắm `distributed_bruteforce` (min_fails=8, min_ips=5, window_s=3600), 1 tài khoản bị 8 IP thật khác nhau
-    (botnet, nhiều ASN khác nhau) thử sai, mỗi IP đúng 1 lần, dồn trong ~40 phút."""
+    """Nhắm `distributed_bruteforce`: 1 tài khoản bị 8 IP thuộc nhiều ASN thử sai, mỗi IP 1 lần, trong ~40 phút."""
     victim = "victim_botnet"
     baseline = _baseline((victim,), HANOI_FPT_IP)
     attack = tuple(
@@ -135,14 +110,11 @@ def build_distributed_botnet(rng) -> ScenarioSpec:
     )
 
 
-# ------------------------------------------------------------------------------------------ 3. Proxy cùng quốc gia
-
-
 def build_same_country_proxy(rng) -> ScenarioSpec:
-    """Nạn nhân "nhà" ở Hà Nội (FPT, ASN 18403). Kẻ tấn công dùng proxy Việt Nam thật nhưng ASN khác (Viettel, ASN
-    7552), cùng nước (né tín hiệu "đổi quốc gia") nhưng ASN hiếm/lạ so với nạn nhân. Nhắm `rare_network_login`
-    (shadow, checklist rule-catalog.md tự ghi "giá trị thật đo bằng kịch bản mô phỏng", đây chính là câu trả
-    lời), vẫn là bằng chứng cho hybrid risk engine dù shadow không tự tạo alert riêng (shadow vẫn tính điểm)."""
+    """Nạn nhân ở Hà Nội (FPT); kẻ tấn công dùng proxy Việt Nam khác ASN (Viettel) để né tín hiệu đổi quốc gia.
+
+    Nhắm `rare_network_login` (shadow): không ép hành động nhưng vẫn là bằng chứng có trọng số.
+    """
     victim = "victim_proxy"
     baseline = tuple(
         AttemptSpec(username=victim, success=True, ip=HANOI_FPT_IP, offset_s=-86400 * (30 - i) + i * 3600, user_agent=CHROME_UA, is_attack_step=False)
@@ -156,12 +128,8 @@ def build_same_country_proxy(rng) -> ScenarioSpec:
     )
 
 
-# ------------------------------------------------------------------------------------------------------- 4. Xoay UA
-
-
 def build_ua_rotation(rng) -> ScenarioSpec:
-    """Nhắm `ua_rotation` (min_distinct_ua=5, min_fails=8, window_s=600), 1 IP, 9 lần sai vào 1 tài khoản, xoay qua
-    6 User-Agent khác nhau, trong 6 phút."""
+    """Nhắm `ua_rotation`: 1 IP, 9 lần sai vào 1 tài khoản qua 6 User-Agent trong 6 phút."""
     victim = "victim_uarot"
     baseline = _baseline((victim,), HANOI_FPT_IP)
     attack = tuple(
@@ -175,12 +143,8 @@ def build_ua_rotation(rng) -> ScenarioSpec:
     )
 
 
-# ------------------------------------------------------------------------------------------- 5. Tài khoản ngủ đông
-
-
 def build_dormant_account_reactivation(rng) -> ScenarioSpec:
-    """Nhắm `dormant_account_login` (dormant_days=90, require_change=true), 1 lần thành công 120 ngày trước (VN),
-    im lặng, rồi đăng nhập lại thành công từ Trung Quốc (quốc gia mới, thoả require_change)."""
+    """Nhắm `dormant_account_login`: thành công 120 ngày trước ở VN, rồi đăng nhập lại từ Trung Quốc."""
     victim = "victim_dormant"
     baseline = (AttemptSpec(username=victim, success=True, ip=HANOI_FPT_IP, offset_s=-120 * 86400, user_agent=CHROME_UA, is_attack_step=False),)
     attack = (AttemptSpec(username=victim, success=True, ip=ZENLAYER_CN_IP, offset_s=0, user_agent=FIREFOX_UA),)
@@ -191,15 +155,11 @@ def build_dormant_account_reactivation(rng) -> ScenarioSpec:
     )
 
 
-# --------------------------------------------------------------------------------------------------- 6. Mô phỏng tinh vi
-
-
 def build_targeted_mimic(rng) -> ScenarioSpec:
-    """Cố ý khó (checklist + để ngỏ "kịch bản ML dẫn đầu"): nạn nhân quen Hà Nội, giờ hành chính, 1 thiết bị.
-    Kẻ tấn công đăng nhập thành công (mật khẩu đã lộ) đúng giờ hành chính, cùng thành phố (Hà Nội, ASN khác, VNPT thay
-    vì FPT, nhưng city trùng nên không phải "đổi vị trí" rõ rệt), thiết bị khác nhưng vẫn là Chrome desktop bình thường
-    (không phải bot/kịch bản). Không luật enforce nào có lý do khớp rõ ràng, chỉ còn tín hiệu ML yếu (IP/ASN hơi mới)
-    nếu có. `expect_detectable=False`: bỏ sót ở đây là kết quả TRUNG thực đáng báo cáo, không phải lỗi."""
+    """Kịch bản khó: kẻ tấn công có mật khẩu, đăng nhập đúng giờ hành chính, cùng thành phố, khác ASN, Chrome desktop.
+
+    Không luật enforce nào có lý do khớp; `expect_detectable=False` nên bỏ sót là kết quả dự kiến.
+    """
     victim = "victim_mimic"
     baseline = tuple(
         AttemptSpec(username=victim, success=True, ip=HANOI_FPT_IP, offset_s=-86400 * (20 - i) + 10 * 3600, user_agent=CHROME_UA, is_attack_step=False)
@@ -213,12 +173,8 @@ def build_targeted_mimic(rng) -> ScenarioSpec:
     )
 
 
-# ------------------------------------------------------------------------------------------------- 7. Dò danh sách TK
-
-
 def build_account_enumeration(rng) -> ScenarioSpec:
-    """Nhắm `username_enumeration` (min_usernames=8, window_s=600), 1 IP thử 10 tên đăng nhập không tồn tại, cách
-    nhau ~50 giây, trong ~8 phút."""
+    """Nhắm `username_enumeration`: 1 IP thử 10 tên không tồn tại, cách nhau ~50 giây."""
     attempts = tuple(
         AttemptSpec(username=f"khong_ton_tai_{i:02d}", success=False, ip=LEVEL3_US_IP, offset_s=i * 50, user_agent=CURL_UA)
         for i in range(10)
@@ -230,12 +186,8 @@ def build_account_enumeration(rng) -> ScenarioSpec:
     )
 
 
-# -------------------------------------------------------------------------------------- 8. Nhồi thông tin quy mô lớn
-
-
 def build_large_scale_credential_stuffing(rng) -> ScenarioSpec:
-    """Nhắm `credential_stuffing` (min_fails=10, min_users=5, window_s=300), 1 IP thử 12 tài khoản có thật, mỗi tài
-    khoản 1-2 lần sai (16 lần sai tổng), trong 4 phút, QUY mô lớn hơn hẳn attack-sim/credential_stuffing.py gốc."""
+    """Nhắm `credential_stuffing`: 1 IP thử 12 tài khoản có thật, tổng 16 lần sai trong 4 phút."""
     usernames = _stuffing_usernames(12)
     baseline = _baseline(usernames, HANOI_FPT_IP, count=6)
     attack = []
@@ -252,12 +204,8 @@ def build_large_scale_credential_stuffing(rng) -> ScenarioSpec:
     )
 
 
-# ------------------------------------------------------------------------------------------------ 9. Di chuyển bất khả thi
-
-
 def build_impossible_travel(rng) -> ScenarioSpec:
-    """Nhắm `impossible_travel` (max_speed_kmh=900) + `multi_context_simultaneous`, 1 tài khoản, 2 lần đăng nhập
-    thành công cách nhau 4 phút, Hà Nội rồi Mỹ (GeoIP thật, ~13.000km, tốc độ ước lượng hàng trăm nghìn km/h)."""
+    """Nhắm `impossible_travel` và `multi_context_simultaneous`: 2 lần thành công cách 4 phút, Hà Nội rồi Mỹ."""
     victim = "victim_travel"
     baseline = _baseline((victim,), HANOI_FPT_IP)
     attack = (

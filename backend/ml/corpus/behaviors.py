@@ -1,27 +1,9 @@
-"""Hành vi nào "vững", đo trên bộ kịch bản có nhãn (mở rộng), đúng định nghĩa của giai đoạn I (docs/checklist.md):
+"""Đo hành vi nào vững trên bộ kịch bản có nhãn: kịch bản tấn công được cảnh báo nhờ chính tín hiệu của nó
+và lưu lượng hợp lệ khó không vượt mục tiêu báo nhầm.
 
-    một hành vi vững khi kịch bản tấn công của nó có cảnh báo nhờ chính tín hiệu của nó, và lưu lượng hợp lệ khó không vượt mục
-    tiêu báo nhầm.
-
-Đo cụ thể (ngưỡng đặt trước khi đo): với mỗi lần thử, chấm lại bằng `combine_risk` chỉ với tín hiệu riêng của hành vi (các luật của
-nó, tôn trọng chế độ shadow/enforce, hành động tối thiểu và cờ `forces`, và/hoặc nguồn mô hình nếu tín hiệu là mô hình).
-  - phát hiện nhờ chính tín hiệu = tỉ lệ biến thể tấn công có ít nhất một lần thử độc hại đạt `alert` trở lên → cần ≥ `MIN_OWN_DETECTION`
-  - báo nhầm của chính tín hiệu = tỉ lệ lần thử của các họ hợp lệ mà riêng tín hiệu đó đạt `alert` trở lên → cần ≤ `MAX_OWN_FP`
-Kèm số "mọi nguồn" (cả hệ thống như đang chạy) để thấy hành vi không vững vẫn bị bắt nhờ tín hiệu khác hay không.
-
-`--write`: thêm trọng số của luật mới `success_burst` (đo bằng đúng phương pháp trên bộ hiệu chỉnh) vào hồ sơ hybrid đang dùng;
-các trọng số khác giữ nguyên số đo.
-
-    cd backend
-    venv\\Scripts\\python.exe -m ml.corpus.run --split both --with-model-inputs --out-dir ml/artifacts/corpus/mr28
-    venv\\Scripts\\python.exe -m ml.corpus.run --split evaluation --with-model-inputs --gate full --out-dir ml/artifacts/corpus/mr28_full
-    venv\\Scripts\\python.exe -m ml.corpus.behaviors [--write]
-
-"Vững" đo trên bản chạy cửa `setup` (tín hiệu riêng được thấy trọn hành vi); số của cả hệ thống báo thêm trên bản `full` (mọi khoá chặn ở
-cửa như chạy thật) nếu có.
-
-thêm 3 hành vi (đoán mã OTP, cố thử khi đang bị khoá, một IP vào nhiều tài khoản) và chạy trên bản trước của bộ dữ liệu (36 họ, có
-cửa `/login`); bản trước vẫn ở `ml/artifacts/corpus/mr27/`.
+Cần chạy trước:
+    python -m ml.corpus.run --split both --with-model-inputs --out-dir ml/artifacts/corpus/mr28
+    python -m ml.corpus.run --split evaluation --with-model-inputs --gate full --out-dir ml/artifacts/corpus/mr28_full
 """
 
 from __future__ import annotations
@@ -40,10 +22,10 @@ FULL_GATE_DIR = CORPUS_DIR / "mr29_full"
 REPORT_PATH = RUN_DIR / "behaviors_report.json"
 MIN_OWN_DETECTION = 0.5
 MAX_OWN_FP = 0.01
-NEW_RULES = ("success_burst", "otp_guessing", "blocked_retry", "multi_account_success", "anonymizer_new_device")  # ,
+NEW_RULES = ("success_burst", "otp_guessing", "blocked_retry", "multi_account_success", "anonymizer_new_device")
 
-# hành vi -> (họ tấn công của bộ kịch bản có nhãn, tín hiệu riêng[, kho IP của lần thử độc hại]). Tín hiệu: mã luật, "ml" (hybrid_cp2) hoặc "ml_geo"
-# (mô hình địa lý-thời gian). Kho IP: chỉ tính biến thể mà lần thử độc hại đi qua kho đó (họ "ẩn danh" trộn Tor, VPN, datacenter).
+# hành vi -> (họ tấn công, tín hiệu riêng[, kho IP]). Tín hiệu: mã luật, "ml" (hybrid_cp2) hoặc "ml_geo".
+# Kho IP: chỉ tính biến thể mà lần thử độc hại đi qua kho đó.
 BEHAVIORS: dict[str, tuple] = {
     "Dò mật khẩu một tài khoản": (("brute_force",), ("brute_force",)),
     "Nhồi thông tin đăng nhập": (("credential_stuffing",), ("credential_stuffing",)),
@@ -76,7 +58,7 @@ def load(split: str) -> list[dict]:
 
 
 def own_action(step: dict, signals: tuple[str, ...], profile: HybridProfile) -> str:
-    """Hành động khi chỉ giữ tín hiệu riêng `signals` của lần thử (cùng `combine_risk`, cùng trọng số, ngưỡng, hành động tối thiểu)."""
+    """Hành động khi chỉ giữ tín hiệu riêng `signals`, cùng trọng số, ngưỡng và hành động tối thiểu."""
     hits: list[RuleHit] = [h for h in rule_hits(step) if h.rule_id in signals]
     ml = profile.ml_probability(step["ml_raw"], step["success"]) if "ml" in signals and step.get("ml_raw") is not None else None
     geo = step.get("ml_geo") if "ml_geo" in signals else None
@@ -84,7 +66,7 @@ def own_action(step: dict, signals: tuple[str, ...], profile: HybridProfile) -> 
 
 
 def full_actions(records: list[dict], profile: HybridProfile) -> list[list[str]]:
-    """Cả hệ thống như đang chạy: mọi luật, `hybrid_cp2` (đã trừ độ lệch miền), `ml_geo`."""
+    """Hành động của cả hệ thống: mọi luật, `hybrid_cp2` (đã trừ độ lệch miền) và `ml_geo`."""
     out = []
     for r in records:
         out.append([
@@ -107,8 +89,8 @@ def behavior_table(records: list[dict], profile: HybridProfile) -> list[dict]:
                     and (pools is None or any(s["malicious"] and s.get("pool") in pools for s in r["steps"]))]
         own_hit = [any(s["malicious"] and own_action(s, signals, profile) != "allow" for s in r["steps"]) for r in variants]
         own = sum(own_hit)
-        # biến thể mà hệ thống đã khoá kẻ tấn công (bằng tín hiệu khác) trước khi tín hiệu riêng kịp chấm, không tính là "phát hiện nhờ chính
-        # tín hiệu", nhưng cũng không phải lọt
+        # biến thể đã bị khoá bởi tín hiệu khác trước khi tín hiệu riêng kịp chấm: không tính là phát hiện,
+        # cũng không tính là lọt
         preempted = sum(1 for r, hit in zip(variants, own_hit) if not hit and r.get("gated_malicious", 0) > 0)
         everything = sum(any(s["malicious"] and a != "allow" for s, a in zip(r["steps"], full[r["id"]])) for r in variants)
         fp = sum(own_action(s, signals, profile) != "allow" for s in benign_steps)

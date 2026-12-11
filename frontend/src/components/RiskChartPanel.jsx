@@ -66,7 +66,6 @@ export default function RiskChartPanel({ overview, error, windowLabel }) {
   const bands = overview?.action_bands;
   const { domain, zoomed } = overview ? timeDomain(overview, scored) : { domain: [0, 1], zoomed: false };
   const span = domain[1] - domain[0];
-  // Chia trục thời gian thành 6 khoảng đều nhau.
   const ticks = Array.from({ length: 7 }, (_, i) => domain[0] + ((domain[1] - domain[0]) * i) / 6);
 
   return (

@@ -1,8 +1,6 @@
-"""Nhóm "Tự động hoá": User-Agent bot, client kịch bản (curl, python-requests...), xoay User-Agent, nhịp thử đều như máy, đăng nhập thành
-công dồn dập.
+"""Nhóm luật tự động hoá: User-Agent bot, client kịch bản, xoay User-Agent, nhịp thử đều, đăng nhập thành công dồn dập.
 
-Không luật nào ở đây kết luận "là tấn công" một mình: người dùng thật cũng có thể dùng script hợp lệ. Chúng cho biết lưu lượng do máy sinh ra; ý nghĩa
-được quyết định khi kết hợp với luật đoán mật khẩu và mô hình.
+Không luật nào ở đây một mình kết luận là tấn công, vì người dùng thật cũng có thể dùng script hợp lệ.
 """
 
 from __future__ import annotations
@@ -17,7 +15,7 @@ from app.detection.engine.types import Finding
 _DAY = 86_400
 CATEGORY = "Tự động hoá"
 
-# Dấu hiệu (chữ thường) của HTTP client/công cụ dò quét/trình duyệt không đầu hay gặp trong tấn công. `okhttp` cố ý không có: là thư viện của ứng dụng Android thật.
+# Dấu hiệu (chữ thường) của HTTP client, công cụ dò quét, trình duyệt không đầu. Bỏ `okhttp` vì là thư viện của ứng dụng Android thật.
 SCRIPT_MARKERS = (
     "curl/", "wget/", "python-requests", "python-urllib", "python-httpx", "aiohttp", "go-http-client", "libwww-perl", "java/", "apache-httpclient",
     "postmanruntime", "insomnia", "axios/", "node-fetch", "undici", "scrapy", "hydra", "sqlmap", "nikto", "nmap", "masscan",

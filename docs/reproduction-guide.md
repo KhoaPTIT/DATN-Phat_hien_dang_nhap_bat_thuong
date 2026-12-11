@@ -3,7 +3,7 @@
 Gom **theo đúng thứ tự phụ thuộc** mọi lệnh tái lập đã nằm rải rác ở cuối từng tài liệu riêng (mỗi tài liệu vẫn là
 nguồn giải thích số liệu: tài liệu này chỉ lo thứ tự chạy). Nếu chỉ cần chạy hệ thống lên (không cần huấn luyện lại
 mô hình/tái lập số liệu nghiên cứu), dừng ở Giai đoạn 0 và xem [`getting-started.md`](getting-started.md); chỉ cần demo:
-`demo\start.ps1` ([`demo-guide.md`](demo-guide.md)). Tệp mô hình vận hành đã có trong git (10/10/2026), nên Giai đoạn 1–5 chỉ cần khi
+`demo\start.ps1` ([`demo-guide.md`](demo-guide.md)). Tệp mô hình vận hành đã có trong git (10/10/2026), nên Giai đoạn 1-5 chỉ cần khi
 muốn huấn luyện lại hoặc tái lập số đo nghiên cứu. Kiến trúc hiện hành: [`architecture.md`](architecture.md).
 
 Tất cả lệnh chạy từ `backend/`, môi trường ảo đã activate (`venv\Scripts\activate`). mọi lệnh `python -m scripts.…` /
@@ -76,7 +76,7 @@ python -m ml.rba.explain_eval all                   # giải thích + ngưỡng 
 python -m pytest tests/test_rba_selection.py         # 12 test
 ```
 
-## Giai đoạn 5: Mô hình địa lý–thời gian `ml_geo` (dữ liệu tự sinh, khác bộ RBA; trước đây gọi là "tầng 3")
+## Giai đoạn 5: Mô hình địa lý-thời gian `ml_geo` (dữ liệu tự sinh, khác bộ RBA; trước đây gọi là "tầng 3")
 
 ```bash
 python -m ml.extract_features    # trích đặc trưng từ dữ liệu Giai đoạn 0 (user101-140), chống rò rỉ tương lai

@@ -1,8 +1,4 @@
-"""Bảng tóm tắt từ các báo cáo đã lưu: python -m ml.rba.summary
-
-Đọc ml/artifacts/rba_reports/*.json (sinh bởi `python -m ml.rba.report`) và in ma trận mô hình × bài cho từng chỉ số, để
-đưa thẳng vào tài liệu, số trong tài liệu luôn sinh từ báo cáo, không gõ tay.
-"""
+"""In ma trận mô hình × bài từ các báo cáo đã lưu trong ml/artifacts/rba_reports/."""
 
 from __future__ import annotations
 
@@ -54,7 +50,7 @@ def matrix_markdown(reports: list[dict], metric: str, title: str, pct: bool, wit
 
 
 def history_markdown(reports: list[dict], task: str) -> str:
-    """Recall và báo nhầm theo mức lịch sử tại ngưỡng chung cho FPR 1%, cho một bài."""
+    """Recall và báo nhầm theo mức lịch sử tại ngưỡng chung cho FPR 1%."""
     lines = [f"**Theo mức lịch sử của tài khoản — bài `{task}`, ngưỡng chung cho FPR 1%** (recall / báo nhầm)", "", "| Mô hình | Chưa có lịch sử | Mỏng (1–4) | Dày (≥5) |", "|---|---|---|---|"]
     for report in reports:
         t = next((x for x in report["tasks"] if x["task"] == task), None)

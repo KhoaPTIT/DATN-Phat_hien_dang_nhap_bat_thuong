@@ -1,13 +1,4 @@
-"""Sinh bảng kết quả chuẩn cho một hoặc nhiều mô hình/luật, một lệnh cho mọi mô hình.
-
-    cd backend
-    venv\\Scripts\\python.exe -m ml.rba.report freeman_all
-    venv\\Scripts\\python.exe -m ml.rba.report random freeman_all tier2_current rules_tuned isolation_forest
-    venv\\Scripts\\python.exe -m ml.rba.report all --n-boot 200
-
-Đầu ra: bảng markdown in ra màn hình; lưu ở ml/artifacts/rba_reports/<tên>.md/.json và, khi chạy nhiều mô hình,
-bảng so sánh `comparison.md`. Bài `attacker/*` chỉ có khi đã chạy `python -m ml.rba.attackers`.
-"""
+"""Sinh bảng kết quả chuẩn cho một hoặc nhiều mô hình/luật."""
 
 from __future__ import annotations
 
@@ -30,7 +21,7 @@ _COMPARISON_COLUMNS = (
 
 
 def comparison_markdown(reports: list[dict]) -> str:
-    """Mỗi bài một bảng, mỗi dòng một mô hình, để so sánh cạnh nhau (kèm khoảng tin cậy 95%)."""
+    """Mỗi bài một bảng, mỗi dòng một mô hình, kèm khoảng tin cậy 95%."""
     task_names = [t["task"] for t in reports[0]["tasks"]]
     lines = []
     for name in task_names:

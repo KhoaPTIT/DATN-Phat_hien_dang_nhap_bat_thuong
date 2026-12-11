@@ -1,24 +1,6 @@
-"""Hiệu chỉnh `hybrid_cp2` cho người dùng Việt Nam: độ lệch miền của điểm thô, không train lại mô hình.
+"""Hiệu chỉnh `hybrid_cp2` cho người dùng Việt Nam bằng độ lệch miền của điểm thô, không train lại mô hình.
 
-Điểm thô của `hybrid_cp2` là −log10 xác suất đuôi so với đăng nhập hợp lệ của RBA. Trên bộ kịch bản có nhãn, đăng nhập thành công hợp
-lệ kiểu Việt Nam cao hơn RBA một khoảng gần như không đổi ở mọi phân vị, mô hình thấy "mạng Việt Nam" là hiếm, và các đặc
-trưng độ hiếm toàn cục tính theo quy mô dữ liệu của chính hệ thống. Cách sửa (`MlDomainShift`):
-
-    Δ_thành_công = Q_VN(q) − Q_RBA(q), q = 1 − FPR mục tiêu của `alert` (99%, cùng mục tiêu dùng để đặt ngưỡng)
-
-Q_VN: phân vị điểm thô của lần thử thành công hợp lệ ở bộ hiệu chỉnh; Q_RBA: phân vị (trọng số dân số) của đăng nhập
-hợp lệ thành công ở val RBA, chính tập trước dùng để đặt ngưỡng. Lúc chấm: xác suất = đường hiệu chỉnh RBA(điểm thô − Δ).
-Chỉ dùng lưu lượng hợp lệ (không dùng nhãn tấn công do nhóm tự dựng, fit thẳng isotonic trên bộ kịch bản có nhãn học luôn thiết kế của
-bộ dữ liệu và làm mất 100% ATO trên RBA, đã đo). Δ của lần thất bại bị chặn ở 0: người dùng Việt Nam gõ sai có điểm thấp hơn
-RBA, và không làm mô hình nhạy hơn bản đã đo trên RBA. Trên chính RBA, Δ = 0 nên mọi số đo RBA giữ nguyên.
-
-Khoảng tin cậy 95% của Δ: bootstrap theo biến thể. Đánh giá: phát lại bộ kịch bản có nhãn qua `combine_risk` (luật đã khớp và
-xác suất `ml_geo` ghi sẵn) với hồ sơ đang dùng, có và không có Δ.
-
-    cd backend
-    venv\\Scripts\\python.exe -m ml.corpus.run --split both --with-model-inputs --out-dir ml/artifacts/corpus/mr26
-    venv\\Scripts\\python.exe -m ml.corpus.calibrate_ml # in bảng, ghi ml/artifacts/corpus/mr26/mr26_report.json
-    venv\\Scripts\\python.exe -m ml.corpus.calibrate_ml --write # và ghi độ lệch miền vào hồ sơ hybrid đang dùng
+Cần chạy trước: python -m ml.corpus.run --split both --with-model-inputs --out-dir ml/artifacts/corpus/mr26
 """
 
 from __future__ import annotations
@@ -34,7 +16,7 @@ from ml.corpus.calibrate_rules import CORPUS_DIR, PROFILE_PATH, metrics, rule_hi
 
 MR26_DIR = CORPUS_DIR / "mr26"
 REPORT_PATH = MR26_DIR / "mr26_report.json"
-ALERT_TARGET_FPR = 0.01  # = ml.rba.hybrid_calibrate.TARGET_FPR["alert_at"] (không import để khỏi nạp pandas/RBA khi chỉ chấm)
+ALERT_TARGET_FPR = 0.01  # bằng ml.rba.hybrid_calibrate.TARGET_FPR["alert_at"]; không import để khỏi nạp pandas/RBA
 QUANTILE = 1 - ALERT_TARGET_FPR
 N_BOOT = 500
 
@@ -51,7 +33,7 @@ def weighted_quantile(values: np.ndarray, weights: np.ndarray, q: float) -> floa
 
 
 def legit_raw_by_variant(records: list[dict], success: bool) -> list[np.ndarray]:
-    """Điểm thô của lần thử hợp lệ (họ hợp lệ) theo kết quả đăng nhập, gom theo biến thể (đơn vị bootstrap)."""
+    """Điểm thô của lần thử hợp lệ theo kết quả đăng nhập, gom theo biến thể (đơn vị bootstrap)."""
     out = []
     for r in records:
         if r["kind"] != "benign":
@@ -78,7 +60,7 @@ def estimate_shift(records: list[dict], rba_quantiles: dict[str, float], *, quan
 
 
 def rba_quantiles(quantile: float = QUANTILE) -> dict:
-    """Q_RBA của đăng nhập hợp lệ ở val RBA (bỏ warm-up, không IP tấn công, không ATO), theo kết quả đăng nhập; cần dữ liệu RBA."""
+    """Q_RBA của đăng nhập hợp lệ ở val RBA theo kết quả đăng nhập; cần dữ liệu RBA."""
     import joblib
 
     from ml.rba import hybrid_calibrate as H, models
@@ -97,8 +79,10 @@ def rba_quantiles(quantile: float = QUANTILE) -> dict:
 
 
 def replay(records: list[dict], profile: HybridProfile, *, with_rules: bool = True, geo_cap: float | None = None) -> list[list[str]]:
-    """Hành động từng lần thử qua đúng `combine_risk` với `profile` (độ lệch miền nằm trong hồ sơ). `with_rules=False`: chỉ
-    `hybrid_cp2` (đo riêng báo nhầm do mô hình). `geo_cap`: phương án chặn `ml_geo` (chỉ để so sánh, không triển khai)."""
+    """Hành động từng lần thử qua `combine_risk` với `profile`.
+
+    `with_rules=False`: chỉ `hybrid_cp2`. `geo_cap`: phương án chặn `ml_geo`, chỉ để so sánh.
+    """
     out = []
     for r in records:
         actions = []

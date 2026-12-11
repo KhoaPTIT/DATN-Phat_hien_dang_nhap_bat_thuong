@@ -1,7 +1,4 @@
-"""Kiểm tra phần thuần (tổng hợp số đo, viết báo cáo) của scripts/attack_scenario_runner.py bằng ScenarioOutcome
-tự dựng, không gọi `run_scenario()`/`_wire()` thật, cùng lý do `tests/test_alert_intelligence_sim.py` không gọi
-`run_simulation()` thật: `_wire()` trỏ thẳng state dùng CHUNG cho cả tiến trình, chạy trong pytest sẽ rò rỉ sang test
-khác. Chạy scorecard thật: `python -m scripts.attack_scenario_runner` (độc lập, xem docs/attack-scenarios-v2.md)."""
+"""Kiểm tra phần tổng hợp số đo và viết báo cáo của scripts/attack_scenario_runner.py bằng ScenarioOutcome tự dựng."""
 
 from scripts.attack_scenario_runner import ScenarioOutcome, build_payload, render
 
@@ -22,7 +19,7 @@ def test_summary_counts_only_expected_detectable_scenarios():
     payload = build_payload(outcomes)
     report = render(payload)
 
-    assert "1/2" in report  # 1 trong 2 kịch bản (a, b) kỳ vọng phát hiện được đã thực sự có alert; c không tính
+    assert "1/2" in report  # 1/2 kịch bản kỳ vọng phát hiện có alert; c không tính
     assert "kịch bản b" in report  # bị liệt kê là bỏ sót ngoài dự kiến
 
 

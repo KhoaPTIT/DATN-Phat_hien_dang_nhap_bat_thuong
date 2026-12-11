@@ -59,7 +59,7 @@ Chạy thật 60 phút, nhịp mục tiêu 1 request/giây, luân phiên 25 tài
   trình server 290 MB lúc đầu, giảm về 211 MB sau phút 30 và giữ nguyên tới cuối.
 - **Độ trễ tăng bậc ở phút 16 (~320 → ~560 ms) không phải suy giảm** mà do chính phát hiện: 25 tài khoản ở nhịp 1 request/giây = mỗi
   tài khoản ~22 lần thành công/10 phút từ một IP suốt một giờ: luật `success_burst` (≥ 8 lần thành công/10 phút) cùng hai mô hình
-  đẩy dần các lần đăng nhập lên "xác thực thêm" (tỉ lệ trong DB tạm theo 4 phút: 0% → 1% → 8% → 24% → 44% → 51% → … → 88–91%). Mỗi lần
+  đẩy dần các lần đăng nhập lên "xác thực thêm" (tỉ lệ trong DB tạm theo 4 phút: 0% → 1% → 8% → 24% → 44% → 51% → … → 88-91%). Mỗi lần
   đòi OTP băm mã bằng bcrypt (~230 ms) → p95 nhảy khi tỉ lệ vượt 5% (phút 4), trung vị nhảy khi vượt 50% (phút 16), đúng hai mốc
   trong bảng. Không lần nào bị khoá.
 - Hệ quả cho cách đo: soak muốn đo riêng nền tảng (không lẫn phát hiện) cần nhiều tài khoản hơn hẳn để mỗi tài khoản đăng nhập thưa như

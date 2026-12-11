@@ -9,29 +9,29 @@ lần đăng nhập hợp lệ (gồm ca khó: VPN, đổi máy, quên mật kh�
 
 | Hành vi | Tín hiệu riêng | Bắt nhờ tín hiệu riêng | Bắt (mọi nguồn) | Báo nhầm của tín hiệu riêng | Vững |
 |---|---|---|---|---|---|
-| Dò mật khẩu một tài khoản | `brute_force` | 100,0% | 100,0% | 0,7% | ✓ |
-| Nhồi thông tin đăng nhập | `credential_stuffing` | 100,0% | 100,0% | 0,0% | ✓ |
-| Rải mật khẩu chậm | `password_spray_slow` | 100,0% | 100,0% | 0,0% | ✓ |
-| Botnet phân tán (IP nước ngoài/ẩn danh) | `distributed_bruteforce` | 86,7% | 100,0% | 0,0% | ✓ |
-| Botnet phân tán cùng khu vực (IP Việt Nam) | `distributed_bruteforce` | 83,3% | 100,0% | 0,0% | ✓ |
-| Dò danh sách tài khoản | `username_enumeration` | 100,0% | 100,0% | 0,0% | ✓ |
-| Thành công sau chuỗi sai | `success_after_failures` | 100,0% | 100,0% | 0,5% | ✓ |
-| Xoay User-Agent | `ua_rotation` | 100,0% | 100,0% | 0,0% | ✓ |
-| Nhịp thử đều như máy | `regular_rhythm` | 66,7% | 100,0% | 0,0% | ✓ |
-| Bot / client kịch bản | `bot_user_agent`, `scripted_client` | 100,0% | 100,0% | 0,0% | ✓ |
-| Thử từ nhiều quốc gia | `country_hop` | 100,0% | 100,0% | 0,0% | ✓ |
-| Đăng nhập qua Tor | `tor_exit` | 100,0% | 100,0% | 0,0% | ✓ |
-| Đăng nhập qua VPN/datacenter (một mình cố ý không cảnh báo) | `vpn_ip`, `datacenter_ip` | 0,0% | 100,0% | 0,0% | ✗ |
-| Đăng nhập qua VPN/datacenter bằng thiết bị lạ | `anonymizer_new_device` | 82,6% | 100,0% | 0,8% | ✓ |
-| Chiếm tài khoản qua VPS trong nước | `anonymizer_new_device` | 96,7% | 100,0% | 0,8% | ✓ |
-| Di chuyển bất khả thi | `impossible_travel` | 93,3% | 100,0% | 0,0% | ✓ |
-| Đăng nhập thành công dồn dập | `success_burst` | 80,0% | 100,0% | 0,0% | ✓ |
-| Đoán mã OTP liên tục | `otp_guessing` | 83,3% | 100,0% | 0,0% | ✓ |
-| Cố đăng nhập khi đang bị khoá | `blocked_retry` | 83,3% | 100,0% | 0,0% | ✓ |
-| Một IP đăng nhập thành công vào nhiều tài khoản | `multi_account_success` | 0,0% | 100,0% | 0,0% | ✗ |
-| Tài khoản ngủ đông | `dormant_account_login`, `ml_geo` | 36,7% | 36,7% | - (nguồn ML) | ✗ |
-| Proxy cùng nước, nhà mạng lạ | `rare_network_login`, `ml_geo` | 83,3% | 83,3% | - (nguồn ML) | ✗ |
-| Mô phỏng tinh vi (mơ hồ có chủ đích) | `ml`, `ml_geo` | 100,0% | 100,0% | - (nguồn ML) | ✗ |
+| Dò mật khẩu một tài khoản | `brute_force` | 100,0% | 100,0% | 0,7% | Có |
+| Nhồi thông tin đăng nhập | `credential_stuffing` | 100,0% | 100,0% | 0,0% | Có |
+| Rải mật khẩu chậm | `password_spray_slow` | 100,0% | 100,0% | 0,0% | Có |
+| Botnet phân tán (IP nước ngoài/ẩn danh) | `distributed_bruteforce` | 86,7% | 100,0% | 0,0% | Có |
+| Botnet phân tán cùng khu vực (IP Việt Nam) | `distributed_bruteforce` | 83,3% | 100,0% | 0,0% | Có |
+| Dò danh sách tài khoản | `username_enumeration` | 100,0% | 100,0% | 0,0% | Có |
+| Thành công sau chuỗi sai | `success_after_failures` | 100,0% | 100,0% | 0,5% | Có |
+| Xoay User-Agent | `ua_rotation` | 100,0% | 100,0% | 0,0% | Có |
+| Nhịp thử đều như máy | `regular_rhythm` | 66,7% | 100,0% | 0,0% | Có |
+| Bot / client kịch bản | `bot_user_agent`, `scripted_client` | 100,0% | 100,0% | 0,0% | Có |
+| Thử từ nhiều quốc gia | `country_hop` | 100,0% | 100,0% | 0,0% | Có |
+| Đăng nhập qua Tor | `tor_exit` | 100,0% | 100,0% | 0,0% | Có |
+| Đăng nhập qua VPN/datacenter (một mình cố ý không cảnh báo) | `vpn_ip`, `datacenter_ip` | 0,0% | 100,0% | 0,0% | Không |
+| Đăng nhập qua VPN/datacenter bằng thiết bị lạ | `anonymizer_new_device` | 82,6% | 100,0% | 0,8% | Có |
+| Chiếm tài khoản qua VPS trong nước | `anonymizer_new_device` | 96,7% | 100,0% | 0,8% | Có |
+| Di chuyển bất khả thi | `impossible_travel` | 93,3% | 100,0% | 0,0% | Có |
+| Đăng nhập thành công dồn dập | `success_burst` | 80,0% | 100,0% | 0,0% | Có |
+| Đoán mã OTP liên tục | `otp_guessing` | 83,3% | 100,0% | 0,0% | Có |
+| Cố đăng nhập khi đang bị khoá | `blocked_retry` | 83,3% | 100,0% | 0,0% | Có |
+| Một IP đăng nhập thành công vào nhiều tài khoản | `multi_account_success` | 0,0% | 100,0% | 0,0% | Không |
+| Tài khoản ngủ đông | `dormant_account_login`, `ml_geo` | 36,7% | 36,7% | - (nguồn ML) | Không |
+| Proxy cùng nước, nhà mạng lạ | `rare_network_login`, `ml_geo` | 83,3% | 83,3% | - (nguồn ML) | Không |
+| Mô phỏng tinh vi (mơ hồ có chủ đích) | `ml`, `ml_geo` | 100,0% | 100,0% | - (nguồn ML) | Không |
 
 - **18/23 vững; 21/23 bị bắt khi cộng mọi nguồn.** Hai dòng "0% tín hiệu riêng" là **cố ý** chỉ làm bằng chứng (VPN một mình; một IP vào
   nhiều tài khoản: phòng máy đào tạo trông giống hệt). Ba dòng cuối chỉ mô hình học máy gánh; điểm yếu nhất là **tài khoản ngủ đông
@@ -47,7 +47,7 @@ lần đăng nhập hợp lệ (gồm ca khó: VPN, đổi máy, quên mật kh�
 ## Bảng gốc và các lần cập nhật: lịch sử
 
 > Phần dưới đây là bản trước và các mục "Cập nhật sau MR…" theo thời điểm. Các cột "tầng 1 / tầng 2 / tầng 3" đã hợp nhất thành một
-> bộ luật + hai mô hình–; số trong bảng gốc là số đo lúc đó.
+> bộ luật + hai mô hình-; số trong bảng gốc là số đo lúc đó.
 
 ### Bảng gốc
 
@@ -162,7 +162,7 @@ hiện hay bị phát hiện muộn hơn**. Số hành vi vững vẫn là **10*
 | Thành công sau chuỗi sai | tầng 2 (+50) | luật `success_after_failures`, tối thiểu `step_up` |
 | Nguồn trong blocklist | ghi đè của hybrid | luật `blocklist_hit`, tối thiểu `lock` |
 | Di chuyển bất khả thi | alert riêng của tầng 1 | luật `impossible_travel`, tối thiểu `alert` |
-| Tài khoản ngủ đông, giờ lạ, vị trí lạ, thiết bị lạ (yếu) | tầng 3 (ML) | không đổi, tầng 3 ( đưa vào hybrid) |
+| Tài khoản ngủ đông, giờ lạ, vị trí lạ, thiết bị lạ (yếu) | tầng 3 (ML) | không đổi, tầng 3 (đưa vào hybrid) |
 | Chiếm tài khoản thật (RBA) | mô hình `hybrid_cp2` | không đổi |
 
 Ba hành vi nhóm "phụ thuộc hoàn cảnh" (botnet phân tán, xoay User-Agent, nhịp đều như máy) trước đây có alert tầng 1 trong
@@ -195,7 +195,7 @@ cảnh báo 44 → 40 (mọi tấn công vào một tài khoản giờ đúng m�
 User-Agent 2 → 1). Tổng hợp giữ nguyên: **vững 10**, phụ thuộc hoàn cảnh 7, không cảnh báo 7, mơ hồ 1
 ([`incident-unification.md`](incident-unification.md)).
 
-## Cập nhật về sau– (CP5)
+## Cập nhật về sau- (CP5)
 
 Đo trọng số cho các luật RBA không đo được ([`rule-recalibration.md`](rule-recalibration.md)): 10 luật mạnh nay đủ **một
 mình** cảnh báo (trọng số 0,57, trần "một mình chỉ cảnh báo"). Trên 20 kịch bản, luật dẫn đầu của từng kịch bản chính là tín
@@ -212,12 +212,12 @@ Tổng hợp 25 hành vi: **vững 18** (+8), **phụ thuộc hoàn cảnh 3** (
 ([`Behavior-expansion-1.md`](behavior-expansion-1.md)) đo "vững" đúng định nghĩa giai đoạn I trên bộ kịch bản có nhãn
 (phát hiện nhờ chính tín hiệu ≥ 50% biến thể, báo nhầm của chính tín hiệu ≤ 1% lần thử hợp lệ): **14/18** hành vi đo được trên bộ dữ
 liệu là vững. Thay đổi so với CP5: **rải mật khẩu chậm** thành vững (điều kiện tỉ lệ thành công + hành động tối thiểu ở phạm vi IP);
-**đăng nhập dồn dập** thành vững (luật mới `success_burst`, ≥ 8 lần thành công/10 phút, kiểu `rapid_fire` 3–4 lần cũ không coi là tấn
+**đăng nhập dồn dập** thành vững (luật mới `success_burst`, ≥ 8 lần thành công/10 phút, kiểu `rapid_fire` 3-4 lần cũ không coi là tấn
 công); thêm hành vi **botnet phân tán cùng khu vực** (IP Việt Nam), vững (83%).
 
 Tổng hợp 26 hành vi: **vững 21**, **phụ thuộc hoàn cảnh 2** (nhiều quốc gia cùng lúc, proxy cùng nước), **không cảnh báo 2** (datacenter,
 VPN: cố ý), **mơ hồ có chủ đích 1**. "Dò mật khẩu một tài khoản" và "thành công sau chuỗi sai" vững theo định nghĩa gộp nhưng với riêng
-họ "quên mật khẩu" báo nhầm 11–14% (đếm số lần sai không phân biệt được).
+họ "quên mật khẩu" báo nhầm 11-14% (đếm số lần sai không phân biệt được).
 
 ## Cập nhật về sau
 
@@ -241,5 +241,5 @@ cảnh báo 2** (datacenter, VPN, một mình, cố ý), **mơ hồ có chủ đ
 ## Nguồn dữ liệu
 
 Mọi con số trong bảng lấy trực tiếp từ tài liệu đã dẫn: không tính lại riêng cho bảng này. `[Đo được thật]` nghĩa là
-có ít nhất một lần chạy qua chính pipeline thật (không phải suy luận từ thiết kế); ô để trống (`—`) ở cột cuối nghĩa
+có ít nhất một lần chạy qua chính pipeline thật (không phải suy luận từ thiết kế); ô để trống (`-`) ở cột cuối nghĩa
 là cơ chế tồn tại nhưng chưa có phép đo chuyên biệt bằng kịch bản mô phỏng (khác với luật không được kích hoạt).

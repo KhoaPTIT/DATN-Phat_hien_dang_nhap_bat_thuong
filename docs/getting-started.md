@@ -13,7 +13,7 @@ Mở app **Docker Desktop**, đợi tới khi icon cá voi hết loading (khoả
 30s-1 phút). Sau đó ở terminal bất kỳ:
 
 ```bash
-cd <thu-muc-du-an>
+cd <thư mục gốc repo>
 docker compose up -d
 docker ps
 ```
@@ -25,7 +25,7 @@ thêm rồi thử lại.
 ## Bước 2: Chạy backend (terminal 1)
 
 ```bash
-cd <thu-muc-du-an>\backend
+cd backend
 venv\Scripts\activate
 uvicorn app.main:app --reload --port 8000 --no-proxy-headers
 ```
@@ -39,7 +39,7 @@ Kiểm tra: mở `http://localhost:8000/health` phải thấy
 ## Bước 3: Chạy frontend (terminal 2, cửa sổ khác)
 
 ```bash
-cd <thu-muc-du-an>\frontend
+cd frontend
 npm run dev
 ```
 
@@ -67,7 +67,7 @@ vực quản trị, yêu cầu đăng nhập admin riêng ở `http://localhost:
 khoản admin, tạo bằng:
 
 ```bash
-cd <thu-muc-du-an>\backend
+cd backend
 venv\Scripts\activate
 python -m scripts.create_admin --username admin --password "MatKhauManh123!"
 ```
@@ -91,19 +91,19 @@ hiện tại (25 user, 924 bản ghi có nhãn) đã có sẵn trong Postgres, *
 cần chạy lại** trừ khi bạn muốn.
 
 ```bash
-cd <thu-muc-du-an>\backend
+cd backend
 venv\Scripts\activate
 python -m scripts.generate_labeled_anomalies --reset
 ```
 
-## Bước 5b: (Tuỳ chọn) Huấn luyện lại mô hình địa lý–thời gian (`ml_geo`, trước đây gọi là "tầng 3")
+## Bước 5b: (Tuỳ chọn) Huấn luyện lại mô hình địa lý-thời gian (`ml_geo`, trước đây gọi là "tầng 3")
 
 Model đã train sẵn và có trong git (`backend/ml/artifacts/isolation_forest.joblib`, `scaler.joblib`, `meta.json`, từ
 10/10/2026). Chỉ chạy lại 3 lệnh dưới khi muốn huấn luyện lại; nếu thiếu tệp, hệ thống tự tắt mô hình này một cách an toàn,
 không lỗi:
 
 ```bash
-cd <thu-muc-du-an>\backend
+cd backend
 venv\Scripts\activate
 python -m ml.generate_dataset --reset    # 40 user + 5 kiểu bất thường (nếu chưa có)
 python -m ml.extract_features             # trích đặc trưng
@@ -119,7 +119,7 @@ python -m ml.evaluate                     # (tuỳ chọn) xuất lại biểu �
 ký đặc trưng không khớp):
 
 ```bash
-cd <thu-muc-du-an>\backend
+cd backend
 venv\Scripts\activate
 python -m ml.check_env                # kiểm tra tìm thấy rba-dataset.zip chưa (xem docs/rba-data-card.md mục 7)
 python -m ml.rba.selection all        # ~15-20 phút — chọn đặc trưng + huấn luyện hybrid_cp2 -> ml/artifacts/rba/hybrid_cp2.joblib
@@ -136,7 +136,7 @@ Mở dashboard (Bước 4b) trước để xem cảnh báo hiện real-time, r�
 terminal khác:
 
 ```bash
-cd <thu-muc-du-an>\attack-sim
+cd attack-sim
 "..\backend\venv\Scripts\python.exe" demo_all.py                    # 7 kịch bản, Enter để sang kịch bản tiếp
 "..\backend\venv\Scripts\python.exe" brute_force.py --target user011  # hoặc từng script riêng — attack-sim/README.md
 ```
@@ -152,7 +152,7 @@ thật qua GeoIP, botnet, dò danh sách tài khoản, kẻ tấn công tinh vi.
 tính điểm phát hiện theo từng tầng và xuất báo cáo:
 
 ```bash
-cd <thu-muc-du-an>\backend
+cd backend
 venv\Scripts\activate
 python -m scripts.attack_scenario_runner   # ghi lại docs/attack-scenarios-v2.md
 ```
@@ -185,7 +185,7 @@ liệu ngẫu nhiên không hạt giống cố định nên số liệu có th�
 ## Chạy test
 
 ```bash
-cd <thu-muc-du-an>\backend
+cd backend
 venv\Scripts\activate
 pytest -q
 ```

@@ -1,4 +1,4 @@
-"""App/detection/model_registry.py: tự đăng ký (idempotent), an toàn khi thiếu artifact, không sập khi DB lỗi."""
+"""Tự đăng ký mô hình (idempotent), an toàn khi thiếu artifact hoặc DB lỗi."""
 
 from app.detection import model_registry
 from app.models import ModelRegistryEntry
@@ -9,7 +9,7 @@ def test_ensure_registered_creates_an_active_row_pointing_at_the_real_artifacts(
     assert entry is not None
     assert entry.name == model_registry.HYBRID_NAME and entry.version == model_registry.HYBRID_VERSION
     assert entry.is_active is True and entry.artifact_path == str(model_registry._ARTIFACT_PATH)
-    assert entry.feature_signature  # không rỗng
+    assert entry.feature_signature
 
 
 def test_ensure_registered_is_idempotent(db_session):
@@ -40,4 +40,4 @@ def test_ensure_registered_swallows_db_errors(db_session, monkeypatch):
         raise RuntimeError("DB hỏng")
 
     monkeypatch.setattr(model_registry, "get_active", boom)
-    assert model_registry.ensure_registered(db_session) is None  # không raise ra ngoài
+    assert model_registry.ensure_registered(db_session) is None

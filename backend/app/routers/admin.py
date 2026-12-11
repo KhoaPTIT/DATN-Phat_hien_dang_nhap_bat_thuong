@@ -1,12 +1,4 @@
-"""POST /admin/login, đăng nhập quản trị viên.
-
-Hoàn toàn tách biệt khỏi POST /login (web app mẫu): bảng `admins` riêng,
-không có logic detection/log login_events cho luồng này (đây là backend
-office, không phải mục tiêu giám sát).
-
-cửa này tự bảo vệ, giới hạn số lần sai theo IP và theo tài khoản (khoá thông minh tách IP quen/IP lạ), khoá tạm 15 phút, ghi
-vết mọi lần thử, bcrypt chạy cả khi tên không tồn tại (`app/admin_guard.py`). `GET /admin/login-attempts` cho quản trị viên xem lại.
-"""
+"""Đăng nhập quản trị viên, tách biệt khỏi `POST /login` và không qua pipeline phát hiện."""
 
 from datetime import datetime, timezone
 

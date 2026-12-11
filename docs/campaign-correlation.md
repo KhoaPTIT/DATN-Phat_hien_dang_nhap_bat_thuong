@@ -1,8 +1,8 @@
 # Tương quan chiến dịch
 
-> **Ghi chép theo thời điểm**: mô tả và số đo lúc đó, giữ để truy vết; hệ thống đã thay đổi ở các MR sau (đến). Bản hiện hành: [`architecture.md`](architecture.md) · mục lục tài liệu: [`README.md`](README.md).
+> **Ghi chép theo thời điểm**: mô tả thiết kế và số đo tại thời điểm thực hiện; hệ thống đã thay đổi sau đó. Bản hiện hành: [`architecture.md`](architecture.md) · mục lục: [`README.md`](README.md).
 
-Kiểm chứng thuật toán nối-theo-đồ-thị (`app/detection/campaign_correlation.py`) trên **141 ATO thật** của RBA (không phải kẻ tấn công mô phỏng, vẫn là dữ liệu tổng hợp theo Wiefling et al., xem project_rba_dataset.md). Mã nguồn báo cáo: [`ml/rba/campaign_correlation_eval.py`](../backend/ml/rba/campaign_correlation_eval.py).
+Kiểm chứng thuật toán nối-theo-đồ-thị (`app/detection/campaign_correlation.py`) trên **141 ATO thật** của RBA (không phải kẻ tấn công mô phỏng, vẫn là dữ liệu tổng hợp theo Wiefling et al., xem [`rba-data-card.md`](rba-data-card.md)). Mã nguồn báo cáo: [`ml/rba/campaign_correlation_eval.py`](../backend/ml/rba/campaign_correlation_eval.py).
 
 ## Mức trần: hạ tầng có được tái sử dụng qua nhiều nạn nhân không?
 

@@ -1,8 +1,7 @@
-"""Kiểm tra phần thuần (tính toán số đo, viết báo cáo) của scripts/alert_intelligence_sim.py bằng ScenarioResult
-tự dựng, không gọi `run_simulation()`/`_wire()` thật: `_wire()` trỏ thẳng `app.detection.pipeline.SessionLocal` và
-`app.detection.rate_counter.redis_client` vào state dùng CHUNG cho cả tiến trình (không qua fixture `monkeypatch` nên
-không tự hoàn tác), chạy trong cùng tiến trình pytest với các test khác sẽ làm rò rỉ state đó sang test chạy sau. Chạy
-kịch bản thật: `python -m scripts.alert_intelligence_sim` (độc lập, xem docs/alert-intelligence-v2.md kết quả đã ghi)."""
+"""Kiểm tra phần tính số đo và viết báo cáo của scripts/alert_intelligence_sim.py bằng ScenarioResult tự dựng.
+
+Không gọi `_wire()` thật vì nó trỏ pipeline và Redis toàn cục vào trạng thái riêng của script.
+"""
 
 from scripts.alert_intelligence_sim import ScenarioResult, SimReport, build_payload, render
 
@@ -23,10 +22,10 @@ def test_reduction_and_accuracy_are_computed_only_from_scenarios_that_actually_a
 
     assert report.total_raw_incidents == 6 and report.total_alerts_created == 2
     assert report.alert_reduction_pct == 100.0 * (1 - 2 / 6)
-    assert len(report.family_scenarios) == 3  # 3 kịch bản có nhãn (không tính đối chứng âm)
-    assert len(report.alerted_family_scenarios) == 2  # nhưng chỉ 2 trong số đó thực sự có alert
+    assert len(report.family_scenarios) == 3  # 3 kịch bản có nhãn, không tính đối chứng âm
+    assert len(report.alerted_family_scenarios) == 2  # chỉ 2 kịch bản có alert
     assert report.detection_rate_pct == 100.0 * 2 / 3
-    assert report.family_accuracy_pct == 100.0  # cả 2 kịch bản có alert đều gán đúng, "khong_vuot_nguong" không kéo tụt số này
+    assert report.family_accuracy_pct == 100.0  # "khong_vuot_nguong" không kéo tụt số này
     assert report.false_positive_scenarios == []
 
 
@@ -37,8 +36,8 @@ def test_a_wrong_family_on_an_alerted_scenario_lowers_accuracy_but_not_detection
             _r("sai_ho", "Đoán và dò mật khẩu", raw=1, alerts_created=1, predicted_families=["Danh tiếng hạ tầng"]),  # có alert nhưng sai họ
         ]
     )
-    assert report.detection_rate_pct == 100.0  # cả 2 đều vượt ngưỡng
-    assert report.family_accuracy_pct == 50.0  # nhưng chỉ 1/2 đúng họ
+    assert report.detection_rate_pct == 100.0
+    assert report.family_accuracy_pct == 50.0  # chỉ 1/2 đúng họ
 
 
 def test_a_false_positive_on_a_benign_scenario_is_reported_separately_not_folded_into_family_accuracy():
@@ -48,7 +47,7 @@ def test_a_false_positive_on_a_benign_scenario_is_reported_separately_not_folded
             _r("binh_thuong_nhung_bao_nham", None, raw=1, alerts_created=1, predicted_families=["đăng nhập bất thường"]),
         ]
     )
-    assert report.family_accuracy_pct == 100.0  # đối chứng âm không có expected_family nên không lẫn vào mẫu này
+    assert report.family_accuracy_pct == 100.0  # đối chứng âm không có expected_family
     assert [s.name for s in report.false_positive_scenarios] == ["binh_thuong_nhung_bao_nham"]
 
 

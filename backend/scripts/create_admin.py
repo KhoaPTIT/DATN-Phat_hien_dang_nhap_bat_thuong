@@ -1,8 +1,8 @@
-"""Tạo tài khoản admin, chưa có UI đăng ký, dùng script này.
+r"""Tạo tài khoản quản trị.
 
 Chạy:
     cd backend
-    venv\\Scripts\\python.exe -m scripts.create_admin --username admin --password "MatKhauManh123!"
+    venv\Scripts\python.exe -m scripts.create_admin --username admin --password "MatKhauManh123!"
 """
 
 from __future__ import annotations

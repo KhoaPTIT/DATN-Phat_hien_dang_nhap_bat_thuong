@@ -1,4 +1,4 @@
-"""Bộ chuyển đổi RBA cho replay rule engine: đọc đúng cột, sắp thứ tự, xử lý tên không tồn tại, lọc khoảng thời gian, dòng lệnh."""
+"""Bộ chuyển đổi RBA cho replay: đọc đúng cột, sắp thứ tự, giữ riêng tên không tồn tại, lọc thời gian."""
 
 import json
 from datetime import datetime, timezone
@@ -56,7 +56,7 @@ def test_rows_come_back_in_time_order_with_exact_timestamps_and_types(tiny):
 
 def test_the_catch_all_user_becomes_an_unknown_account_with_a_unique_name_per_attempt(tiny):
     ghost = list(rule_replay.rba_attempts(tiny, sort=True))[1]
-    assert ghost.user_key is None and not ghost.user_exists and ghost.username == "?1"  # tên riêng theo row_id: không gộp mọi tên không tồn tại làm một
+    assert ghost.user_key is None and not ghost.user_exists and ghost.username == "?1"  # tên riêng theo row_id, không gộp mọi tên không tồn tại làm một
     assert ghost.asn is None and ghost.device_type is None and ghost.user_agent is None and ghost.success is False
 
 
@@ -92,7 +92,7 @@ def test_missing_parquet_gives_a_helpful_error(tmp_path):
 
 
 def test_an_enumerating_attack_ip_is_caught_because_unknown_names_are_kept_distinct(tmp_path):
-    """RBA gộp mọi tên không tồn tại vào một user_id; nếu adapter giữ nguyên thì `username_enumeration` không bao giờ thấy 8 tên khác nhau."""
+    """RBA gộp mọi tên không tồn tại vào một user_id; giữ nguyên thì `username_enumeration` không bao giờ thấy 8 tên khác nhau."""
     rows = [row(i, f"2020-03-01 12:00:{i:02d}", user_id=RBA_CATCHALL_USER_ID, ip="6.6.6.6", success=False, attack=True) for i in range(10)]
     rows += [row(100 + i, f"2020-03-01 12:01:{i:02d}", user_id=5, ip="10.0.0.2", success=i == 3) for i in range(4)]  # người dùng thật, một lần gõ nhầm
     report = replay(rule_replay.rba_attempts(write(tmp_path, rows)), source="tiny")
@@ -112,7 +112,7 @@ def test_unknown_names_can_share_one_name_per_ip_as_the_opposite_bound(tmp_path)
 
     shared = replay(iter(per_ip), source="tiny")
     assert shared.rules["username_enumeration"].tally.hits == 0  # chỉ một tên giả mỗi IP: không thể "dò nhiều tên"
-    assert shared.rules["brute_force"].tally.hits == 6  # nhưng 10 lần sai cùng một tên giả trong 10 giây: lần thứ 5..10
+    assert shared.rules["brute_force"].tally.hits == 6  # 10 lần sai cùng một tên giả trong 10 giây: khớp từ lần thứ 5
     per_attempt = replay(rule_replay.rba_attempts(path), source="tiny")
     assert per_attempt.rules["username_enumeration"].tally.hits == 3 and per_attempt.rules["brute_force"].tally.hits == 0
 

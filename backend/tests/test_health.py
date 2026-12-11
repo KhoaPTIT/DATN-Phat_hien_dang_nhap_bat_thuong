@@ -1,8 +1,4 @@
-"""Kiểm tra nhiệm vụ 1.3, backend chạy được và báo đúng trạng thái kết nối DB.
-
-dùng DB SQLite của fixture `client`/`db_session` (vá `app.main.SessionLocal`). Trước đây test này dựng TestClient
-riêng ở cấp module và gọi thẳng Postgres dev, cần Docker đang chạy, trái với cam kết của conftest; lưới an toàn
-(`never_touch_dev_services`) chặn mọi kết nối tới Postgres dev nên lộ ra."""
+"""Backend chạy được và báo đúng trạng thái kết nối DB."""
 
 
 def test_health_returns_200_and_connected(client):

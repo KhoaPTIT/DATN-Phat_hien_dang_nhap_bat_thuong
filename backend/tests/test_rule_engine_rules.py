@@ -1,4 +1,4 @@
-"""Từng luật của rule engine v2: ca dương (phải báo) và ca âm (không được báo) trên dữ liệu tổng hợp nhỏ, chạy qua RuleEngine thật."""
+"""Ca dương và ca âm cho từng luật của rule engine v2, chạy qua RuleEngine thật."""
 
 import random
 
@@ -30,24 +30,24 @@ def hit(result, rule_id):
     return result.by_rule()[rule_id]
 
 
-# ------------------------------------------------------------------------------------------------ brute_force
+# brute_force
 
 
 def test_brute_force_fires_from_the_threshold_within_the_window():
     results = run(RuleEngine(), [make(i * 10, ip=f"10.0.0.{i}") for i in range(6)])  # 6 lần sai vào alice, mỗi lần một IP khác
-    assert fired(results, "brute_force") == [4, 5]  # từ lần sai thứ 5, như luật gốc (báo ở mỗi lần sai từ ngưỡng)
+    assert fired(results, "brute_force") == [4, 5]  # báo ở mỗi lần sai từ lần thứ 5
     first = hit(results[4], "brute_force")
-    assert first.message == "Dò mật khẩu 'alice': 5 lần sai/5 phút (ngưỡng 5)."  # đúng chuỗi của pipeline hiện tại
+    assert first.message == "Dò mật khẩu 'alice': 5 lần sai/5 phút (ngưỡng 5)."
     assert (first.severity, first.mode, first.techniques) == ("high", "enforce", ("T1110.001",)) and first.evidence["fails"] == 5
 
 
 def test_brute_force_ignores_slow_scattered_or_successful_attempts():
     assert fired(run(RuleEngine(), [make(i * 10) for i in range(4)]), "brute_force") == []  # 4 lần: chưa đủ
     assert fired(run(RuleEngine(), [make(i * 90) for i in range(5)]), "brute_force") == []  # 5 lần nhưng trải 6 phút: cửa sổ 5 phút chỉ còn 4
-    assert fired(run(RuleEngine(), [make(t) for t in (0, 75, 150, 225, 300)]), "brute_force") == []  # lần đầu cách đúng 300 giây: không tính (cửa sổ mở)
+    assert fired(run(RuleEngine(), [make(t) for t in (0, 75, 150, 225, 300)]), "brute_force") == []  # lần đầu cách đúng 300 giây không được tính (cửa sổ mở)
     assert fired(run(RuleEngine(), [make(i, username="alice") for i in range(3)] + [make(i + 3, username="bob") for i in range(3)]), "brute_force") == []
     mixed = [make(i, success=(i % 2 == 0)) for i in range(10)]  # 5 sai xen 5 đúng
-    assert fired(run(RuleEngine(), mixed), "brute_force") == [9]  # chỉ đủ 5 lần sai ở lần thứ 10; nếu đếm cả thành công thì đã báo từ lần thứ 5
+    assert fired(run(RuleEngine(), mixed), "brute_force") == [9]  # đếm cả thành công thì đã báo từ lần thứ 5
     assert fired(run(RuleEngine(), [make(i, success=True) for i in range(20)]), "brute_force") == []
 
 
@@ -56,7 +56,7 @@ def test_brute_force_counts_unknown_usernames_like_the_original_rule():
     assert fired(results, "brute_force") == [4]
 
 
-# ------------------------------------------------------------------------------------------------ credential_stuffing
+# credential_stuffing
 
 
 def test_credential_stuffing_fires_for_many_usernames_from_one_ip():
@@ -64,7 +64,7 @@ def test_credential_stuffing_fires_for_many_usernames_from_one_ip():
     results = run(RuleEngine(), attacker)
     assert fired(results, "credential_stuffing") == [9]
     found = hit(results[9], "credential_stuffing")
-    assert found.message == "IP 9.9.9.9 thử 5 tài khoản khác nhau, 10 lần sai/5 phút (ngưỡng 5 TK / 10 lần)."  # đúng chuỗi của pipeline hiện tại
+    assert found.message == "IP 9.9.9.9 thử 5 tài khoản khác nhau, 10 lần sai/5 phút (ngưỡng 5 TK / 10 lần)."
     assert found.techniques == ("T1110.004",) and found.evidence["scope"] == "ip" and found.evidence["distinct_users"] == 5
 
 
@@ -78,7 +78,7 @@ def test_credential_stuffing_needs_many_usernames_and_many_failures():
 
 
 def test_credential_stuffing_is_skipped_when_the_ip_mostly_succeeds():
-    """Nhiều người dùng thật sau một cổng NAT: cùng số lần sai nhưng thành công chiếm đa số → không phải nhồi thông tin."""
+    """Nhiều người dùng thật sau một NAT: cùng số lần sai nhưng thành công chiếm đa số thì không phải nhồi thông tin."""
     office = [make(i, username=f"staff{i}", ip="8.8.4.4", success=True) for i in range(25)]
     attacker_like = [make(30 + i * 2, username=f"user{i % 5}", ip="8.8.4.4") for i in range(10)]
     results = run(RuleEngine(), office + attacker_like)
@@ -107,7 +107,7 @@ def test_credential_stuffing_halves_its_thresholds_when_user_agents_rotate():
     assert fired(run(RuleEngine(), burst(["UA-A"])), "credential_stuffing") == []  # cùng số lần sai nhưng một UA: chưa đủ ngưỡng gốc
 
 
-# ------------------------------------------------------------------------------------------------ password_spray_slow
+# password_spray_slow
 
 
 def test_slow_password_spray_is_caught_across_many_accounts():
@@ -117,7 +117,7 @@ def test_slow_password_spray_is_caught_across_many_accounts():
     found = hit(results[14], "password_spray_slow")
     assert found.techniques == ("T1110.003",) and found.evidence["distinct_users"] == 15 and found.evidence["fails_last_hour"] == 2
     assert "rải mật khẩu" in found.message
-    assert fired(results, "credential_stuffing") == [] and fired(results, "brute_force") == []  # luật nhanh không bắt được: đúng là "chậm"
+    assert fired(results, "credential_stuffing") == [] and fired(results, "brute_force") == []  # luật nhanh không bắt được
 
 
 def test_password_spray_needs_many_accounts_few_tries_each_and_a_slow_rate():
@@ -125,7 +125,7 @@ def test_password_spray_needs_many_accounts_few_tries_each_and_a_slow_rate():
     heavy = [make(k * 30, username=f"user{u}", ip="4.4.4.6") for k, (u, _) in enumerate((u, r) for u in range(15) for r in range(6))]  # dồn 6 lần vào từng tài khoản (quá 3 lần/tài khoản)
     assert fired(run(RuleEngine(), heavy), "password_spray_slow") == []
     fast = run(RuleEngine(), [make(i * 20, username=f"user{i}", ip="4.4.4.7") for i in range(130)])  # 3 lần/phút: sau ~2 giờ nhanh
-    assert fired(fast, "password_spray_slow") and 129 not in fired(fast, "password_spray_slow")  # đủ nhanh (>120 lần/giờ) thì ngừng coi là "chậm"
+    assert fired(fast, "password_spray_slow") and 129 not in fired(fast, "password_spray_slow")  # đủ nhanh (>120 lần/giờ) thì không coi là chậm
 
 
 def test_password_spray_also_works_per_asn():
@@ -136,7 +136,7 @@ def test_password_spray_also_works_per_asn():
 
 
 def test_password_spray_skips_an_office_nat_where_most_attempts_succeed():
-    """NAT văn phòng lớn, 20 nhân viên mỗi người gõ sai một lần rồi vào được: đúng dáng rải mật khẩu nhưng tỉ lệ thành công 50%."""
+    """NAT văn phòng 20 người mỗi người sai một lần rồi vào được: tỉ lệ thành công 50% nên không phải rải mật khẩu."""
     office = []
     for i in range(20):
         office += [make(i * 1500, username=f"staff{i}", ip="5.5.5.5"), make(i * 1500 + 30, username=f"staff{i}", ip="5.5.5.5", success=True)]
@@ -146,7 +146,7 @@ def test_password_spray_skips_an_office_nat_where_most_attempts_succeed():
 
 
 def test_wide_asn_scope_findings_are_evidence_that_never_forces_a_minimum_action():
-    """Phạm vi ASN (cả một nhà mạng) của nhồi thông tin / rải mật khẩu không được ép hành động tối thiểu; phạm vi IP vẫn ép."""
+    """Phạm vi ASN của nhồi thông tin/rải mật khẩu không ép hành động tối thiểu; phạm vi IP vẫn ép."""
     stuffing_asn = run(RuleEngine(), [make(i, username=f"u{i % 25}", ip=f"10.1.0.{i % 8}", asn=64500) for i in range(40)])
     assert hit(stuffing_asn[39], "credential_stuffing").forces is False
     spray_asn = run(RuleEngine(), [make(i * 900, username=f"user{i}", ip=f"6.6.{i // 200}.{i % 200}", asn=64501) for i in range(60)])
@@ -155,7 +155,7 @@ def test_wide_asn_scope_findings_are_evidence_that_never_forces_a_minimum_action
     assert hit(stuffing_ip[9], "credential_stuffing").forces is True
 
 
-# ------------------------------------------------------------------------------------------------ OTP, khoá, nhiều tài khoản
+# OTP, khoá, nhiều tài khoản
 
 
 def test_otp_guessing_fires_once_two_codes_worth_of_wrong_otps_are_recorded():
@@ -210,12 +210,12 @@ def test_multi_account_success_ignores_an_office_ip_people_already_use_and_peopl
     _accounts_with_home(wifi, 6, ua=lambda k: f"UA{k}")  # wifi hội nghị: IP lạ nhưng máy của chính mình
     later = run(wifi, [make(1000 + k, username=f"user{k}", success=True, ip="5.6.7.8", user_agent=f"UA{k}") for k in range(6)])
     assert fired(later, "multi_account_success") == []
-    fresh = RuleEngine()  # tài khoản chưa từng thành công: lần đầu của ai cũng "lạ", không tính
+    fresh = RuleEngine()  # tài khoản chưa từng thành công: lần đầu của ai cũng lạ
     first = run(fresh, [make(k, username=f"new{k}", success=True, ip="5.6.7.8", user_agent="AttackerTool/1.0") for k in range(6)])
     assert fired(first, "multi_account_success") == []
 
 
-# ------------------------------------------------------------------------------------------------ success_burst
+# success_burst
 
 
 def test_success_burst_fires_from_the_eighth_success_within_ten_minutes():
@@ -232,7 +232,7 @@ def test_success_burst_ignores_a_few_relogins_slow_logins_failures_and_unknown_n
     assert fired(run(RuleEngine(), [make(i * 10, success=True, exists=False) for i in range(12)]), "success_burst") == []
 
 
-# ------------------------------------------------------------------------------------------------ distributed_bruteforce
+# distributed_bruteforce
 
 
 def test_distributed_bruteforce_sees_one_account_attacked_from_many_ips():
@@ -249,7 +249,7 @@ def test_distributed_bruteforce_needs_both_many_failures_and_many_ips():
     assert fired(run(RuleEngine(), [make(i * 1300, ip=f"3.3.6.{i % 5}") for i in range(8)]), "distributed_bruteforce") == []  # trải quá 1 giờ: cửa sổ chỉ còn ~3 lần
 
 
-# ------------------------------------------------------------------------------------------------ username_enumeration
+# username_enumeration
 
 
 def test_username_enumeration_counts_unknown_usernames_from_one_ip():
@@ -269,7 +269,7 @@ def test_username_enumeration_ignores_real_accounts_repeated_names_and_slow_prob
     assert fired(run(RuleEngine(), ok), "username_enumeration") == []  # chỉ tính lần thất bại
 
 
-# ------------------------------------------------------------------------------------------------ success_after_failures
+# success_after_failures
 
 
 def test_success_after_a_failure_streak_is_flagged_even_from_other_ips():
@@ -292,7 +292,7 @@ def test_success_after_failures_needs_enough_recent_failures_of_the_same_account
     assert fired(unknown, "success_after_failures") == [] and "success_after_failures" in unknown[-1].skipped  # tên bịa: bỏ qua vì thiếu tài khoản
 
 
-# ------------------------------------------------------------------------------------------------ bot_user_agent, scripted_client
+# bot_user_agent, scripted_client
 
 
 def test_bot_user_agent_follows_the_parsed_device_type():
@@ -320,7 +320,7 @@ def test_scripted_client_ignores_real_browsers_and_android_apps():
         "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.1 Safari/605.1.15",
         "Mozilla/5.0 (iPhone; CPU iPhone OS 17_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.1 Mobile/15E148 Safari/604.1",
         "Mozilla/5.0 (X11; Linux x86_64; rv:121.0) Gecko/20100101 Firefox/121.0",
-        "okhttp/4.12.0",  # thư viện của ứng dụng Android thật: cố ý không nằm trong danh sách
+        "okhttp/4.12.0",  # thư viện của ứng dụng Android thật, cố ý không nằm trong danh sách
     ]
     assert all(fired(run(RuleEngine(), [make(0, user_agent=agent)]), "scripted_client") == [] for agent in real)
 
@@ -334,13 +334,13 @@ def test_scripted_client_treats_a_missing_user_agent_as_suspicious_unless_config
 
 
 def test_the_attack_simulation_scripts_are_recognised_by_their_default_user_agent():
-    """attack-sim/*.py dùng httpx.Client() không đặt User-Agent: mặc định là 'python-httpx/<phiên bản>'."""
+    """attack-sim/*.py dùng User-Agent mặc định 'python-httpx/<phiên bản>'."""
     agent = httpx.Client().headers["user-agent"]
     assert agent.startswith("python-httpx/")
     assert fired(run(RuleEngine(), [make(0, user_agent=agent)]), "scripted_client") == [0]
 
 
-# ------------------------------------------------------------------------------------------------ ua_rotation, regular_rhythm
+# ua_rotation, regular_rhythm
 
 
 def test_user_agent_rotation_from_one_failing_ip():
@@ -377,7 +377,7 @@ def test_regular_rhythm_ignores_human_jitter_slow_cadence_and_short_histories():
     assert fired(run(RuleEngine(), [make(i * 2.0, username=f"user{i}", ip="1.8.8.11") for i in range(9)]), "regular_rhythm") == []  # mới 9 mẫu
 
 
-# ------------------------------------------------------------------------------------------------ impossible_travel
+# impossible_travel
 
 
 def travel_pair(second_at, second_geo, first_success=True, second_success=True, first_geo=HANOI):
@@ -393,12 +393,12 @@ def test_impossible_travel_flags_a_jump_of_thousands_of_km_in_minutes():
     assert found.message.startswith("Cách ") and "km chỉ sau 10.0 phút" in found.message and found.message.endswith("ngưỡng 900).")
     assert found.evidence["previous_latitude"] == HANOI[0] and found.evidence["previous_longitude"] == HANOI[1] and found.evidence["speed_kmh"] > 900
     assert found.techniques == ("T1078",) and found.severity == "high"
-    assert fired(travel_pair(600, NEW_YORK, first_success=False, second_success=False), "impossible_travel") == [1]  # luật gốc so với lần thử trước bất kể kết quả
+    assert fired(travel_pair(600, NEW_YORK, first_success=False, second_success=False), "impossible_travel") == [1]  # so với lần thử trước bất kể kết quả
 
 
 def test_impossible_travel_accepts_plausible_trips_and_missing_data():
     assert fired(travel_pair(600, (21.05, 105.83)), "impossible_travel") == []  # cách vài km
-    assert fired(travel_pair(24 * 3600, NEW_YORK), "impossible_travel") == []  # ~13.000 km trong 24 giờ ≈ 540 km/h: máy bay dân dụng đi được
+    assert fired(travel_pair(24 * 3600, NEW_YORK), "impossible_travel") == []  # ~13.000 km trong 24 giờ ≈ 540 km/h: máy bay đi được
     assert fired(travel_pair(0, NEW_YORK), "impossible_travel") == []  # cùng thời điểm: không kết luận
     no_geo = travel_pair(600, None)
     assert fired(no_geo, "impossible_travel") == [] and "impossible_travel" in no_geo[1].skipped  # thiếu toạ độ: bỏ qua, không báo nhầm
@@ -417,7 +417,7 @@ def test_impossible_travel_speed_limit_is_configurable():
         RuleConfig.from_dict({"rules": {"impossible_travel": {"params": {"max_speed_kmh": 30_000.0}}}})  # cấu hình vô lý bị chặn ngay khi nạp
 
 
-# ------------------------------------------------------------------------------------------------ multi_context_simultaneous, country_hop
+# multi_context_simultaneous, country_hop
 
 
 def test_two_countries_within_minutes_is_flagged_on_the_second_login():
@@ -450,7 +450,7 @@ def test_country_hop_counts_countries_touching_one_username_in_a_day_and_starts_
     assert fired(run(RuleEngine(), [make(i * 60, country="VN") for i in range(10)]), "country_hop") == []
 
 
-# ------------------------------------------------------------------------------------------------ dormant_account_login
+# dormant_account_login
 
 
 DAY = 86_400
@@ -489,7 +489,7 @@ def test_recent_accounts_failures_and_first_logins_are_not_dormant():
     assert fired(only_failures, "dormant_account_login") == []  # chưa từng có lần thành công nào để "ngủ đông"
 
 
-# ------------------------------------------------------------------------------------------------ rare_network_login
+# rare_network_login
 
 
 def engine_with_stats(total, per_asn, config=None):
@@ -512,7 +512,7 @@ def test_login_from_a_network_nobody_else_uses_is_flagged_in_shadow_mode():
 
 
 def test_rare_network_needs_enough_global_data_a_success_and_an_asn():
-    small = engine_with_stats(5_000, {100: 5_000})  # dưới min_total: ASN nào cũng "hiếm" nên luật chưa có hiệu lực
+    small = engine_with_stats(5_000, {100: 5_000})  # dưới min_total thì ASN nào cũng hiếm nên luật chưa có hiệu lực
     assert fired([small.evaluate(make(1, success=True, asn=999))], "rare_network_login") == []
     engine = engine_with_stats(30_000, {100: 30_000})
     assert fired([engine.evaluate(make(1, success=False, asn=999))], "rare_network_login") == []  # thất bại: chưa vào được tài khoản
@@ -528,7 +528,7 @@ def test_rare_network_threshold_is_configurable():
     assert fired([engine.evaluate(make(1, success=True, asn=200))], "rare_network_login") == [0]  # 0,033% ≤ 0,1%
 
 
-# ------------------------------------------------------------------------------------------------ tor / datacenter / vpn / blocklist
+# tor / datacenter / vpn / blocklist
 
 
 def intel():
@@ -559,7 +559,7 @@ def test_datacenter_and_vpn_ranges_are_flagged_in_shadow_mode():
 
 
 def test_anonymizer_new_device_needs_an_anonymizing_ip_and_a_device_new_to_an_account_with_history():
-    """Luật kết hợp: Tor/VPN/datacenter và thiết bị chưa từng đăng nhập thành công vào tài khoản (đã có lịch sử)."""
+    """Cần IP ẩn danh và thiết bị chưa từng thành công với tài khoản đã có lịch sử."""
     engine = RuleEngine(intel=intel())
     engine.evaluate(make(0, success=True, ip="113.160.1.1", user_agent="Home browser"))  # lịch sử: alice ở nhà, máy quen
     vpn = hit(engine.evaluate(make(10, success=True, ip="185.159.157.200", user_agent="Attacker browser")), "anonymizer_new_device")
@@ -571,7 +571,7 @@ def test_anonymizer_new_device_needs_an_anonymizing_ip_and_a_device_new_to_an_ac
     assert "anonymizer_new_device" not in own_device.by_rule() and "vpn_ip" in own_device.by_rule()  # người dùng VPN bằng máy của mình
     assert "anonymizer_new_device" not in engine.evaluate(make(50, success=True, ip="113.160.1.2", user_agent="New phone")).by_rule()  # IP thường
     fresh = RuleEngine(intel=intel()).evaluate(make(0, username="newbie", success=True, ip="185.159.157.200", user_agent="X"))
-    assert "anonymizer_new_device" not in fresh.by_rule()  # chưa có lịch sử: lần đầu của ai cũng "thiết bị mới"
+    assert "anonymizer_new_device" not in fresh.by_rule()  # chưa có lịch sử thì lần đầu của ai cũng là thiết bị mới
 
 
 def test_reputation_rules_are_skipped_without_their_lists():

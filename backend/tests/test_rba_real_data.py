@@ -1,9 +1,4 @@
-"""Kiểm tra các bất biến trên mẫu RBA thật (backend/ml/data/rba/rba_sample.parquet).
-
-Tự bỏ qua nếu chưa chạy `python -m ml.rba.etl` và `python -m ml.rba.sample` (file dữ liệu ~1GB
-không nằm trong git). Đây là bằng chứng cho điều kiện "Xong khi": không IP tấn công nào
-trùng giữa tập huấn luyện và các tập đánh giá.
-"""
+"""Bất biến trên mẫu RBA thật; tự bỏ qua nếu chưa chạy `ml.rba.etl` và `ml.rba.sample`."""
 
 import pyarrow.parquet as pq
 import pytest
@@ -63,4 +58,4 @@ def test_weights_restore_a_realistic_attack_share(df):
     test = df[df["partition"] == "test"]
     raw_share = test["is_attack_ip"].mean()
     weighted_share = (test["weight"] * test["is_attack_ip"]).sum() / test["weight"].sum()
-    assert weighted_share > 3 * raw_share  # giữ 15% IP tấn công -> trọng số ~6,7 phục hồi tỉ lệ
+    assert weighted_share > 3 * raw_share  # giữ 15% IP tấn công nên trọng số ~6,7

@@ -1,5 +1,4 @@
-"""App/detection/campaign_correlation.py: nối theo (cùng IP hoặc cùng ASN) trong `window`, thành phần liên
-thông qua Union-Find. Kiểm chứng trên 141 ATO thật của RBA: tests/test_rba_campaign_correlation_eval.py."""
+"""Tương quan chiến dịch: nối theo cùng IP hoặc ASN trong `window`, gom thành phần liên thông."""
 
 from datetime import timedelta
 
@@ -34,15 +33,14 @@ def test_sharing_the_same_ip_but_outside_the_window_are_different_campaigns():
 
 
 def test_missing_ip_or_asn_never_matches_by_coincidence():
-    """Hai node cùng thiếu ASN (None) không được coi là 'cùng ASN', None không phải một giá trị hạ tầng."""
+    """Thiếu ASN (None) không được coi là cùng ASN."""
     nodes = [CorrelationNode(1, 0.0, None, None), CorrelationNode(2, DAY, None, None)]
     result = correlate(nodes, window=WINDOW_7D)
     assert result[1] != result[2]
 
 
 def test_a_chain_bridges_two_events_that_share_nothing_directly():
-    """A-B cùng IP (gần nhau), B-C cùng ASN (gần nhau), A và C không có điểm chung trực tiếp và A rất xa C về thời
-    gian, nhưng vẫn phải cùng chiến dịch nhờ bắc cầu qua B."""
+    """A-B cùng IP, B-C cùng ASN: A và C vẫn cùng chiến dịch nhờ bắc cầu qua B."""
     a = CorrelationNode(1, 0.0, "1.1.1.1", 100)
     b = CorrelationNode(2, DAY, "1.1.1.1", 200)
     c = CorrelationNode(3, 2 * DAY, "9.9.9.9", 200)

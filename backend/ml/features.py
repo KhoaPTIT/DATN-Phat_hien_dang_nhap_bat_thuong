@@ -1,17 +1,6 @@
-"""Trích xuất đặc trưng hành vi cho ML tầng 3.
+"""Đặc trưng hành vi cho mô hình địa lý-thời gian (tầng 3).
 
-8 đặc trưng, phần lớn tái sử dụng chính tín hiệu đã có ở tầng 2
-(app/detection/baseline.py, luật tầng 1 cũ), khác biệt cốt lõi:
-tầng 2 gán trọng số thủ công cho từng tín hiệu (mục 4.2), tầng 3 để mô hình
-tự học cách kết hợp (kể cả tương tác phi tuyến giữa các tín hiệu) từ dữ
-liệu, không cần con người chọn ngưỡng tay, đây là phần so sánh chính ở
-docs/ml-evaluation.md.
-
-QUAN trọng, tránh rò rỉ dữ liệu tương lai (data leakage): mọi đặc trưng
-chỉ được tính từ lịch sử trước thời điểm đăng nhập hiện tại. `UserHistoryState`
-mô phỏng đúng những gì hệ thống "biết" tại thời điểm đó, dùng được cả khi
-trích xuất offline từ dữ liệu lịch sử (ml/extract_features.py) lẫn khi tính
-real-time (app/detection/ml_model.py), đảm bảo train và suy luận nhất quán.
+Đặc trưng chỉ dùng lịch sử trước sự kiện; bản offline và bản realtime phải cho cùng kết quả.
 """
 
 from __future__ import annotations
@@ -35,14 +24,13 @@ FEATURE_NAMES = [
     "distance_km_from_home",
 ]
 
-# Giá trị mặc định khi user chưa có lịch sử (lần đăng nhập đầu tiên), coi
-# như "đã lâu không đăng nhập", không có gì để so deviation/distance.
+# Giá trị mặc định khi chưa có lịch sử: coi như đã lâu không đăng nhập.
 _NO_HISTORY_MINUTES_SINCE_LAST = 24 * 60.0
 
 
 @dataclass
 class UserHistoryState:
-    """Trạng thái tích luỹ của 1 user, cập nhật tuần tự theo thời gian tăng dần."""
+    """Trạng thái tích luỹ của một user, cập nhật theo thời gian tăng dần."""
 
     known_locations: set = field(default_factory=set)  # {(country, city)}
     known_devices: set = field(default_factory=set)  # {device_fingerprint}
@@ -61,9 +49,7 @@ def compute_features(
     device_fingerprint: str | None,
     created_at: datetime,
 ) -> dict:
-    """Tính vector đặc trưng cho một lần đăng nhập, dựa trên `state` (lịch sử
-    trước thời điểm này, gọi update_state() sau khi tính xong, không phải trước).
-    """
+    """Vector đặc trưng cho một lần đăng nhập từ `state`; gọi update_state() sau khi tính."""
     hour = created_at.hour + created_at.minute / 60
     hour_sin = math.sin(2 * math.pi * hour / 24)
     hour_cos = math.cos(2 * math.pi * hour / 24)
@@ -116,8 +102,7 @@ def update_state(
     device_fingerprint: str | None,
     created_at: datetime,
 ) -> None:
-    """Gọi sau compute_features() cho cùng 1 sự kiện, để lần tính tiếp theo
-    phản ánh đúng lịch sử (bao gồm cả sự kiện vừa xử lý)."""
+    """Cập nhật lịch sử bằng sự kiện vừa tính."""
     if country is not None:
         state.known_locations.add((country, city))
     if device_fingerprint is not None:
@@ -143,19 +128,11 @@ def compute_realtime_features(
     device_fingerprint: str | None,
     created_at: datetime,
 ) -> dict:
-    """Bản REAL-TIME của compute_features(), dùng cho suy luận ML khi có
-    request thật (app/detection/pipeline.py), tính trực tiếp từ database
-    thay vì UserHistoryState (chỉ dùng khi trích xuất offline theo lô).
+    """Bản realtime của compute_features(), tính từ DB cho pipeline.
 
-    Phải cho ra Ý nghĩa giống hệt compute_features()/update_state() để mô
-    hình suy luận đúng trên cùng phân phối đã học, gọi trước khi
-    update_baseline_after_successful_login()/record_known_device_if_new()/
-    record_known_location_if_new() cập nhật dữ liệu của chính lần đăng nhập
-    này (nếu không, is_new_location/is_new_device sẽ luôn sai vì tự thấy
-    "đã biết" ngay chính lần đầu ghi nhận).
+    Phải cho cùng kết quả với bản offline và phải gọi trước khi cập nhật baseline của lần đăng nhập này.
     """
-    # Import trễ để tránh vòng lặp import (app.detection.baseline không
-    # import ngược lại ml.*, nhưng để rõ ràng vẫn import cục bộ ở đây).
+    # Import trễ để tránh vòng lặp import.
     from app.detection.baseline import is_known_device, is_known_location
     from app.models import LoginEvent, completed_login
 
@@ -173,10 +150,8 @@ def compute_realtime_features(
     is_new_location = 0.0 if is_known_location(db, user_id, country, city) else 1.0
     is_new_device = 0.0 if is_known_device(db, user_id, device_fingerprint) else 1.0
 
-    # Mọi truy vấn lịch sử chặn ở `created_at < created_at`, pipeline GHI lần thử hiện tại (flush) trước khi gọi
-    # hàm này, nên thiếu chặn trên thì "lần thành công gần nhất" của một lần đăng nhập thành công chính là nó:
-    # `minutes_since_last_login` luôn = 0 trên luồng thật trong khi lúc train (`compute_features`) là khoảng cách thật tới
-    # lần trước, lệch train/serve có, test cũ không thấy vì không ghi lần thử hiện tại vào DB trước khi tính.
+    # Chặn `created_at < created_at` vì pipeline đã ghi lần thử hiện tại trước khi gọi; thiếu chặn trên thì
+    # `minutes_since_last_login` luôn bằng 0 ở luồng thật, lệch với lúc train.
     previous_event = (
         db.query(LoginEvent)
         .filter(LoginEvent.user_id == user_id, completed_login(), LoginEvent.created_at < created_at)
@@ -184,10 +159,7 @@ def compute_realtime_features(
         .first()
     )
     if previous_event is not None:
-        # Previous_event.created_at đọc lại từ SQLite (test/mô phỏng) mất tzinfo trong khi created_at (tham số,
-        # vừa dựng ở lời gọi) vẫn aware, cùng lớp bug naive-vs-aware datetime đã gặp (và sửa bằng ensure_utc()) ở
-        # is_impossible_travel (luật tầng 1 cũ) và nhiều nơi khác, lần này ở compute_realtime_features
-        # (tầng 3), tự phát hiện khi dựng ml/attack_scenarios.py (kịch bản có lịch sử/baseline trước đó).
+        # SQLite có thể mất tzinfo nên chuẩn hoá cả hai về UTC trước khi trừ.
         minutes_since_last = max((ensure_utc(created_at) - ensure_utc(previous_event.created_at)).total_seconds() / 60, 0.0)
     else:
         minutes_since_last = _NO_HISTORY_MINUTES_SINCE_LAST

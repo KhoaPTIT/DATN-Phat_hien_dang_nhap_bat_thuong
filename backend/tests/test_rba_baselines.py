@@ -1,4 +1,4 @@
-"""Baseline: Freeman, luật Tier 2 hiện tại, luật đã tinh chỉnh, Isolation Forest (dữ liệu tổng hợp nhỏ)."""
+"""Baseline Freeman, luật Tier 2, luật đã tinh chỉnh và Isolation Forest trên dữ liệu tổng hợp nhỏ."""
 
 import numpy as np
 import pandas as pd

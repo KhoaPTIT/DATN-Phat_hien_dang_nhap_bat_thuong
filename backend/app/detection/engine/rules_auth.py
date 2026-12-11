@@ -1,7 +1,7 @@
-"""Nhóm "Đoán và dò mật khẩu": dò một tài khoản, nhồi thông tin đăng nhập, rải mật khẩu chậm, dò phân tán, dò danh sách tài khoản, thành công sau chuỗi sai.
+"""Nhóm luật đoán và dò mật khẩu: dò một tài khoản, nhồi thông tin đăng nhập, rải mật khẩu, dò phân tán,
+dò danh sách tài khoản, thành công sau chuỗi sai.
 
-`credential_stuffing` có phạm vi ASN, nới ngưỡng khi thấy xoay User-Agent và loại trừ khi tỉ lệ thành công cao (cổng NAT của cơ quan).
-Luật xác định mang `min_action` để vẫn tự cảnh báo được dù trọng số hiệu chỉnh trên RBA thấp (xem `app/detection/hybrid/combine.py`).
+Luật xác định mang `min_action` để vẫn tự cảnh báo được dù trọng số hiệu chỉnh trên RBA thấp.
 """
 
 from __future__ import annotations
@@ -106,7 +106,7 @@ def credential_stuffing(ctx: RuleContext) -> Finding | None:
         return Finding(
             f"ASN {a.asn} thử {asn_users} tài khoản khác nhau, {asn_fails} lần sai/{window_text(p.window_s)} (ngưỡng {p.asn_min_users} TK / {p.asn_min_fails} lần).",
             {"scope": "asn", "asn": a.asn, "fails": asn_fails, "distinct_users": asn_users, "successes": asn_oks},
-            forces=False,  # Cả một nhà mạng, bằng chứng, không ép cảnh báo (xem notes)
+            forces=False,  # Phạm vi nhà mạng: chỉ là bằng chứng, không ép cảnh báo
         )
     return None
 
@@ -167,7 +167,7 @@ def password_spray_slow(ctx: RuleContext) -> Finding | None:
             return Finding(
                 f"ASN {a.asn} thử {asn_users} tài khoản trong {window_text(p.window_s)}, mỗi tài khoản ≤ {p.max_fails_per_user:g} lần: rải mật khẩu qua nhiều IP.",
                 {"scope": "asn", "asn": a.asn, "distinct_users": asn_users, "fails": asn_fails, "fails_last_hour": asn_hourly},
-                forces=False,  # Phạm vi nhà mạng, bằng chứng, không ép cảnh báo
+                forces=False,  # Phạm vi nhà mạng: chỉ là bằng chứng, không ép cảnh báo
             )
     return None
 
@@ -261,9 +261,6 @@ def success_after_failures(ctx: RuleContext) -> Finding | None:
         f"Đăng nhập thành công '{a.username}' sau {fails} lần sai/{window_text(p.window_s)} từ {ips} IP (có thể đã đoán trúng mật khẩu).",
         {"username": a.username, "fails_before": fails, "distinct_ips_before": ips, "window_s": p.window_s},
     )
-
-
-# Ba hành vi mới
 
 
 @rule(

@@ -1,4 +1,4 @@
-"""Đo chất lượng giải thích: xoá/giữ yếu tố, SHAP toàn cục, ví dụ có ngữ cảnh, ngưỡng vận hành (dữ liệu tổng hợp nhỏ)."""
+"""Đo chất lượng giải thích trên dữ liệu tổng hợp nhỏ."""
 
 import numpy as np
 import pandas as pd
@@ -17,7 +17,7 @@ PARAMS = {"num_threads": 2, "num_leaves": 15, "min_data_in_leaf": 20}
 
 
 def make_frame(n=14000, seed=0):
-    """Bảng đăng nhập theo thời gian: IP tấn công (tín hiệu ở ip_distinct_users_24h, rare_asn) và 40 ATO ở giai đoạn test (rare_country/rare_asn rất cao)."""
+    """IP tấn công (tín hiệu ở ip_distinct_users_24h, rare_asn) và 40 ATO ở giai đoạn test."""
     df = make_table(n, seed)
     rng = np.random.default_rng(seed + 1)
     df["ts"] = pd.Timestamp("2020-03-01") + pd.to_timedelta(rng.integers(0, 320 * 24 * 3600, n), unit="s")
@@ -34,7 +34,7 @@ def make_frame(n=14000, seed=0):
 
 
 def make_attackers(df, partitions, n, seed):
-    """Kẻ tấn công mô phỏng: đăng nhập hợp lệ có lịch sử với IP mới rất lạ với tài khoản."""
+    """Đăng nhập hợp lệ có lịch sử với IP mới rất lạ."""
     rng = np.random.default_rng(seed)
     base = df[df["partition"].isin(partitions) & (df["cur_success"] == 1) & ~df["is_attack_ip"] & ~df["is_ato"] & (df["u_n_success"] >= 1)]
     rows = base.sample(n, random_state=seed).copy()
@@ -64,9 +64,6 @@ def world():
     return Ev.World(eval_tasks.add_population_weights(df), test_attackers, hybrid, Ex.ExplainReference.fit(df))
 
 
-# ------------------------------------------------------------------------------------------------ xoá yếu tố
-
-
 def test_neutralize_resets_only_the_chosen_concepts_and_keeps_llr_sum_consistent():
     df = make_table(200)
     reference = Ex.ExplainReference.fit(df)
@@ -82,7 +79,7 @@ def test_neutralize_resets_only_the_chosen_concepts_and_keeps_llr_sum_consistent
     parts = [f"llr_{a}" for a in ("ip", "country", "asn", "ua", "browser", "os", "device")]
     assert out.loc[frame.index[0], "llr_sum"] == pytest.approx(out.loc[frame.index[0], parts].sum())  # llr_sum tính lại từ các llr_* đã xoá
     assert np.isnan(out.loc[frame.index[3], "llr_sum"])  # thiếu thì vẫn thiếu
-    assert frame.loc[frame.index[0], "rare_country"] != out.loc[frame.index[0], "rare_country"]  # bảng gốc không bị sửa tại chỗ hay ngược lại
+    assert frame.loc[frame.index[0], "rare_country"] != out.loc[frame.index[0], "rare_country"]  # bảng gốc không bị sửa tại chỗ
     assert out.loc[frame.index[2], "new_asn"] == reference.typical["new_asn"] and out.loc[frame.index[2], "new_ip"] == reference.typical["new_ip"]
 
 
@@ -131,9 +128,6 @@ def test_concept_frequency_shares_are_relative_to_each_components_alerts():
     assert freq["a"] == {"n": 2, "ip": 1.0, "quoc_gia": 0.5} and freq["b"] == {"n": 1, "nha_mang": 1.0}
 
 
-# ------------------------------------------------------------------------------------------------ toàn cục
-
-
 def test_global_shap_table_puts_the_planted_signal_first_and_shares_sum_to_one(world):
     result = Ev.run_global(world, sample=2000)
     assert set(result) == {"ip_tan_cong", "chiem_tai_khoan"}
@@ -143,9 +137,6 @@ def test_global_shap_table_puts_the_planted_signal_first_and_shares_sum_to_one(w
     assert [r["mean_abs"] for r in ip_table] == sorted((r["mean_abs"] for r in ip_table), reverse=True)
     assert result["chiem_tai_khoan"][0]["concept"] == "ip"  # kẻ tấn công mô phỏng có IP mới rất lạ
     assert all(0.0 <= r["pushes_up"] <= 1.0 for table in result.values() for r in table)
-
-
-# ------------------------------------------------------------------------------------------------ ví dụ có ngữ cảnh
 
 
 def test_pick_examples_are_spread_over_the_score_range_without_duplicates():
@@ -177,7 +168,7 @@ def test_contexts_are_built_from_the_raw_history_and_skipped_for_huge_or_missing
 
     events = [record(i, 1, i) for i in range(1, 7)]  # user 1: sáu lần thành công ở VN
     events.append(record(100, 1, 10, country="RU", asn=200, browser="Firefox 80.0", os_="Linux", device="mobile"))  # lần đang xét
-    events += [record(200 + i, 2, i) for i in range(12)]  # user 2: 12 sự kiện, vượt giới hạn giả lập (8)
+    events += [record(200 + i, 2, i) for i in range(12)]  # 12 sự kiện, vượt giới hạn (8)
     events += [record(300 + i, Ev.RBA_CATCHALL_USER_ID, i) for i in range(3)]  # "tài khoản không tồn tại"
     path = tmp_path / "rba_full.parquet"
     pd.DataFrame(events).astype({"asn": "Int32"}).to_parquet(path)
@@ -190,10 +181,7 @@ def test_contexts_are_built_from_the_raw_history_and_skipped_for_huge_or_missing
     assert contexts[0].usual["browser"] == "Chrome" and contexts[0].today["os"] == "Linux"
     assert contexts[0].usual_gap_secs == pytest.approx(86400.0)
     assert contexts[1] is None and contexts[3] is None  # user quá lớn; dòng không có trong file
-    assert contexts[2].usual == {} and contexts[2].today["country"] == "VN"  # "tài khoản không tồn tại": không nạp 14 triệu sự kiện, chỉ có giá trị lần này
-
-
-# ------------------------------------------------------------------------------------------------ ngưỡng vận hành
+    assert contexts[2].usual == {} and contexts[2].today["country"] == "VN"  # chỉ có giá trị lần này
 
 
 def test_precision_follows_bayes_rule_and_collapses_as_attacks_get_rarer():
@@ -233,6 +221,6 @@ def test_latency_report_is_ordered_and_explanation_is_cheaper_than_rescoring(wor
     assert 0 < result["n"] <= 25
     for key in ("total_ms", "explain_ms"):
         assert 0 < result[key]["p50"] <= result[key]["p95"] <= result[key]["p99"]
-    assert result["explain_ms"]["p50"] < result["total_ms"]["p50"] * 1.5  # giải thích không đắt hơn cả chấm điểm lại ba thành phần
+    assert result["explain_ms"]["p50"] < result["total_ms"]["p50"] * 1.5  # giải thích không đắt hơn chấm lại ba thành phần
     text = Ev.latency_markdown(result)
     assert "| p50 | p95 | p99 |" in text and "toàn bộ" in text and "chỉ phần giải thích" in text

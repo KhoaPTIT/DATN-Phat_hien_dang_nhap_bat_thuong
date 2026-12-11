@@ -1,6 +1,6 @@
 # Một lớp ML: mô hình địa lý-thời gian thành nguồn bằng chứng của hybrid
 
-> **Ghi chép theo thời điểm**: mô tả và số đo lúc đó, giữ để truy vết; hệ thống đã thay đổi ở các MR sau (đến). Bản hiện hành: [`architecture.md`](architecture.md) · mục lục tài liệu: [`README.md`](README.md).
+> **Ghi chép theo thời điểm**: mô tả thiết kế và số đo tại thời điểm thực hiện; hệ thống đã thay đổi sau đó. Bản hiện hành: [`architecture.md`](architecture.md) · mục lục: [`README.md`](README.md).
 
 > **Cập nhật** ([`incident-unification.md`](incident-unification.md) mục 5): (1) trên luồng thật, đặc trưng
 > `minutes_since_last_login` của mọi lần đăng nhập thành công là 0 (truy vấn thấy chính lần thử vừa ghi), đã sửa,
@@ -43,7 +43,7 @@ Với một tài khoản mới, "thiết bị mới" và "vị trí mới" đún
 kẻ tấn công. Đo trên toàn bộ dữ liệu (`ml/train.py`, ghi vào `meta.json`): tỉ lệ đăng nhập **bình thường** bị mô hình gắn cờ,
 theo số lần thành công trước đó của tài khoản:
 
-| Lần thành công trước đó | 0 | 1 | 2 | 3–4 | 5–9 | 10–19 | 20+ |
+| Lần thành công trước đó | 0 | 1 | 2 | 3-4 | 5-9 | 10-19 | 20+ |
 |---|---|---|---|---|---|---|---|
 | Đăng nhập bình thường | 38 | 33 | 34 | 67 | 169 | 342 | 828 |
 | Bị gắn cờ | **100%** | 24,2% | 2,9% | 4,5% | 2,4% | 0,6% | 0,9% |
@@ -87,8 +87,8 @@ thật thì hai vấn đề lộ ra:
    noisy-OR coi chúng độc lập. Ví dụ hợp lệ "khó": tài khoản 20 ngày lịch sử ở Hà Nội đăng nhập bằng **điện thoại mới ở
    TP.HCM**, `hybrid_cp2` = 0,561, tầng 3 gắn cờ. Bản đầu: 1 − 0,439 × 0,43 = 0,811 → **khoá tài khoản**. Bản cuối: max(0,561;
    0,382) = 0,561 → **cảnh báo** (như trước đây).
-2. **Bằng chứng dưới ngưỡng chồng lên nền của `hybrid_cp2`.** Mô hình RBA cho mọi IP Việt Nam xác suất nền ~0,20–0,29 (lệch
-   phân phối đã biết, sửa). Với noisy-OR, tầng 3 chỉ cần 4–15% là đẩy một lần đăng nhập bình thường qua ngưỡng cảnh báo.
+2. **Bằng chứng dưới ngưỡng chồng lên nền của `hybrid_cp2`.** Mô hình RBA cho mọi IP Việt Nam xác suất nền ~0,20-0,29 (lệch
+   phân phối đã biết, sửa). Với noisy-OR, tầng 3 chỉ cần 4-15% là đẩy một lần đăng nhập bình thường qua ngưỡng cảnh báo.
    Đo trên đăng nhập bình thường của tập test:
 
    | Nền của `hybrid_cp2` | 0 | 0,10 | 0,20 | 0,29 |
@@ -157,7 +157,7 @@ train và cùng bộ chạy kịch bản (đã sửa, mục 6). "Bước" là l�
 - **Tài khoản mới hợp lệ không còn bị báo**: điều kiện "xong".
 - Hai kịch bản trước chỉ có `ml_anomaly` trong khi hybrid nói "cho qua" (rải mật khẩu chậm, proxy cùng quốc gia) giờ có hành
   động `alert` thật: cùng loại mâu thuẫn đã gỡ cho tầng 1. Nhồi thông tin lên `step_up` nhờ tầng 3 cộng với các luật.
-- Đăng nhập theo thói quen: `ml_geo` chỉ 0,01–0,07 cả 5 ngày. Cảnh báo ở ngày đầu của kịch bản này là của `hybrid_cp2` (0,50),
+- Đăng nhập theo thói quen: `ml_geo` chỉ 0,01-0,07 cả 5 ngày. Cảnh báo ở ngày đầu của kịch bản này là của `hybrid_cp2` (0,50),
   **có sẵn**, không do thuộc phạm vi hiệu chỉnh `hybrid_cp2` cho người dùng Việt Nam.
 - Rải mật khẩu chậm ra 17 cảnh báo vì 17 tài khoản khác nhau bị nhắm cách nhau 25 phút (ngoài cửa sổ gộp 15 phút); tương quan
   chiến dịch đã gom chúng; "một sự cố = một cảnh báo" là việc.

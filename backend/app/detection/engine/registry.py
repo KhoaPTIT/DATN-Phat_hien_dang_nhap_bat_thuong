@@ -1,24 +1,7 @@
 """Sổ đăng ký luật của rule engine v2.
 
-Mỗi luật là một hàm `f(ctx) -> Finding | None` được đăng ký bằng decorator `@rule(...)` kèm siêu dữ liệu: mã, mô tả, mức nghiêm trọng, ánh xạ MITRE ATT&CK,
-tham số có giá trị mặc định (mỗi tham số có mô tả, đơn vị, khoảng hợp lệ), dữ liệu cần có và chế độ mặc định. Từ sổ này sinh ra:
-  - danh mục luật trong docs/rule-catalog.md (`python -m app.detection.engine.catalog`, có test kiểm tra tài liệu không lỗi thời);
-  - kiểm tra cấu hình (`RuleConfig`): ghi đè tham số, bật/tắt, đổi chế độ từng luật mà không sửa mã.
-
-Mọi luật khớp đều là một bằng chứng có trọng số cho hybrid risk engine (`app/detection/hybrid/combine.py`): trọng số là
-độ chính xác đã hiệu chỉnh của luật, luật ồn tự đóng góp ít. Riêng luật xác định (dấu hiệu rõ ràng, ít báo nhầm)
-còn mang `min_action`: khớp là hành động ít nhất ở mức đó (alert / step_up / lock), bất kể điểm.
-
-Ba chế độ (`MODES`):
-  - `enforce`: bằng chứng có trọng số, và được ép hành động tối thiểu `min_action` (nếu luật có);
-  - `shadow`: vẫn chạy, vẫn là bằng chứng có trọng số, nhưng không bao giờ tự ép hành động, dùng cho luật chưa được
-    kiểm chứng đủ trên log thật (đo tỉ lệ khớp/báo nhầm trước khi cho phép nó tự quyết định);
-  - `off`: không chạy.
-Trước đây tài liệu ghi "shadow không tạo cảnh báo", đúng với rule engine chạy riêng lúc replay, nhưng trên luồng thật
-cảnh báo chỉ do hybrid tạo nên enforce/shadow không khác gì nhau (đo ở docs/untested-behaviors-measured.md); định nghĩa
-trên là định nghĩa mới, có hiệu lực trên luồng thật.
-
-Ánh xạ MITRE ATT&CK là gần đúng: ATT&CK mô tả kỹ thuật của kẻ tấn công, còn luật ở đây nhận diện dấu hiệu của chúng trong log đăng nhập.
+Mỗi luật là hàm `f(ctx) -> Finding | None` đăng ký bằng `@rule(...)` kèm mã, mô tả, mức nghiêm trọng,
+MITRE ATT&CK, tham số mặc định và dữ liệu cần có. Danh mục luật, kiểm tra cấu hình và replay đều đọc từ sổ này.
 """
 
 from __future__ import annotations
@@ -34,7 +17,7 @@ from app.detection.engine.intel import Blocklist, ThreatIntel
 from app.detection.engine.state import WindowStore
 from app.detection.engine.types import MIN_ACTIONS, MODES, SEVERITIES, AccountHistory, Finding, LoginAttempt
 
-# Kỹ thuật MITRE ATT&CK (Enterprise) được dùng trong danh mục, id -> tên
+# Kỹ thuật MITRE ATT&CK (Enterprise): id -> tên
 TECHNIQUES: dict[str, str] = {
     "T1110": "Brute Force",
     "T1110.001": "Brute Force: Password Guessing",
@@ -47,7 +30,7 @@ TECHNIQUES: dict[str, str] = {
     "T1589": "Gather Victim Identity Information",
 }
 
-# Dữ liệu một luật có thể cần; thiếu thì engine bỏ QUA luật và ghi lý do (không báo động sai, không sập)
+# Dữ liệu luật có thể cần; thiếu thì engine bỏ qua luật và ghi lý do.
 NEEDS: dict[str, str] = {
     "account": "tài khoản tồn tại (không phải tên đăng nhập bịa)",
     "asn": "ASN của IP (cần file GeoLite2-ASN.mmdb)",
@@ -71,14 +54,14 @@ class ConfigError(ValueError):
 @dataclass(frozen=True)
 class Param:
     name: str
-    default: Any  # kiểu của giá trị mặc định quyết định kiểu tham số: bool, int, float, str hoặc tuple[str, ...]
+    default: Any  # kiểu của giá trị mặc định quyết định kiểu tham số
     description: str
     unit: str = ""
     minimum: float | None = None
     maximum: float | None = None
 
     def coerce(self, value: Any) -> Any:
-        """Ép về kiểu của tham số và kiểm khoảng; ném ConfigError nếu không được."""
+        """Ép về kiểu của tham số và kiểm khoảng; lỗi thì ném ConfigError."""
         kind = type(self.default)
         try:
             if kind is bool:
@@ -101,7 +84,7 @@ class Param:
                 if isinstance(value, str) or not all(isinstance(v, str) for v in value):
                     raise TypeError("cần danh sách chuỗi")
                 out = tuple(value)
-            else:  # pragma: no cover — lỗi lập trình khi khai báo Param
+            else:  # pragma: no cover - lỗi lập trình khi khai báo Param
                 raise TypeError(f"kiểu {kind.__name__} không được hỗ trợ")
         except TypeError as exc:
             raise ConfigError(f"tham số '{self.name}': {exc} (nhận {value!r})") from exc
@@ -115,7 +98,7 @@ class Param:
 
 @dataclass
 class RuleContext:
-    """Mọi thứ một luật được nhìn thấy khi chấm một lần thử."""
+    """Dữ liệu một luật được thấy khi chấm một lần thử."""
 
     attempt: LoginAttempt
     store: WindowStore
@@ -123,7 +106,7 @@ class RuleContext:
     intel: ThreatIntel
     blocklist: Blocklist
     stats: GlobalStats
-    p: SimpleNamespace  # tham số đã giải quyết (mặc định + ghi đè)
+    p: SimpleNamespace  # mặc định + ghi đè
 
     @property
     def now(self) -> float:
@@ -147,7 +130,7 @@ class RuleSpec:
     default_mode: str
     evaluate: Callable[[RuleContext], Finding | None]
     notes: str = ""
-    min_action: str | None = None  # Hành động tối thiểu khi luật khớp ở chế độ enforce (MIN_ACTIONS), None = chỉ là bằng chứng
+    min_action: str | None = None  # Hành động tối thiểu khi khớp ở chế độ enforce; None = chỉ là bằng chứng
 
     def defaults(self) -> dict[str, Any]:
         return {p.name: p.default for p in self.params}
@@ -171,7 +154,7 @@ def rule(
     min_action: str | None = None,
     registry: dict[str, RuleSpec] | None = None,
 ):
-    """Đăng ký một luật. Kiểm tra siêu dữ liệu ngay lúc nạp module để lỗi khai báo lộ ra sớm (test nạp toàn bộ sổ)."""
+    """Đăng ký một luật; kiểm tra siêu dữ liệu ngay lúc nạp module để lỗi khai báo lộ ra sớm."""
     target = REGISTRY if registry is None else registry
 
     def wrap(fn: Callable[[RuleContext], Finding | None]):
@@ -193,7 +176,7 @@ def rule(
             raise ValueError(f"{id}: dữ liệu cần chưa khai báo trong NEEDS: {bad_needs}")
         if len({p.name for p in params}) != len(params):
             raise ValueError(f"{id}: tên tham số bị trùng")
-        for p in params:  # giá trị mặc định phải hợp lệ với chính khai báo của nó
+        for p in params:
             p.coerce(p.default)
         target[id] = RuleSpec(id, title, category, severity, techniques, description, params, needs, default_mode, fn, notes, min_action)
         return fn
@@ -201,16 +184,14 @@ def rule(
     return wrap
 
 
-# Cấu hình
-
-
 @dataclass
 class RuleConfig:
-    """Ghi đè chế độ và tham số theo từng luật. Định dạng JSON:
+    """Ghi đè chế độ và tham số theo từng luật, ví dụ:
 
         {"rules": {"brute_force": {"mode": "shadow", "params": {"threshold": 8}}, "vpn_ip": {"mode": "off"}}}
 
-    Luật không có trong cấu hình dùng mặc định của sổ đăng ký."""
+    Luật không có trong cấu hình dùng mặc định của sổ đăng ký.
+    """
 
     modes: dict[str, str] = field(default_factory=dict)
     params: dict[str, dict[str, Any]] = field(default_factory=dict)

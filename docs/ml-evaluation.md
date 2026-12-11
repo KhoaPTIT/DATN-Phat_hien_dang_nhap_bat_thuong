@@ -1,6 +1,6 @@
 # Đánh giá ML tầng 3, điểm nhấn chính của đồ án
 
-> **Ghi chép theo thời điểm (Tuần 7–)**: mô tả và số đo lúc đó, giữ để truy vết; hệ thống đã thay đổi ở các MR sau (đến). Bản hiện hành: [`architecture.md`](architecture.md) · mục lục tài liệu: [`README.md`](README.md).
+> **Ghi chép theo thời điểm**: mô tả thiết kế và số đo tại thời điểm thực hiện; hệ thống đã thay đổi sau đó. Bản hiện hành: [`architecture.md`](architecture.md) · mục lục: [`README.md`](README.md).
 
 > **:** Bộ sinh dữ liệu đã cố định random seed và mốc thời gian, mọi con số dưới đây là của bộ dữ liệu sinh với seed
 > 42 (gồm cả 2 kiểu bất thường thêm: `dormant_reactivation`, `impossible_travel_geo`, xem
@@ -152,7 +152,7 @@ dù không báo động giả nào (precision 100%). Soi theo từng kiểu bấ
 Xếp hạng theo mức giảm ROC-AUC khi xáo trộn từng đặc trưng:
 `distance_km_from_home` (0,079) > `is_new_device` (0,067) >
 `hour_deviation_from_avg` (0,032) > `is_new_location` (0,024) >
-`logins_last_24h` ≈ `minutes_since_last_login` (0,015–0,016) > (3 đặc trưng
+`logins_last_24h` ≈ `minutes_since_last_login` (0,015-0,016) > (3 đặc trưng
 còn lại gần như không đóng góp, `day_of_week` gần như nhiễu).
 
 **`is_new_device` đứng thứ 2** dù đây là đặc trưng **hoàn toàn không tồn tại

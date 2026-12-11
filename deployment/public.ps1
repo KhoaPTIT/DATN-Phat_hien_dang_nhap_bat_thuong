@@ -75,7 +75,7 @@ function Show-Status {
 if ($Action -eq "stop") { Stop-Public; exit 0 }
 if ($Action -eq "status") { Show-Status; exit 0 }
 
-# ---------------------------------------------------------------------------------------------------------- start
+# Lệnh start
 if (Test-Path $PidFile) { Fail "Proxy công khai có vẻ đang chạy (có deployment\.pids_public). Chạy: deployment\public.ps1 stop" }
 if (-not (Test-Path $Py)) { Fail "Không thấy $Py - cần venv của backend." }
 if ((Get-Code "http://127.0.0.1:8000/health") -ne 200) { Fail "Backend chưa chạy ở 127.0.0.1:8000 - chạy demo\start.ps1 trước." }

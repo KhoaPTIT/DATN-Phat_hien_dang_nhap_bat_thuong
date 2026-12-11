@@ -1,4 +1,4 @@
-"""Lấy mẫu theo user và kiểm tra bất biến (dùng dữ liệu tổng hợp nhỏ, không cần file RBA thật)."""
+"""Lấy mẫu theo user và kiểm tra bất biến trên dữ liệu tổng hợp nhỏ."""
 
 import numpy as np
 import pandas as pd
@@ -17,7 +17,7 @@ def _user_stats(n_regular=2000):
 
 
 def test_pick_users_forces_ato_users_and_drops_mega_users():
-    rates = {"single": 0.0, "light": 0.0, "heavy": 0.0}  # tỉ lệ 0 -> chỉ user ATO được chọn
+    rates = {"single": 0.0, "light": 0.0, "heavy": 0.0}  # tỉ lệ 0 thì chỉ user ATO được chọn
     picked = sample.pick_users(_user_stats(), rates=rates, mega_min=100)
     assert list(picked["user_id"]) == [10_001]
     assert bool(picked.loc[0, "forced"]) and picked.loc[0, "sample_rate"] == 1.0
@@ -37,7 +37,7 @@ def test_pick_users_is_deterministic_and_respects_rates():
 
 
 def _full_frame(seed=0):
-    """~ vài nghìn dòng trải 4 giai đoạn (train/val/test/late), gồm IP tấn công, 1 user khổng lồ và 2 dòng ATO."""
+    """Vài nghìn dòng trải 4 giai đoạn, gồm IP tấn công, một user rất lớn và 2 dòng ATO."""
     rng = np.random.default_rng(seed)
     periods = ["2020-03-10", "2020-08-15", "2020-10-10", "2021-02-10"]  # lần lượt: train / val / test / late
     rows = []

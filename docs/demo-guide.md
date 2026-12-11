@@ -1,7 +1,7 @@
 # Hướng dẫn demo
 
 Demo chạy trên **DB riêng `lad_demo`** + Redis db 3: dữ liệu dev (`lad_db`) không bị đụng. Dữ liệu demo là giả lập: 25 tài khoản
-`user001`–`user025`, mỗi tài khoản 60 ngày lịch sử đăng nhập kết thúc hôm qua, sinh lại y hệt mỗi lần làm sạch.
+`user001`-`user025`, mỗi tài khoản 60 ngày lịch sử đăng nhập kết thúc hôm qua, sinh lại y hệt mỗi lần làm sạch.
 
 | | Địa chỉ | Tài khoản |
 |---|---|---|
@@ -17,7 +17,7 @@ Demo chạy trên **DB riêng `lad_demo`** + Redis db 3: dữ liệu dev (`lad_d
 | **Mở trang khách hàng** | web app mẫu `http://localhost:5173/login` |
 | **Mở trang quản trị** | dashboard `http://localhost:5173/admin/login` |
 
-Hệ thống đang chạy thì chỉ mở trình duyệt (dưới 1 giây). Chưa chạy thì tự khởi động như `start.ps1` (1–3 phút, tự bật Docker và tự xử
+Hệ thống đang chạy thì chỉ mở trình duyệt (dưới 1 giây). Chưa chạy thì tự khởi động như `start.ps1` (1-3 phút, tự bật Docker và tự xử
 lý lỗi socket cũ của Docker), rồi mở trang. Có lỗi thì cửa sổ giữ lại thông báo, nhấn Enter để đóng. Bấm cả hai tệp liền nhau cũng được: tệp bấm sau chờ lần khởi động
 đang chạy xong rồi chỉ mở trang (khoá `demo\.starting`), không khởi động thêm bản thứ hai. Mã: `demo\open.ps1`.
 
@@ -57,9 +57,9 @@ cd attack-sim
 | 1 | Dashboard đã mở, góc phải "Real-time", khoảng thời gian "1 giờ" | Hàng 6 thẻ số (lần thử thật, cho qua, cảnh báo, bắt OTP, bị khoá, đang khoá, tự nhảy sau mỗi lần thử; lịch sử giả lập nạp sẵn không tính vào); biểu đồ tự phóng to trục thời gian vào đoạn có lần thử; biểu đồ **mỗi lần thử một chấm** tô màu theo hành động trên nền 3 vùng ngưỡng 32/58/70 (rê chuột vào chấm xem tài khoản, IP, lý do); bản đồ chấm vị trí (IP nội bộ không có vị trí, chỉ hiện khi đăng nhập từ IP công khai); log đăng nhập; cảnh báo | 1' |
 | 2 | Tab web app: `user020` / `Demo@12345` | Đăng nhập thành công; dòng mới hiện ngay trong log (trình duyệt lạ với tài khoản nên có thể là "Cảnh báo" điểm thấp, vẫn cho qua) | 1' |
 | 3 | Tab web app: `user020` sai mật khẩu 5 lần rồi đúng | Không vào thẳng được, màn hình OTP; nhập sai mã → bị từ chối; nhập mã đúng → vào được. Dashboard: cảnh báo "Dò mật khẩu… 5 lần sai/5 phút" kèm giải thích | 2' |
-| 4 | `demo_all.py`, kịch bản 1–2 | Dò mật khẩu chỉ **cảnh báo** (người quên mật khẩu cũng vậy); dò danh sách tài khoản thì **khoá IP**, panel "Khoá tạm & chặn" có IP | 2' |
-| 5 | Kịch bản 3–4 | Đoán trúng mật khẩu sau chuỗi sai → OTP; di chuyển TP.HCM → Brisbane trong vài giây → OTP (mật khẩu đúng), **bản đồ vẽ đường nối** | 2' |
-| 6 | Kịch bản 5–7 | Tor → khoá dù đúng mật khẩu (nếu điểm vượt 70); script tự động → chặn IP ngay (sai mật khẩu nên chặn nguồn, không khoá tài khoản bị thử); datacenter + thiết bị lạ → OTP. Mở một cảnh báo: "Bằng chứng" liệt kê luật + hai mô hình học máy với tỉ lệ đóng góp | 2' |
+| 4 | `demo_all.py`, kịch bản 1-2 | Dò mật khẩu chỉ **cảnh báo** (người quên mật khẩu cũng vậy); dò danh sách tài khoản thì **khoá IP**, panel "Khoá tạm & chặn" có IP | 2' |
+| 5 | Kịch bản 3-4 | Đoán trúng mật khẩu sau chuỗi sai → OTP; di chuyển TP.HCM → Brisbane trong vài giây → OTP (mật khẩu đúng), **bản đồ vẽ đường nối** | 2' |
+| 6 | Kịch bản 5-7 | Tor → khoá dù đúng mật khẩu (nếu điểm vượt 70); script tự động → chặn IP ngay (sai mật khẩu nên chặn nguồn, không khoá tài khoản bị thử); datacenter + thiết bị lạ → OTP. Mở một cảnh báo: "Bằng chứng" liệt kê luật + hai mô hình học máy với tỉ lệ đóng góp | 2' |
 | 7 | Bấm "Mở khoá" một mục; bấm "Đúng" / "Báo nhầm" một cảnh báo | Quản trị viên có quyền cuối; phản hồi được ghi để chỉnh ngưỡng riêng từng tài khoản | 1' |
 | 8 | Trang Chiến dịch → Luật → bấm một chấm trên biểu đồ (hoặc tên tài khoản) | Cảnh báo gom theo IP; bật/tắt, chỉnh ngưỡng luật không cần sửa code; hồ sơ rủi ro từng người với biểu đồ điểm các lần đăng nhập (lịch sử xám ở đáy, lần bất thường vọt lên vùng màu) | 1' |
 
@@ -94,7 +94,7 @@ Muốn demo cổng quản trị tự bảo vệ: đăng xuất, nhập sai mật
   không khoá tài khoản đang bị thử; chủ tài khoản đăng nhập từ nơi khác vẫn được. Chỉ khoá tài khoản khi bị dò từ nhiều IP cùng lúc
   hoặc khi người thử đã có mật khẩu và đoán OTP.
 - **"Ngưỡng 32/58/70 lấy từ đâu?"**: Tự tính trên đăng nhập hợp lệ của bộ dữ liệu RBA (học thuật, tổng hợp) cho tỉ lệ báo nhầm 1% /
-  0,1% / 0,01%, không đặt tay. Trên lưu lượng hợp lệ mô phỏng sát thực tế, 19–27% lần thử bị cảnh báo (chủ yếu VPN, đi công tác, máy
-  mới, đêm) nhưng cảnh báo chỉ quản trị viên thấy; 1,4–1,7% bị hỏi OTP, phần lớn là người quên mật khẩu.
+  0,1% / 0,01%, không đặt tay. Trên lưu lượng hợp lệ mô phỏng sát thực tế, 19-27% lần thử bị cảnh báo (chủ yếu VPN, đi công tác, máy
+  mới, đêm) nhưng cảnh báo chỉ quản trị viên thấy; 1,4-1,7% bị hỏi OTP, phần lớn là người quên mật khẩu.
 - **"Kẻ tấn công cứ đoán OTP thì sao?"**: Sai 10 mã (hai lượt OTP) thì luật đoán OTP liên tục khoá tài khoản ở lần đăng nhập kế tiếp.
 - **"Demo hỏng thì sao?"**: `reset.ps1` đưa về trạng thái sạch trong ~1 phút; `start.ps1` kiểm tra 15 điều kiện trước khi mở.

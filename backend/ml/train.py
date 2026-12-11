@@ -1,32 +1,6 @@
-"""Huấn luyện 3 mô hình ML tầng 3: Isolation Forest, Local
-Outlier Factor (novelty detection), Autoencoder (MLP bottleneck qua
-scikit-learn, không cần cài TensorFlow/PyTorch).
+"""Huấn luyện Isolation Forest, LOF và Autoencoder cho mô hình địa lý-thời gian.
 
-Train/test split theo thời gian, riêng cho từng USER (70% đầu → train, 30%
-cuối → test, theo `created_at` của chính user đó), mô phỏng đúng bài toán
-thật: dự đoán các lần đăng nhập tương lai từ lịch sử, không xáo trộn ngẫu
-nhiên như train_test_split() mặc định (sẽ làm lẫn tương lai vào tập train).
-
-Isolation Forest học trên toàn bộ tập train (kể cả vài ca bất thường lẫn
-vào, đúng bản chất "unsupervised outlier detection", nhãn chỉ dùng để
-đánh giá ở ml/evaluate.py, không dùng khi train). LOF và Autoencoder theo
-trường phái "novelty detection", chỉ học trên phần được xác nhận bình
-thường của tập train, sau đó đo mức độ "lạ" của dữ liệu mới so với đó.
-
-tầng 3 thành nguồn bằng chứng `ml_geo` của hybrid risk engine (không còn alert `ml_anomaly` riêng):
-  - Cổng cold-start: tài khoản có ít hơn `COLD_START_MIN_SUCCESSES` lần đăng nhập thành công trước đó không được chấm.
-    Chọn bằng số đo (in ra khi train, ghi vào meta.json): lần đăng nhập đầu tiên của mọi tài khoản đều bị chấm là bất
-    thường (thiết bị + vị trí "mới" theo định nghĩa), báo nhầm giảm dần qua vài lần đầu rồi đứng ở mức nền.
-  - Điểm -> xác suất trên thang của hybrid (`app/detection/hybrid/calibration.py::geo_probability`): đường logistic,
-    độ dốc học bằng hồi quy logistic trên điểm ngoài mẫu (5-fold) có nhãn của tập train (Isolation Forest không dùng
-    nhãn khi học; nhãn chỉ dùng ở đây và ở đánh giá), còn mốc được neo đúng ngưỡng quyết định của chính mô hình
-    (`offset_`): vượt ngưỡng mô hình <=> vượt ngưỡng `alert` của hybrid. Không dùng thẳng xác suất hiệu chỉnh trên dữ
-    liệu tự sinh vì tỉ lệ bất thường ở đó (~14%) cao hơn thực tế nhiều: đo được báo nhầm 4,8% ở ngưỡng `alert` (gấp ~3
-    lần ngưỡng cũ của mô hình) và gần nửa số ca bất thường lên xác suất 1,0 (một mình đủ khoá), docs/geo-model-integration.md mục 3.
-
-Chạy (sau khi đã chạy ml/generate_dataset.py và ml/extract_features.py):
-    cd backend
-    venv\\Scripts\\python.exe -m ml.train
+Chia train/test theo thời gian riêng cho từng tài khoản (70% đầu/30% cuối). Chi tiết: docs/ml-evaluation.md.
 """
 
 from __future__ import annotations
@@ -50,7 +24,7 @@ DATA_PATH = os.path.join(os.path.dirname(__file__), "data", "features.csv")
 ARTIFACTS_DIR = os.path.join(os.path.dirname(__file__), "artifacts")
 TRAIN_RATIO = 0.7
 RANDOM_STATE = 42
-COLD_START_MIN_SUCCESSES = 5  # , Xem docstring module và bảng `cold_start_fpr` trong meta.json
+COLD_START_MIN_SUCCESSES = 5  # xem bảng `cold_start_fpr` trong meta.json
 CALIBRATION_FOLDS = 5
 _HISTORY_BUCKETS = ((0, 0), (1, 1), (2, 2), (3, 4), (5, 9), (10, 19), (20, 10**9))
 
@@ -60,26 +34,24 @@ def _fit_isolation_forest(X_scaled: np.ndarray, contamination: float) -> Isolati
 
 
 def _out_of_fold_margins(train_df: pd.DataFrame, contamination: float) -> np.ndarray:
-    """Biên độ "điểm bất thường − ngưỡng quyết định" của từng dòng train, chấm bởi mô hình không học dòng đó (5-fold):
-    tránh điểm lạc quan của dữ liệu đã học khi ước lượng độ dốc xác suất."""
+    """Biên độ (điểm bất thường − ngưỡng) của từng dòng train, chấm bởi mô hình 5-fold không học dòng đó."""
     margins = np.zeros(len(train_df))
     for fit_idx, held_idx in KFold(CALIBRATION_FOLDS, shuffle=True, random_state=RANDOM_STATE).split(train_df):
         scaler = StandardScaler().fit(train_df.iloc[fit_idx][FEATURE_NAMES].values)
         forest = _fit_isolation_forest(scaler.transform(train_df.iloc[fit_idx][FEATURE_NAMES].values), contamination)
         held = scaler.transform(train_df.iloc[held_idx][FEATURE_NAMES].values)
-        margins[held_idx] = -forest.score_samples(held) + forest.offset_  # > 0 <=> mô hình gắn cờ bất thường
+        margins[held_idx] = -forest.score_samples(held) + forest.offset_  # > 0 khi mô hình gắn cờ bất thường
     return margins
 
 
 def fit_geo_slope(margins: np.ndarray, is_anomaly: np.ndarray) -> float:
-    """Độ dốc của P(bất thường | biên độ), hồi quy logistic 1 biến (Platt). Chỉ giữ độ dốc; mốc neo ở thời điểm chấm."""
+    """Độ dốc của P(bất thường | biên độ) bằng hồi quy logistic 1 biến (Platt); mốc neo đặt lúc chấm."""
     model = LogisticRegression(C=1e6, max_iter=1000).fit(margins.reshape(-1, 1), is_anomaly.astype(int))
     return float(model.coef_[0][0])
 
 
 def cold_start_fpr(forest: IsolationForest, scaler: StandardScaler, df: pd.DataFrame) -> list[dict]:
-    """Tỉ lệ đăng nhập bình thường bị mô hình gắn cờ, theo số lần thành công trước đó của tài khoản, bằng chứng chọn
-    `COLD_START_MIN_SUCCESSES`."""
+    """Tỉ lệ đăng nhập bình thường bị gắn cờ theo số lần thành công trước đó, dùng để chọn `COLD_START_MIN_SUCCESSES`."""
     flagged = forest.predict(scaler.transform(df[FEATURE_NAMES].values)) == -1
     normal = df["is_anomaly"].values == 0
     count = df["successful_login_count_so_far"].values
@@ -92,8 +64,7 @@ def cold_start_fpr(forest: IsolationForest, scaler: StandardScaler, df: pd.DataF
 
 
 def time_based_split_per_user(df: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:
-    """70% đầu / 30% cuối theo thời gian, tính riêng cho từng user, không
-    dùng sklearn.train_test_split() vì nó xáo trộn ngẫu nhiên."""
+    """70% đầu / 30% cuối theo thời gian cho từng user; không dùng train_test_split vì nó xáo trộn."""
     train_parts, test_parts = [], []
     for _, group in df.groupby("username"):
         group = group.sort_values("created_at")
@@ -115,7 +86,7 @@ def main() -> None:
 
     scaler = StandardScaler()
     X_train_scaled = scaler.fit_transform(X_train)
-    _ = scaler.transform(X_test)  # chỉ để xác nhận không lỗi shape, dùng thật ở evaluate.py
+    _ = scaler.transform(X_test)  # chỉ kiểm tra shape, dùng thật ở evaluate.py
 
     normal_mask = train_df["is_anomaly"].values == 0
     X_train_normal_scaled = X_train_scaled[normal_mask]
@@ -124,22 +95,22 @@ def main() -> None:
 
     models = {}
 
-    # --- 1. Isolation Forest, học trên toàn bộ train (kể cả lẫn anomaly) ---
+    # Isolation Forest học trên toàn bộ train
     iso_forest = _fit_isolation_forest(X_train_scaled, contamination)
     models["isolation_forest"] = iso_forest
 
-    # --- độ dốc xác suất (trên các dòng qua được cổng cold-start, chấm ngoài mẫu) + bảng báo nhầm theo lịch sử ---
+    # độ dốc xác suất và bảng báo nhầm theo lịch sử (chấm ngoài mẫu)
     gated = train_df["successful_login_count_so_far"].values >= COLD_START_MIN_SUCCESSES
     margins = _out_of_fold_margins(train_df, contamination)
     geo_slope = fit_geo_slope(margins[gated], train_df["is_anomaly"].values[gated])
     history_fpr = cold_start_fpr(iso_forest, scaler, df)
 
-    # --- 2. Local Outlier Factor (novelty=True), chỉ học trên phần "sạch" ---
+    # LOF (novelty=True) chỉ học trên phần sạch
     lof = LocalOutlierFactor(n_neighbors=20, novelty=True, contamination=contamination)
     lof.fit(X_train_normal_scaled)
     models["local_outlier_factor"] = lof
 
-    # --- 3. Autoencoder (MLP bottleneck), chỉ học tái tạo dữ liệu "sạch" ---
+    # Autoencoder chỉ học tái tạo dữ liệu sạch
     n_features = X_train_scaled.shape[1]
     bottleneck = max(2, n_features // 3)
     autoencoder = MLPRegressor(
@@ -169,13 +140,9 @@ def main() -> None:
         "test_rows": len(test_df),
         "train_anomaly_rows": int(train_df["is_anomaly"].sum()),
         "test_anomaly_rows": int(test_df["is_anomaly"].sum()),
-        # Thống kê thô (chưa scale) của tập train, dùng để giải thích lúc
-        # suy luận real-time (app/detection/ml_model.py): so đặc trưng của
-        # 1 lần đăng nhập với phân phối "bình thường" đã học, chỉ ra đặc
-        # trưng nào lệch nhiều nhất thay vì chỉ đưa 1 con số điểm bất thường.
+        # Thống kê thô của train để giải thích lúc chấm: chỉ ra đặc trưng lệch nhiều nhất so với bình thường.
         "feature_mean": X_train.mean(axis=0).tolist(),
         "feature_std": X_train.std(axis=0).tolist(),
-        # Tầng 3 là nguồn bằng chứng `ml_geo` của hybrid (app/detection/hybrid/calibration.py::geo_probability).
         "cold_start_min_successes": COLD_START_MIN_SUCCESSES,
         "cold_start_fpr": history_fpr,
         "geo_calibration": {

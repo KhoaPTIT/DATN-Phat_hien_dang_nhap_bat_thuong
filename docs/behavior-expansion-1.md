@@ -1,6 +1,6 @@
 # Mở rộng hành vi, đợt 1
 
-> **Ghi chép theo thời điểm**: mô tả và số đo lúc đó, giữ để truy vết; hệ thống đã thay đổi ở các MR sau (đến). Bản hiện hành: [`architecture.md`](architecture.md) · mục lục tài liệu: [`README.md`](README.md).
+> **Ghi chép theo thời điểm**: mô tả thiết kế và số đo tại thời điểm thực hiện; hệ thống đã thay đổi sau đó. Bản hiện hành: [`architecture.md`](architecture.md) · mục lục: [`README.md`](README.md).
 
 Mã: [`ml/corpus/behaviors.py`](../backend/ml/corpus/behaviors.py) (đánh giá "hành vi vững"), luật trong
 [`rules_auth.py`](../backend/app/detection/engine/rules_auth.py) / [`rules_automation.py`](../backend/app/detection/engine/rules_automation.py),
@@ -34,46 +34,46 @@ shadow/enforce, hành động tối thiểu, cờ `forces`, hoặc nguồn mô h
    sai rải rác nhưng phần lớn lần thử thành công; IP rải mật khẩu gần như không bao giờ) và hành động tối thiểu **`alert` ở phạm vi
    IP**. Replay RBA (đến hết 08/2020): phạm vi IP từ 23,6 → **7,8**/10.000 (train), 24,1 → **10,7** (val); độ chính xác train 21% → 39%.
 3. **Luật mới `success_burst`** ("Đăng nhập thành công dồn dập", nhóm Tự động hoá, T1078): ≥ **8** lần thành công vào một tài khoản
-   trong **10 phút** (đặt trước khi đo). Thay cho kiểu `rapid_fire` của tầng 3 (bắt 0%). Trọng số đo bằng phương pháp LR → 0,72–0,97,
+   trong **10 phút** (đặt trước khi đo). Thay cho kiểu `rapid_fire` của tầng 3 (bắt 0%). Trọng số đo bằng phương pháp LR → 0,72-0,97,
    giữ trần **0,57** (một mình chỉ cảnh báo). Chỉ mục mới `ok:u:<tài khoản>`.
 4. **Cổng "cùng phiên" của `ml_geo`**: lần thử ≤ 30 phút sau một lần thành công cùng IP + cùng thiết bị thì mô hình địa lý-thời gian
    không chấm lại. Phát hiện khi đo: sau khi sửa lệch đặc trưng `minutes_since_last_login`, mô hình (học trên dữ liệu chỉ có
    khoảng cách ngắn ở nhãn bất thường `rapid_fire`) cảnh báo **53%** lần chính chủ đăng nhập lại vài lần liền, cũng là điều người
    xem demo sẽ gặp khi đăng xuất rồi đăng nhập lại.
-5. **Bộ dữ liệu** thêm 4 họ: `distributed_botnet_local` (5–10 IP dân cư Việt Nam, nhiều nhà mạng, chỉ bắt botnet nước ngoài
-   nhờ khoảng cách địa lý), `login_burst` (5–20 lần thành công bằng thông tin đã đánh cắp, có biến thể dưới ngưỡng); hợp lệ khó:
-   `relogin` (đăng nhập lại 2–8 lần liền, 8 lần ở ~10% biến thể), `office_nat_day` (15–25 nhân viên sau một NAT cả ngày, 60–90% gõ sai
+5. **Bộ dữ liệu** thêm 4 họ: `distributed_botnet_local` (5-10 IP dân cư Việt Nam, nhiều nhà mạng, chỉ bắt botnet nước ngoài
+   nhờ khoảng cách địa lý), `login_burst` (5-20 lần thành công bằng thông tin đã đánh cắp, có biến thể dưới ngưỡng); hợp lệ khó:
+   `relogin` (đăng nhập lại 2-8 lần liền, 8 lần ở ~10% biến thể), `office_nat_day` (15-25 nhân viên sau một NAT cả ngày, 60-90% gõ sai
    một lần: đúng dáng rải mật khẩu).
 
-**Vì sao ngưỡng 8 mà không phải 3–4 như nhãn `rapid_fire` cũ:** replay RBA cho thấy ≥ 3 lần thành công/10 phút khớp **352–449** lần trên
-10.000 đăng nhập hợp lệ (3,5–4,5%), ≥ 8 lần chỉ **6,5–12,7**. Đăng nhập lại 3–4 lần là hành vi thường của người thật; độ chính xác ở mọi
+**Vì sao ngưỡng 8 mà không phải 3-4 như nhãn `rapid_fire` cũ:** replay RBA cho thấy ≥ 3 lần thành công/10 phút khớp **352-449** lần trên
+10.000 đăng nhập hợp lệ (3,5-4,5%), ≥ 8 lần chỉ **6,5-12,7**. Đăng nhập lại 3-4 lần là hành vi thường của người thật; độ chính xác ở mọi
 ngưỡng xấp xỉ tỉ lệ nền (thời điểm RBA có thành phần ngẫu nhiên, không dùng RBA để đo trọng số luật này).
 
 ## 3. Kết quả trên bộ đánh giá (29 họ, 3.043 lần thử hợp lệ)
 
 | Hành vi | Phát hiện nhờ chính tín hiệu | Mọi nguồn | Báo nhầm của chính tín hiệu | Vững |
 |---|---|---|---|---|
-| Dò mật khẩu một tài khoản | 100% | 100% | 0,82% (riêng "quên mật khẩu": 13,7%) | ✓ |
-| Nhồi thông tin đăng nhập | 100% | 100% | 0% | ✓ |
-| **Rải mật khẩu chậm** | **100%** | 100% | **0%** (kể cả NAT văn phòng cả ngày) | **✓ mới** |
-| Botnet phân tán (IP nước ngoài/ẩn danh) | 87% | 100% | 0% | ✓ |
-| **Botnet phân tán cùng khu vực (IP Việt Nam)** | **83%** | 100% | 0% | **✓ mới đo** |
-| Dò danh sách tài khoản | 100% | 100% | 0% | ✓ |
-| Thành công sau chuỗi sai | 100% | 100% | 0,66% (riêng "quên mật khẩu": 11,0%) | ✓ |
-| Xoay User-Agent | 100% | 100% | 0% | ✓ |
-| Nhịp thử đều như máy | 67% | 100% | 0% | ✓ |
-| Bot / client kịch bản | 100% | 100% | 0% | ✓ |
-| Thử từ nhiều quốc gia | 100% | 100% | 0% | ✓ |
-| Đăng nhập qua Tor | 100% (7 biến thể) | 100% | 0% | ✓ |
-| Di chuyển bất khả thi | 93% | 100% | 0% | ✓ |
-| **Đăng nhập thành công dồn dập** | **80%** (đúng các biến thể ≥ 8 lần) | 100% | **0,03%** ("đăng nhập lại": 0,8%) | **✓ mới** |
-| Đăng nhập qua VPN/datacenter | 0% (cố ý, trần) | 100% | 0% | ✗ |
-| Tài khoản ngủ đông | 37% | 37% | 10,2% (`ml_geo`) | ✗ |
-| Proxy cùng nước, nhà mạng lạ | 83% | 83% | 10,2% (`ml_geo`) | ✗ |
-| Mô phỏng tinh vi | 100% | 100% | 10,2% (`ml_geo`) | ✗ (mơ hồ có chủ đích) |
+| Dò mật khẩu một tài khoản | 100% | 100% | 0,82% (riêng "quên mật khẩu": 13,7%) | Có |
+| Nhồi thông tin đăng nhập | 100% | 100% | 0% | Có |
+| **Rải mật khẩu chậm** | **100%** | 100% | **0%** (kể cả NAT văn phòng cả ngày) | **Có mới** |
+| Botnet phân tán (IP nước ngoài/ẩn danh) | 87% | 100% | 0% | Có |
+| **Botnet phân tán cùng khu vực (IP Việt Nam)** | **83%** | 100% | 0% | **Có mới đo** |
+| Dò danh sách tài khoản | 100% | 100% | 0% | Có |
+| Thành công sau chuỗi sai | 100% | 100% | 0,66% (riêng "quên mật khẩu": 11,0%) | Có |
+| Xoay User-Agent | 100% | 100% | 0% | Có |
+| Nhịp thử đều như máy | 67% | 100% | 0% | Có |
+| Bot / client kịch bản | 100% | 100% | 0% | Có |
+| Thử từ nhiều quốc gia | 100% | 100% | 0% | Có |
+| Đăng nhập qua Tor | 100% (7 biến thể) | 100% | 0% | Có |
+| Di chuyển bất khả thi | 93% | 100% | 0% | Có |
+| **Đăng nhập thành công dồn dập** | **80%** (đúng các biến thể ≥ 8 lần) | 100% | **0,03%** ("đăng nhập lại": 0,8%) | **Có mới** |
+| Đăng nhập qua VPN/datacenter | 0% (cố ý, trần) | 100% | 0% | Không |
+| Tài khoản ngủ đông | 37% | 37% | 10,2% (`ml_geo`) | Không |
+| Proxy cùng nước, nhà mạng lạ | 83% | 83% | 10,2% (`ml_geo`) | Không |
+| Mô phỏng tinh vi | 100% | 100% | 10,2% (`ml_geo`) | Không (mơ hồ có chủ đích) |
 
 **14/18** hành vi đo được trên bộ dữ liệu là vững. Hai hành vi dò mật khẩu chỉ dưới 1% vì bộ hợp lệ có nhiều họ khác; với riêng họ
-"quên mật khẩu" (sai 4–6 lần rồi đúng) thì 11–14%: đếm số lần sai không phân biệt được hai trường hợp. Ba hành vi dựa vào `ml_geo`
+"quên mật khẩu" (sai 4-6 lần rồi đúng) thì 11-14%: đếm số lần sai không phân biệt được hai trường hợp. Ba hành vi dựa vào `ml_geo`
 không vững theo định nghĩa này vì `ml_geo` một mình cảnh báo (không cản) ở các họ khác thường nhưng hợp lệ, giữ theo quyết định CP5.
 
 **Cả hệ thống**, trên đúng 25 họ: hợp lệ bị cảnh báo **19,3%**, OTP/khoá **1,67%**, phát hiện trung bình **94,7%**, **không đổi**.
@@ -101,8 +101,8 @@ khác** (cổng chỉ áp khi cùng máy, nên khoảng cách vài chục giây 
 - **"Sao phạm vi ASN không được tự cảnh báo?"** Một nhà mạng là hàng triệu người; đo trên RBA phạm vi ASN báo nhầm gấp ~1.000 lần phạm
   vi IP. Vẫn là bằng chứng, kèm tín hiệu khác thì vẫn cảnh báo.
 - **"Ngưỡng 0,2 / 8 lần / 30 phút lấy đâu ra?"** Đặt trước khi đo, theo lập luận vận hành (NAT, hết phiên); số đo sau đó (RBA và bộ
-  ) Ở mục 2–3: kể cả đường cong theo từng ngưỡng để thấy không chọn ngưỡng cho đẹp.
-- **"Tầng 3 từng có `rapid_fire`, sao bỏ?"** Nhãn đó là 3–4 lần đăng nhập lại cùng máy, trên RBA chuyện này xảy ra ở 3,5–4,5% đăng
+  ) Ở mục 2-3: kể cả đường cong theo từng ngưỡng để thấy không chọn ngưỡng cho đẹp.
+- **"Tầng 3 từng có `rapid_fire`, sao bỏ?"** Nhãn đó là 3-4 lần đăng nhập lại cùng máy, trên RBA chuyện này xảy ra ở 3,5-4,5% đăng
   nhập hợp lệ. Đăng nhập dồn dập thật (≥ 8 lần/10 phút) giờ có luật riêng, giải thích được.
 - **"Không chấm lại lần đăng nhập thứ hai thì kẻ tấn công lợi dụng được?"** Chỉ bỏ qua khi cùng IP và cùng thiết bị với lần thành
   công ngay trước: ngữ cảnh đó vừa được chấm; đổi IP hoặc thiết bị là chấm lại; đăng nhập dồn dập do `success_burst` bắt.

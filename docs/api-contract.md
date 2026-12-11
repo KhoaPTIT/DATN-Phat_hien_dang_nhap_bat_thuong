@@ -52,12 +52,13 @@ Web app mẫu (React)                Attack-sim scripts
 | `POST /admin/login` | 5→32 | Đăng nhập admin (bảng `admins` riêng), trả JWT (`jwt_expire_minutes` = 60). ≥ 10 lần sai/15 phút từ một IP hoặc ≥ 5 lần sai/15 phút vào một tên (IP quen và IP lạ đếm riêng) → **429** kèm `Retry-After` (giây); mọi lần thử ghi `audit_log` |
 | `GET /admin/login-attempts` | 32 | Các lần đăng nhập quản trị gần nhất (`?limit=`, mặc định 50, tối đa 200): thời điểm, kết quả `success`\|`failed`\|`rejected`, tên, IP, User-Agent, IP quen hay lạ, phạm vi bị từ chối. **Có JWT bắt buộc** |
 | `GET /login-events` | 4→5→8→23 | Danh sách log, phân trang + lọc (`username`, `success`, `is_synthetic`, nâng cấp sau Tuần 7; `action` = allow\|alert\|step_up\|lock thay `risk_level`). Mỗi lần thử một điểm (`hybrid_risk_score`) và một hành động (`hybrid_action`); phản hồi kèm `action_bands` (ngưỡng đang dùng). **Có JWT bắt buộc** |
-| `GET /dashboard/overview` | - | Số liệu nhanh cho dashboard trong cửa sổ `?minutes=` (5–10080, mặc định 60): số lần thử thật theo hành động (lịch sử giả lập nạp sẵn đếm riêng ở `synthetic_history`) (`allow`/`alert`/`step_up`/`lock`, chưa chấm), số lần sai, số lần bị từ chối ngay ở cửa vì đang khoá (đếm từ `audit_log`), số mục đang khoá theo loại; tối đa 500 lần thử gần nhất (thời điểm, tên, IP, điểm, hành động, thành phố, toạ độ) cho biểu đồ chấm và bản đồ; kèm `action_bands`. **Có JWT bắt buộc** |
+| `GET /dashboard/overview` | - | Số liệu nhanh cho dashboard trong cửa sổ `?minutes=` (5-10080, mặc định 60): số lần thử thật theo hành động (lịch sử giả lập nạp sẵn đếm riêng ở `synthetic_history`) (`allow`/`alert`/`step_up`/`lock`, chưa chấm), số lần sai, số lần bị từ chối ngay ở cửa vì đang khoá (đếm từ `audit_log`), số mục đang khoá theo loại; tối đa 500 lần thử gần nhất (thời điểm, tên, IP, điểm, hành động, thành phố, toạ độ) cho biểu đồ chấm và bản đồ; kèm `action_bands`. **Có JWT bắt buộc** |
 | `GET /alerts` | 4→5→13→17→23 | Danh sách cảnh báo, phân trang, mặc định sắp theo ưu tiên (`?sort=priority`\|`recent`); lọc `?attack_family=`\|`rule_id=`\|`campaign_id=`\|`status=`. một cảnh báo = một sự cố, không còn `alert_type`; `explanation` liệt kê mọi bằng chứng. **Có JWT bắt buộc** |
 | `GET /campaigns` | 14 | Danh sách chiến dịch (nhiều tài khoản chung hạ tầng), phân trang, lọc `?status=`. **Có JWT bắt buộc** |
 | `GET /campaigns/{id}` | 14 | Chi tiết một chiến dịch: timeline, tài khoản bị nhắm, đồ thị liên kết user-IP-ASN-thiết bị. **Có JWT bắt buộc** |
 | `POST /alerts/{id}/feedback` | 15 | "Đúng"/"Báo nhầm" (`{correct, note?}`), ghi `alerts.status`/`feedback` + `audit_log`; ngưỡng thích nghi tính lại định kỳ, không phải ngay lúc gọi. **Có JWT bắt buộc** |
-| `POST /login/verify-otp` | 16 | Xác thực bước OTP giả lập khi `POST /login` trả `step_up_required=true` (`{challenge_id, code}`) |
+| `POST /login/verify-otp` | 16 | Xác thực bước OTP khi `POST /login` trả `step_up_required=true` (`{challenge_id, challenge_token, code}`) |
+| `POST /login/resend-otp` | 16 | Gửi lại mã OTP cho phiên đang chờ (`{challenge_id, challenge_token}`), giới hạn tần suất |
 | `GET /blocklist` | 16 | Danh sách khoá tạm/chặn (`?active_only=`, mặc định `true`), phân trang. **Có JWT bắt buộc** |
 | `DELETE /blocklist/{id}` | 16 | Mở khoá trước hạn, ghi `audit_log` rồi xoá hàng, vô hiệu cache 15s ngay. **Có JWT bắt buộc** |
 | `GET /rules` | 17 | Danh sách mọi luật kèm trạng thái hiệu lực (mặc định ghép ghi đè, nếu có). **Có JWT bắt buộc** |
@@ -87,7 +88,8 @@ Request:
 
 Response 200 (thành công: thêm 4 field mới, luôn có mặt với giá trị "không có gì đặc biệt" khi đăng nhập bình thường):
 ```json
-{ "success": true, "message": "Đăng nhập thành công.", "step_up_required": false, "challenge_id": null, "demo_otp_code": null, "locked": false }
+{ "success": true, "message": "Đăng nhập thành công.", "step_up_required": false, "challenge_id": null, "challenge_token": null,
+  "demo_otp_code": null, "otp_sent_to": null, "otp_delivery_failed": false, "resend_after_seconds": null, "locked": false }
 ```
 
 Response 401 (sai mật khẩu **hoặc** tài khoản không tồn tại: dùng chung một thông báo để tránh lộ thông tin user có tồn tại hay không):
@@ -97,9 +99,14 @@ Response 401 (sai mật khẩu **hoặc** tài khoản không tồn tại: dùng
 
 Response 200, `step_up_required=true` (mật khẩu đúng nhưng hybrid risk engine đề xuất xác thực thêm cho chính lần thử này; vẫn HTTP 200 vì mật khẩu đã được xác nhận đúng, chỉ chưa đủ để hoàn tất):
 ```json
-{ "success": false, "message": "Cần xác thực thêm. Mã demo: 042857 (...)", "step_up_required": true, "challenge_id": 42, "demo_otp_code": "042857", "locked": false }
+{ "success": false, "message": "Mã xác thực đã được gửi đến email ng***a@gmail.com.", "step_up_required": true, "challenge_id": 42,
+  "challenge_token": "<64 ký tự hex>", "demo_otp_code": null, "otp_sent_to": "ng***a@gmail.com", "otp_delivery_failed": false,
+  "resend_after_seconds": 60, "locked": false }
 ```
-`demo_otp_code` Chỉ tồn tại vì đây là OTP **giả lập** (không có nhà cung cấp SMS/email nào tích hợp), hệ thống thật không bao giờ trả mã trực tiếp trong response. Gọi `POST /login/verify-otp` với `challenge_id`+mã để hoàn tất.
+Mã OTP gửi qua email (`OTP_DELIVERY_MODE=smtp`, xem [`otp-email.md`](otp-email.md)), không bao giờ có trong response. `demo_otp_code`
+chỉ có ở chế độ `mock` (kiểm thử, cấm ở production). Gửi email thất bại: `otp_delivery_failed=true`, vẫn phải OTP (gửi lại mã sau).
+Gọi `POST /login/verify-otp` với `challenge_id` + `challenge_token` + mã để hoàn tất. Mỗi tài khoản tối đa 5 mã / 15 phút (tính cả
+đăng nhập lại và gửi lại); vượt mức: HTTP 429, không phát mã mới.
 
 Response 423 (tài khoản hoặc IP nguồn đang bị khoá tạm; từ chối NGAY từ trước khi xác thực mật khẩu nếu bị chặn từ trước, hoặc sau khi chấm điểm nếu mật khẩu đúng nhưng hành động là `lock`):
 ```json
@@ -116,9 +123,9 @@ Mỗi lần gửi thất bại vào một mã chưa dùng (sai mã, mã đã h�
 `otp_guessing` (≥ 10 lần/24 giờ → lần đăng nhập kế tiếp bị khoá). Tương tự, mỗi lần `POST /login` trả 423 vì đang bị khoá được đếm cho
 luật `blocked_retry` (xác thực thêm ở lần thử đầu tiên sau khi khoá hết hạn). Response không đổi.
 
-Request:
+Request (`challenge_token` lấy từ response `POST /login`/`resend-otp`; sai token thì thất bại và không tính vào lượt đoán):
 ```json
-{ "challenge_id": 42, "code": "042857" }
+{ "challenge_id": 42, "challenge_token": "<64 ký tự hex>", "code": "042857" }
 ```
 
 Response 200 (đúng mã):
@@ -130,6 +137,13 @@ Response 200, thất bại (sai mã **hoặc** `challenge_id` không tồn tại
 ```json
 { "success": false, "message": "Mã xác thực không đúng hoặc đã hết hạn.", "step_up_required": false, "challenge_id": null, "demo_otp_code": null, "locked": false }
 ```
+
+### `POST /login/resend-otp`
+
+Request `{ "challenge_id": 42, "challenge_token": "..." }` (không nhận trường nào khác; địa chỉ nhận do máy chủ quyết định). Phát mã mới
+(mã cũ hết hiệu lực), trả response giống `POST /login` bước `step_up` với `challenge_id`/`challenge_token` MỚI. HTTP 429 kèm
+`resend_after_seconds` khi chưa đủ 60 giây từ lần gửi trước hoặc đã đủ 5 mã / 15 phút. Phiên đã xác thực, hết lượt đoán, quá 30 phút,
+hoặc đã có lần đăng nhập mới hơn: `success=false`, "Phiên xác thực không còn hiệu lực. Vui lòng đăng nhập lại."
 
 ### `GET /blocklist` / `DELETE /blocklist/{id}` (admin, JWT bắt buộc)
 
@@ -151,15 +165,15 @@ Chi tiết từng bảng, xem [`docs/db-schema.md`](db-schema.md).
 
 Lấy nguyên văn từ `Ke_hoach_trien_khai_chi_tiet_va_checklist.docx`:
 
-- Risk score: **< 40 bình thường**, **40–70 trung bình**, **> 70 cao** (mục 4.2).
+- Risk score: **< 40 bình thường**, **40-70 trung bình**, **> 70 cao** (mục 4.2).
 - Trọng số gợi ý: lệch giờ đăng nhập +20, IP lạ +30, fail liên tiếp +40, đăng nhập thành công ngay sau chuỗi fail +50 (mục 4.2, sẽ tinh chỉnh).
 - Impossible travel: ngưỡng tốc độ **~900 km/h** (mục 3.3).
 - Chế độ học (learning mode): áp dụng khi user có **< 10 lần đăng nhập** hoặc **chưa đủ 7 ngày** kể từ lần đăng nhập đầu tiên (mục 4.1).
-- Tỷ lệ dữ liệu giả lập: **80–90% bình thường**, còn lại là ca bất thường có nhãn (mục 3.5 / mục 11).
+- Tỷ lệ dữ liệu giả lập: **80-90% bình thường**, còn lại là ca bất thường có nhãn (mục 3.5 / mục 11).
 
 ## 6. Giả định cần đối chiếu với tài liệu "Kế hoạch đồ án" khi có
 
-Các con số dưới đây **không** có sẵn trong bản checklist, tôi tự chọn hợp lý -
+Các con số dưới đây **không** có trong yêu cầu ban đầu, nhóm tự chọn -
 cập nhật ngay khi có tài liệu gốc (mục 4, mục 9):
 
 - Ngưỡng brute force: **5 lần fail liên tiếp trong 5 phút, cùng một tài khoản**.

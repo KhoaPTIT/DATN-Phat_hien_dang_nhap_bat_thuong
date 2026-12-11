@@ -1,4 +1,4 @@
-"""Chốt mô hình ở CP2: loại trừ lùi có kiểm định ghép cặp, tập chọn ATO quá khứ, đặc trưng quan hệ với lịch sử, huấn luyện mô hình cuối."""
+"""Lựa chọn mô hình: loại trừ lùi có bootstrap ghép cặp, tập chọn ATO quá khứ, huấn luyện mô hình cuối."""
 
 import numpy as np
 import pandas as pd
@@ -24,9 +24,6 @@ def synthetic_task(n=3000, positives=150, seed=0):
     return eval_tasks.Task("t", "tổng hợp", frame), rng
 
 
-# ------------------------------------------------------------------------------------------------ nhóm đặc trưng
-
-
 def test_groups_keep_feature_order_and_the_user_relative_set_leaves_out_infrastructure():
     assert Se.groups_features(("infra_ip", "cur")) == [f for f in FEATURE_NAMES if f in FEATURE_GROUPS["cur"] + FEATURE_GROUPS["infra_ip"]]
     assert Se.groups_features(tuple(FEATURE_GROUPS)) == FEATURE_NAMES
@@ -34,9 +31,6 @@ def test_groups_keep_feature_order_and_the_user_relative_set_leaves_out_infrastr
     assert len(relative) == 28 and relative == [f for f in FEATURE_NAMES if f in relative]  # đúng thứ tự
     assert {"new_ip", "llr_sum", "u_secs_since_last_success", "u_age_days"} <= set(relative)
     assert not any(f.startswith(("rare_", "ip_", "asn_", "cur_")) for f in relative)  # hạ tầng, độ hiếm, sự kiện hiện tại đều đã bỏ
-
-
-# ------------------------------------------------------------------------------------------------ bootstrap ghép cặp
 
 
 def test_paired_bootstrap_sees_a_real_improvement_and_nothing_between_identical_scorers():
@@ -53,9 +47,6 @@ def test_paired_bootstrap_sees_a_real_improvement_and_nothing_between_identical_
     assert np.array_equal(again, Se.paired_bootstrap(y, weak, strong, w, c, "recall@fpr=0.01", n_boot=50, seed=3))  # hạt giống cố định
 
 
-# ------------------------------------------------------------------------------------------------ loại trừ lùi
-
-
 def test_backward_selection_drops_the_group_that_hurts_and_stops_when_nothing_helps():
     task, rng = synthetic_task(n=4000, positives=200, seed=1)
     y = task.frame["y"].to_numpy()
@@ -68,12 +59,12 @@ def test_backward_selection_drops_the_group_that_hurts_and_stops_when_nothing_he
 
     result = Se.backward_select(score_fn, task, groups=("good1", "good2", "junk", "neutral"), metric="roc_auc", max_rounds=3, n_boot=100, log=lambda m: None)
     assert result["rounds"][0]["accepted"] == "junk"  # nhóm chỉ thêm nhiễu bị bỏ ở vòng 1
-    assert result["rounds"][1]["accepted"] is None and len(result["rounds"]) == 2  # vòng 2: bỏ neutral không đổi gì, bỏ nhóm tốt thì hại -> dừng
+    assert result["rounds"][1]["accepted"] is None and len(result["rounds"]) == 2  # vòng 2: bỏ neutral không đổi gì, bỏ nhóm tốt thì hại nên dừng
     assert result["selected_groups"] == ["good1", "good2", "neutral"]
     first = {c["dropped"]: c for c in result["rounds"][0]["candidates"]}
     assert first["junk"]["lower"] > 0 and first["good1"]["lower"] < 0 and first["good2"]["lower"] < 0 and first["neutral"]["lower"] <= 0
     assert first["junk"]["diff"] > 0.05 and first["good1"]["diff"] < 0 and abs(first["neutral"]["diff"]) < 0.01
-    assert len(calls) == len(set(calls)) == 8  # mỗi cấu hình chỉ huấn luyện một lần (bộ nhớ đệm): 5 ở vòng 1 + 3 mới ở vòng 2
+    assert len(calls) == len(set(calls)) == 8  # mỗi cấu hình chỉ huấn luyện một lần (bộ nhớ đệm)
     assert result["n_pos"] == 200 and result["metric"] == "roc_auc"
 
 
@@ -89,9 +80,6 @@ def test_backward_selection_respects_the_round_limit_and_keeps_everything_when_d
     limited = Se.backward_select(lambda kept: sum(parts2[g] for g in kept), task, groups=tuple(parts2), metric="roc_auc", max_rounds=1, n_boot=100, log=lambda m: None)
     assert len(limited["rounds"]) == 1 and limited["rounds"][0]["accepted"] == "junkA"
     assert limited["selected_groups"] == ["good1", "good2", "junkB"]  # hết số vòng thì dừng, dù còn nhóm nhiễu nhỏ
-
-
-# ------------------------------------------------------------------------------------------------ tập chọn ATO quá khứ
 
 
 def test_past_ato_task_has_only_past_cases_and_val_negatives():
@@ -113,9 +101,6 @@ def test_past_ato_task_has_only_past_cases_and_val_negatives():
     assert {"y", "cluster", "pop_weight"} <= set(frame.columns) and "25 ATO quá khứ" in task.description
 
 
-# ------------------------------------------------------------------------------------------------ hai cuộc chọn và mô hình cuối
-
-
 @pytest.fixture(scope="module")
 def world():
     df = make_frame(n=14000, seed=0)
@@ -134,9 +119,9 @@ def test_forest_selection_returns_a_well_formed_result_on_past_ato_only(world):
     first = result["rounds"][0]
     assert len(first["candidates"]) == len(Se.ALL_GROUPS) and {c["dropped"] for c in first["candidates"]} == set(Se.ALL_GROUPS)
     assert set(result["selected_groups"]) <= set(Se.ALL_GROUPS) and 0.0 <= first["control"]["recall@fpr=0.01"] <= 1.0
-    assert first["control"]["roc_auc"] > 0.8  # ATO cài sẵn nhà mạng/quốc gia cực hiếm: rừng cô lập (chỉ 20 cây) vẫn phải thấy
+    assert first["control"]["roc_auc"] > 0.8  # ATO có nhà mạng/quốc gia cực hiếm nên Isolation Forest 20 cây vẫn phải thấy
     text = Se.selection_markdown(result, "Isolation Forest")
-    assert "Bỏ nhóm" in text and "Kết quả: giữ" in text  # bảng dựng được
+    assert "Bỏ nhóm" in text and "Kết quả: giữ" in text
 
 
 def test_attack_ip_selection_scores_on_validation_and_can_only_drop_groups(world):
@@ -150,7 +135,7 @@ def test_attack_ip_selection_scores_on_validation_and_can_only_drop_groups(world
 
 
 def _save_mr6_baseline(world, directory):
-    """Bản của gbm_attack_ip (50 đặc trưng) mà `train_final` nạp làm đối chứng và làm phương án dự phòng khi bị phủ quyết."""
+    """Lưu gbm_attack_ip 50 đặc trưng làm đối chứng và phương án dự phòng khi bị phủ quyết."""
     ip_train, ip_val = Mo.attack_ip_sets(world)
     Mo.train_gbm("gbm_attack_ip", FEATURE_NAMES, ip_train, ip_val, params={"num_threads": 2, "num_leaves": 15, "min_data_in_leaf": 20}, rounds=40, early_stopping=10).save(directory)
 
@@ -178,7 +163,7 @@ def test_final_models_use_the_chosen_features_and_are_saved_with_the_cp2_suffix(
     assert np.isfinite(scores).all() and scores.max() > scores.min()
     assert all(f in FEATURE_NAMES for f in sim.features) and "infra" not in "".join(sim.features)
 
-    # giải thích vẫn chạy với thành phần bị bỏ nhóm đặc trưng: yếu tố không có đặc trưng thì không xuất hiện
+    # Thành phần bị bỏ nhóm đặc trưng: yếu tố không có đặc trưng thì không xuất hiện trong giải thích.
     explainer = Ex.HybridExplainer(hybrid, Ex.ExplainReference.fit(world), threshold=0.5)
     explanations = explainer.explain(world[world["cur_success"] == 1].head(100))
     used = {f.concept for e in explanations for f in e.factors if e.component == "chiem_tai_khoan"}

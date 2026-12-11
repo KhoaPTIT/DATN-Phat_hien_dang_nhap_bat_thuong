@@ -1,4 +1,4 @@
-"""Bảng chồng lấn luật/mô hình: phân rã dương tính, so công bằng ở cùng tổng báo nhầm, luật nào bắt phần mô hình bỏ sót, định dạng."""
+"""Bảng chồng lấn luật/mô hình: phân rã dương tính, so ở cùng tổng báo nhầm, luật bắt phần mô hình bỏ sót."""
 
 import json
 
@@ -12,7 +12,7 @@ from ml.rba.eval_tasks import Task
 
 
 def toy():
-    """4 dương tính (trọng số 1) và 6 âm tính; mô hình báo dương tính 0, 1 và âm tính 0; luật báo dương tính 1, 2 và âm tính 1."""
+    """4 dương tính và 6 âm tính; mô hình báo dương 0, 1 và âm 0; luật báo dương 1, 2 và âm 1."""
     y = np.array([1, 1, 1, 1, 0, 0, 0, 0, 0, 0], dtype=bool)
     weight = np.ones(10)
     ml_score = np.array([5, 5, 1, 1, 5, 1, 1, 1, 1, 1], dtype=float)
@@ -29,7 +29,7 @@ def test_the_four_way_split_the_false_alerts_and_the_matched_budget_are_computed
     assert b["fpr"] == pytest.approx({"ml": 1 / 6, "rules": 1 / 6, "union": 2 / 6, "both": 0.0, "ml_only": 1 / 6, "rules_only": 1 / 6})
     r = b["recall"]
     assert (r["ml"], r["rules"], r["union"]) == (0.5, 0.5, 0.75)
-    # nới ngưỡng mô hình đến đúng 2/6 báo nhầm: các âm tính còn lại đều điểm 1 nên chỉ nới được tới điểm 1 (không tính "lớn hơn 1") -> recall vẫn 0,5
+    # nới ngưỡng mô hình đến 2/6 báo nhầm: các âm tính còn lại đều điểm 1 nên recall vẫn 0,5
     assert r["ml_matched_to_union"] == 0.5 and r["ml_matched_to_rules"] == 0.5 and r["gain_over_matched_ml"] == pytest.approx(0.25)
     assert set(b["recall_ci"]) == {"ml", "rules", "union", "ml_matched_to_union", "ml_matched_to_rules", "gain_over_matched_ml"}
     lo, hi = b["recall_ci"]["union"]
@@ -45,14 +45,14 @@ def test_matching_the_budget_lets_the_model_catch_more_when_the_scores_allow_it(
     b = OV.analyse_block(y, np.ones(10), ml_score, 7.5, rule, cluster, n_boot=50)
     assert b["recall"]["ml"] == 0.5 and b["recall"]["union"] == 0.75
     assert b["fpr"]["ml"] == 0.0 and b["fpr"]["union"] == pytest.approx(1 / 6)
-    # tổng báo nhầm của bộ gộp = 1/6: nới ngưỡng mô hình được phép báo nhầm đúng 1 dòng (điểm 7) nên hạ ngưỡng xuống 4 và bắt cả 4 ca (điểm 9, 8, 6, 5)
-    # -> ở ví dụ này chỉ nới ngưỡng mô hình tốt hơn bộ gộp: "hơn" âm, và bảng phải nói thẳng điều đó
+    # bộ gộp báo nhầm 1/6: nới ngưỡng mô hình xuống 4 thì bắt cả 4 ca,
+    # nên ở ví dụ này chỉ nới ngưỡng mô hình tốt hơn bộ gộp và bảng phải nói rõ điều đó
     assert b["recall"]["ml_matched_to_union"] == 1.0 and b["recall"]["gain_over_matched_ml"] == pytest.approx(-0.25)
 
 
 def test_weights_scale_the_fractions():
     y, _, s, rule, cluster = toy()
-    weight = np.array([3, 1, 1, 1, 1, 1, 1, 1, 1, 1], dtype=float)  # ca dương tính 0 (chỉ mô hình bắt) nặng gấp ba
+    weight = np.array([3, 1, 1, 1, 1, 1, 1, 1, 1, 1], dtype=float)  # ca dương 0 (chỉ mô hình bắt) nặng gấp ba
     b = OV.analyse_block(y, weight, s, 3.0, rule, cluster, n_boot=20)
     assert b["positives"]["ml_only"] == pytest.approx(3 / 6) and b["positives"]["both"] == pytest.approx(1 / 6) and b["counts"]["ml_only"] == 1
 
@@ -63,14 +63,14 @@ def test_the_bootstrap_is_reproducible_and_widens_with_fewer_clusters():
     again = OV.cluster_bootstrap(np.arange(4).astype(str), w[y], {"x": rule[y]}, 200, seed=1)
     one = OV.cluster_bootstrap(np.array(["a"] * 4), w[y], {"x": rule[y]}, 200, seed=1)
     assert (many == again).all() and many.shape == (200, 1)
-    assert np.ptp(one) == 0.0 and np.ptp(many) > 0.0  # một cụm duy nhất: lấy mẫu lại không đổi gì
+    assert np.ptp(one) == 0.0 and np.ptp(many) > 0.0  # một cụm duy nhất nên lấy mẫu lại không đổi gì
 
 
 def test_attribution_names_the_rules_that_catch_what_the_model_misses():
     y, w, s, _, _ = toy()
     per = {"brute_force": np.array([0, 0, 1, 0, 0, 0, 0, 0, 0, 0], dtype=bool), "ua_rotation": np.array([0, 1, 1, 1, 0, 0, 0, 0, 0, 0], dtype=bool), "quiet": np.zeros(10, dtype=bool)}
     rows = OV.rule_attribution(y, w, s, 3.0, per)  # mô hình bỏ sót ca 2 và 3
-    assert rows[0] == {"ladder": "ua_rotation", "share": 1.0, "count": 2}  # bắt cả hai ca bị bỏ sót (ca 1 mô hình đã bắt nên không tính)
+    assert rows[0] == {"ladder": "ua_rotation", "share": 1.0, "count": 2}  # bắt cả hai ca bị bỏ sót (ca 1 mô hình đã bắt)
     assert rows[1] == {"ladder": "brute_force", "share": 0.5, "count": 1} and rows[2]["count"] == 0
 
 
@@ -116,7 +116,7 @@ def test_payload_and_document_cover_every_task_set_and_level(tmp_path):
 def test_signed_gains_are_shown_in_points_with_a_flag_when_the_interval_excludes_zero():
     assert OV._points(0.031, [0.01, 0.052]) == "+3.1 điểm [+1.0; +5.2] — khác 0"
     assert OV._points(-0.13, [-0.153, -0.105]) == "-13.0 điểm [-15.3; -10.5] — khác 0"
-    assert OV._points(0.004, [-0.002, 0.01]) == "+0.4 điểm [-0.2; +1.0]"  # khoảng chứa 0: không cờ
+    assert OV._points(0.004, [-0.002, 0.01]) == "+0.4 điểm [-0.2; +1.0]"  # khoảng chứa 0 thì không gắn cờ
 
 
 def test_render_only_rebuilds_the_document_from_the_saved_numbers(tmp_path):

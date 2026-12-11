@@ -2,7 +2,7 @@
 
 > **Cách dùng hiện tại (cập nhật, 10/10/2026)**: mô hình này là một trong các nguồn bằng chứng của điểm gộp:
 > (1) điểm thô trừ **độ lệch miền** Δ = 1,78 cho lần đăng nhập thành công (người dùng Việt Nam khác RBA, -
-> [`vn-recalibration.md`](vn-recalibration.md)) rồi đổi ra xác suất bằng hiệu chỉnh đơn điệu trên RBA; (2) gộp MAX với mô hình địa lý–thời
+> [`vn-recalibration.md`](vn-recalibration.md)) rồi đổi ra xác suất bằng hiệu chỉnh đơn điệu trên RBA; (2) gộp MAX với mô hình địa lý-thời
 > gian, rồi noisy-OR với luật và danh tiếng hạ tầng; (3) **không có trần**: xác suất ≥ 0,58 / ≥ 0,70 tự đủ xác thực thêm / khoá tạm (khoá
 > luôn có hạn, quản trị viên mở được). Trên bộ kịch bản 39 họ, riêng mô hình này làm 0,15% lần đăng nhập hợp lệ bị cảnh báo. Toàn cảnh:
 > [`architecture.md`](architecture.md). Các mục dưới đây là thẻ mô hình lúc chốt, số đo trên RBA vẫn đúng cho mô hình này.
@@ -15,7 +15,7 @@ Mã: [`backend/ml/rba/`](../backend/ml/rba/) · kết quả đầy đủ và ph�
 | Mô hình vận hành | **`hybrid_cp2`** (chốt ở CP2: `python -m ml.rba.selection`): `gbm_attack_ip` (50 đặc trưng) + `gbm_attacker_sim_cp2` (28 đặc trưng quan hệ với lịch sử) + `isolation_forest_cp2` (43 đặc trưng, bỏ `infra_ip`). Bản (`hybrid`) giữ để so trước/sau. Artifact `backend/ml/artifacts/rba/hybrid_cp2.joblib` có trong git từ 10/10/2026 (các mô hình so sánh khác vẫn không commit, sinh lại được); hạt giống cố định |
 | Ngưỡng vận hành | `hybrid_cp2` **2,391** (báo nhầm 1%) và **3,345** (0,1%), chọn chỉ trên đăng nhập hợp lệ thành công của val (mục 6); bản trước: 2,410 và 3,365 |
 | Giải thích | SHAP cho LightGBM, z-score cho bộ không giám sát, câu tiếng Việt kèm "thường … → nay …" (mục 7) |
-| Trạng thái | **đang chạy live trên `/login`** (nối, [`realtime-integration.md`](realtime-integration.md)): `hybrid_cp2` nạp qua `model_registry`, 50 đặc trưng tính trực tiếp từ DB (`rba_live_features.py`, cùng đặc tả `ml/rba/features.py`); lỗi nạp ở bất kỳ bước nào (thiếu registry, sai `feature_signature`...) rơi về hồ sơ dự phòng chỉ-luật, không tắt hẳn phát hiện. mô hình địa lý–thời gian (Isolation Forest 9 đặc trưng, dữ liệu tự sinh) là nguồn bằng chứng thứ hai `ml_geo`, gộp với mô hình này bằng MAX, [`architecture.md`](architecture.md) mục 3–4 |
+| Trạng thái | **đang chạy live trên `/login`** (nối, [`realtime-integration.md`](realtime-integration.md)): `hybrid_cp2` nạp qua `model_registry`, 50 đặc trưng tính trực tiếp từ DB (`rba_live_features.py`, cùng đặc tả `ml/rba/features.py`); lỗi nạp ở bất kỳ bước nào (thiếu registry, sai `feature_signature`...) rơi về hồ sơ dự phòng chỉ-luật, không tắt hẳn phát hiện. mô hình địa lý-thời gian (Isolation Forest 9 đặc trưng, dữ liệu tự sinh) là nguồn bằng chứng thứ hai `ml_geo`, gộp với mô hình này bằng MAX, [`architecture.md`](architecture.md) mục 3-4 |
 
 ## 1. Dùng để làm gì, và không dùng để làm gì
 
@@ -33,7 +33,7 @@ Mã: [`backend/ml/rba/`](../backend/ml/rba/) · kết quả đầy đủ và ph�
 |---|---|
 | Nguồn | RBA (Wiefling, Dürmuth, Lo Iacono, ACM TOPS 2022), CC BY 4.0, **tổng hợp** |
 | Kích thước dùng | 2.707.021 dòng / 401.092 user (mẫu phân tầng theo user, giữ nguyên lịch sử) từ 31,27 triệu dòng |
-| Chia | theo thời gian: train 02–07/2020 · val 08/2020 · test 09–11/2020 · late 12/2020–02/2021 (kiểm tra trôi phân phối); nhãn IP tấn công chia thêm theo **nhóm IP** (70/15/15) |
+| Chia | theo thời gian: train 02-07/2020 · val 08/2020 · test 09-11/2020 · late 12/2020-02/2021 (kiểm tra trôi phân phối); nhãn IP tấn công chia thêm theo **nhóm IP** (70/15/15) |
 | Nhãn | `Is Attack IP` (lưu lượng tấn công hàng loạt, 82.975 IP) và `Is Account Takeover` (chỉ **141** dòng / 138 user, 38 ca ở tương lai) |
 | Trọng số | `pop_weight` quy mọi chỉ số về dân số 4,3 triệu user và tỉ lệ tấn công tự nhiên |
 | Loại khỏi mô hình | 14 ngày đầu (warm-up), 2 "user" khổng lồ (14 triệu và 70 nghìn sự kiện), đặc trưng địa lý/giờ |
@@ -77,7 +77,7 @@ Lý do chọn dạng này thay vì stacking học tự do: không cần nhãn AT
 2. Mô hình học từ `train`; dừng sớm, chọn ρ, chọn thành phần hybrid, hiệu chỉnh và chọn ngưỡng chỉ dùng `val`; `test` và `late` chỉ để báo cáo.
 3. IP tấn công tách rời giữa train/val/test (không học thuộc blocklist); `Is Attack IP` **không** là đặc trưng đầu vào.
 4. Kẻ tấn công mô phỏng dùng để học/chọn có đăng nhập gốc ở giai đoạn train/val; bộ đánh giá ở giai đoạn test; user có ATO thật bị loại khỏi nạn nhân ở cả ba bộ.
-5. **Trước khi tin kết quả trên kẻ tấn công mô phỏng, chạy `python -m ml.rba.audit`** (tách riêng train, val, test): nó tách đăng nhập giả khỏi đăng nhập thật theo từng nhóm đặc trưng; nhóm cur/history/rhythm/rarity/infra phải ≈ 0,5, nếu không bộ mô phỏng còn "dấu vân tay" mà mô hình sẽ học thay cho tấn công thật. Bộ hiện tại đạt (AUC 0,48–0,56, recall ≤ 1,6% ở các nhóm đó); phiên bản đầu của tôi đã không đạt và mô hình học từ nó đạt recall 100% giả tạo ([`rba-evaluation.md`](rba-evaluation.md) mục 5). **kiểm định thêm chế độ có điều kiện** (`python -m ml.rba.audit conditional`, chỉ so với đăng nhập hợp lệ cũng dùng IP mới) và bộ hiện tại **không đạt** ở nhóm IP và độ hiếm (AUC 0,67–0,72): xem mục 8.10.
+5. **Trước khi tin kết quả trên kẻ tấn công mô phỏng, chạy `python -m ml.rba.audit`** (tách riêng train, val, test): nó tách đăng nhập giả khỏi đăng nhập thật theo từng nhóm đặc trưng; nhóm cur/history/rhythm/rarity/infra phải ≈ 0,5, nếu không bộ mô phỏng còn "dấu vân tay" mà mô hình sẽ học thay cho tấn công thật. Bộ hiện tại đạt (AUC 0,48-0,56, recall ≤ 1,6% ở các nhóm đó); phiên bản mô phỏng đầu tiên đã không đạt và mô hình học từ nó đạt recall 100% giả tạo ([`rba-evaluation.md`](rba-evaluation.md) mục 5). **kiểm định thêm chế độ có điều kiện** (`python -m ml.rba.audit conditional`, chỉ so với đăng nhập hợp lệ cũng dùng IP mới) và bộ hiện tại **không đạt** ở nhóm IP và độ hiếm (AUC 0,67-0,72): xem mục 8.10.
 6. Ngưỡng cảnh báo chọn trên đăng nhập hợp lệ của val cho một FPR mục tiêu, sau đó **chuyển nguyên ngưỡng** sang test/late để đo FPR thực tế (không chọn lại).
 7. **Chọn nhóm đặc trưng (CP2, [`ml-model-selection.md`](ml-model-selection.md)):** loại trừ lùi có kiểm định bootstrap ghép cặp; Isolation Forest chọn trên **92 ATO quá khứ** (D2, được chủ dự án đồng ý, 38 ca tương lai không dùng để chọn nhưng đã bị nhìn), `gbm_attack_ip` chọn trên val rồi bị **phủ quyết theo `late`** (quy tắc thêm sau khi thấy kết quả), `gbm_attacker_sim_cp2` cố định theo nguyên tắc (D1). Ngoại lệ này được ghi ở mục 2.
 
@@ -85,8 +85,8 @@ Lý do chọn dạng này thay vì stacking học tự do: không cần nhãn AT
 
 | Họ tấn công | **`hybrid_cp2`** | `hybrid` | Tier 2 hiện tại | Luật tinh chỉnh | Freeman | Isolation Forest (50 đặc trưng) |
 |---|---|---|---|---|---|---|
-| ATO thật tương lai (38 ca), recall | **36,8%**[21–51] | 26,3% [13–39] | 0% | 0% | 15,8% [7–29] | 42,1% [26–55] |
-| ATO thật tương lai, ROC-AUC | **0,934**[0,89–0,97] | 0,923 [0,87–0,96] | 0,532 | 0,735 | 0,759 | 0,953 |
+| ATO thật tương lai (38 ca), recall | **36,8%**[21-51] | 26,3% [13-39] | 0% | 0% | 15,8% [7-29] | 42,1% [26-55] |
+| ATO thật tương lai, ROC-AUC | **0,934**[0,89-0,97] | 0,923 [0,87-0,96] | 0,532 | 0,735 | 0,759 | 0,953 |
 | IP tấn công (test), recall | **12,4%** | 12,3% | 0,2% | 3,9% | 0,3% | 0,7% |
 | Kẻ tấn công Naive / VPN / Targeted (mô phỏng), recall | **36,4% / 27,0% / 8,4%** | 47,1% / 37,2% / 17,8% | 1,1 / 1,2 / 1,6% | 5,4 / 0,1 / 0,5% | 35,0 / 26,5 / 1,5% | 11,8 / 6,0 / 0,5% |
 
@@ -111,12 +111,12 @@ Hiệu chỉnh xác suất (isotonic, học trên val) cho `gbm_attack_ip`: Brie
 
 ## 7. Giải thích từng cảnh báo
 
-Mỗi cảnh báo có tối đa **3 yếu tố**, mỗi yếu tố một câu ngắn kiểu `quốc gia: thường NO → nay LV (hiếm 0.01%); nhà mạng mới (hiếm <0.01%, thường 13%)` (trung vị 57–118 ký tự, dài nhất 151). Chi tiết, ví dụ và kiểm chứng: [`ml-explanations.md`](ml-explanations.md).
+Mỗi cảnh báo có tối đa **3 yếu tố**, mỗi yếu tố một câu ngắn kiểu `quốc gia: thường NO → nay LV (hiếm 0.01%); nhà mạng mới (hiếm <0.01%, thường 13%)` (trung vị 57-118 ký tự, dài nhất 151). Chi tiết, ví dụ và kiểm chứng: [`ml-explanations.md`](ml-explanations.md).
 
 - **Phương pháp:** thành phần LightGBM (`ip_tan_cong`, `chiem_tai_khoan`) → SHAP (TreeSHAP, trùng thư viện `shap` từng chữ số); Isolation Forest (`bat_thuong`) → z-score so với đăng nhập bình thường của train. 50 đặc trưng gộp thành 9 yếu tố (quốc gia, nhà mạng, IP, thiết bị/trình duyệt, độ dày lịch sử, nhịp, thất bại, hoạt động của IP, hoạt động của nhà mạng).
 - **Ngữ cảnh "thường … → nay …":** dựng từ lịch sử **thành công** của tài khoản trước đăng nhập đó (`build_context`); không có lịch sử thì chỉ nói "mới"/"hiếm" và so với mức thường thấy của dân số.
-- **Độ trung thực** (phép thử xoá yếu tố, giai đoạn test, 3 nhóm cảnh báo × 3 thành phần): xoá các yếu tố nêu ra làm **99–100% cảnh báo biến mất** (ngẫu nhiên 49–90%); chỉ xoá yếu tố đứng đầu 80–100% (ngẫu nhiên 25–50%). Đo trên hybrid; hybrid chốt `hybrid_cp2` cho kết quả cùng dạng (100%, ngẫu nhiên 71–95%; chỉ xoá yếu tố đầu 67–100%): [`ml-explanations.md`](ml-explanations.md) mục 9.
-- **Nhưng ba yếu tố không phải toàn bộ lý do:** chỉ giữ chúng thì bộ không giám sát còn khoảng 68% điểm (0–16% cảnh báo còn), `ip_tan_cong` 66% (20–49%), riêng `chiem_tai_khoan` ≥ 100% (90–100%).
+- **Độ trung thực** (phép thử xoá yếu tố, giai đoạn test, 3 nhóm cảnh báo × 3 thành phần): xoá các yếu tố nêu ra làm **99-100% cảnh báo biến mất** (ngẫu nhiên 49-90%); chỉ xoá yếu tố đứng đầu 80-100% (ngẫu nhiên 25-50%). Đo trên hybrid; hybrid chốt `hybrid_cp2` cho kết quả cùng dạng (100%, ngẫu nhiên 71-95%; chỉ xoá yếu tố đầu 67-100%): [`ml-explanations.md`](ml-explanations.md) mục 9.
+- **Nhưng ba yếu tố không phải toàn bộ lý do:** chỉ giữ chúng thì bộ không giám sát còn khoảng 68% điểm (0-16% cảnh báo còn), `ip_tan_cong` 66% (20-49%), riêng `chiem_tai_khoan` ≥ 100% (90-100%).
 - **Chi phí:** ~3,6 ms (p50) / 22 ms (p95) cho một cảnh báo; chỉ tính cho cảnh báo, làm ở tiến trình nền.
 - Câu chỉ **mô tả điều mô hình dựa vào**, không khẳng định nguyên nhân thật; "thường" là mức của dân số nếu thiếu ngữ cảnh riêng.
 
@@ -128,10 +128,10 @@ Mỗi cảnh báo có tối đa **3 yếu tố**, mỗi yếu tố một câu ng
 4. **Tài khoản chưa có lịch sử**: hybrid không báo nhầm chúng nhiều hơn mức chung (0,56%), nhưng ATO ở đó (35% số ATO) hầu như không bị phát hiện (0/46 ở hybrid).
 5. **Kẻ tấn công mô phỏng** (xem cả mục 10 bên dưới) hoà lẫn về hạ tầng, đăng nhập đúng nhịp của nạn nhân, Targeted biết trọn hồ sơ phiên; mô hình học từ họ mô phỏng nên có lợi thế; kẻ tấn công bắt chước cả IP nằm ngoài phạm vi. Kiểm định dấu vân tay chỉ bắt được lối tắt theo nhóm đặc trưng.
 6. **Trôi phân phối**: recall giảm ở `late` (IP tấn công 12,1% → 7,1% ở ngưỡng cố định) dù mức báo nhầm giữ đúng; cần huấn luyện lại và hiệu chỉnh lại định kỳ.
-7. **Không tổng quát sang họ IP tấn công chưa thấy** ([`ml-holdout-ablation.md`](ml-holdout-ablation.md)): giấu một họ khỏi huấn luyện thì `gbm_attack_ip` bắt 0,0–1,1% họ đó ở 5/6 họ bắt được khi đã thấy (15–56%); bộ phát hiện không nhãn tối đa 10,1%. Với kẻ tấn công mô phỏng tổng quát một phần (giữ 30–91%). Hệ thống cần huấn luyện lại khi có họ mới; **không tuyên bố phát hiện được tấn công mới**.
+7. **Không tổng quát sang họ IP tấn công chưa thấy** ([`ml-holdout-ablation.md`](ml-holdout-ablation.md)): giấu một họ khỏi huấn luyện thì `gbm_attack_ip` bắt 0,0-1,1% họ đó ở 5/6 họ bắt được khi đã thấy (15-56%); bộ phát hiện không nhãn tối đa 10,1%. Với kẻ tấn công mô phỏng tổng quát một phần (giữ 30-91%). Hệ thống cần huấn luyện lại khi có họ mới; **không tuyên bố phát hiện được tấn công mới**.
 8. **Trên ATO của RBA một luật `rare_asn` không học bắt 65,8% (38 ca tương lai), hơn hybrid (26,3%)**: chẩn đoán chọn sau khi thấy ATO nên không công bằng, nhưng cho thấy ATO của bộ dữ liệu "dễ" theo một dấu hiệu duy nhất; không được dùng con số hybrid trên ATO để tuyên bố AI hơn luật.
 9. **Giới hạn với Targeted**: bắt 58,9% khi kẻ tấn công đăng nhập trong 1 phút sau lần thành công trước, 6,5% khi cách > 30 ngày.
-10. **Bộ mô phỏng còn dấu vân tay có điều kiện** (đã xử lý một phần ở CP2 bằng D1, xem cuối mục): kẻ tấn công mô phỏng luôn dùng IP mới; so với đăng nhập hợp lệ *cũng dùng IP mới*, các nhóm `infra_ip` (AUC 0,67–0,72, recall 7–16% ở FPR 1%) và `rarity` (AUC 0,67–0,71) tách được ở cả train, val và test, trong khi kiểm định tổng thể chỉ thấy ≈ 0,5. Ablation cho thấy tối đa khoảng 6–12 điểm recall trên kẻ tấn công mô phỏng của `gbm_attacker_sim` (59,1 / 50,9 / 28,5% → 47,3 / 39,4 / 16,1% khi bỏ `rarity`, `infra_asn`, `infra_ip`) có thể do "nhận ra IP mượn". **Mọi recall trên kẻ tấn công mô phỏng là cận trên**; ATO thật không bị ảnh hưởng ([`ml-explanations.md`](ml-explanations.md) mục 6). **Đã làm ở CP2 (D1a):** `gbm_attacker_sim_cp2` chỉ dùng 28 đặc trưng quan hệ với lịch sử (bỏ nhóm hạ tầng/độ hiếm) nên recall của hybrid trên kẻ tấn công mô phỏng giảm 47,1 / 37,2 / 17,8% → 36,4 / 27,0 / 8,4%. **Chưa làm (D1b, gộp vào):** sinh lại kẻ tấn công với IP mượn từ đăng nhập của người cũng đang dùng IP mới; đến khi đó số này vẫn là cận trên.
+10. **Bộ mô phỏng còn dấu vân tay có điều kiện** (đã xử lý một phần ở CP2 bằng D1, xem cuối mục): kẻ tấn công mô phỏng luôn dùng IP mới; so với đăng nhập hợp lệ *cũng dùng IP mới*, các nhóm `infra_ip` (AUC 0,67-0,72, recall 7-16% ở FPR 1%) và `rarity` (AUC 0,67-0,71) tách được ở cả train, val và test, trong khi kiểm định tổng thể chỉ thấy ≈ 0,5. Ablation cho thấy tối đa khoảng 6-12 điểm recall trên kẻ tấn công mô phỏng của `gbm_attacker_sim` (59,1 / 50,9 / 28,5% → 47,3 / 39,4 / 16,1% khi bỏ `rarity`, `infra_asn`, `infra_ip`) có thể do "nhận ra IP mượn". **Mọi recall trên kẻ tấn công mô phỏng là cận trên**; ATO thật không bị ảnh hưởng ([`ml-explanations.md`](ml-explanations.md) mục 6). **Đã làm ở CP2 (D1a):** `gbm_attacker_sim_cp2` chỉ dùng 28 đặc trưng quan hệ với lịch sử (bỏ nhóm hạ tầng/độ hiếm) nên recall của hybrid trên kẻ tấn công mô phỏng giảm 47,1 / 37,2 / 17,8% → 36,4 / 27,0 / 8,4%. **Chưa làm (D1b, gộp vào):** sinh lại kẻ tấn công với IP mượn từ đăng nhập của người cũng đang dùng IP mới; đến khi đó số này vẫn là cận trên.
 11. **Ba yếu tố của giải thích không phải toàn bộ lý do của cảnh báo** (mục 7): với `ip_tan_cong` và `bat_thuong` chúng chỉ giải thích khoảng 2/3 điểm.
 12. **Độ chính xác của cảnh báo** thấp khi tấn công hiếm (mục 6): ở FPR 1%, 0,34% cảnh báo là thật nếu tấn công chiếm 1 trên 10.000 đăng nhập.
 13. **Chọn đặc trưng cho Isolation Forest dùng ATO của bộ dữ liệu tổng hợp** (D2): 92 ca quá khứ để chọn, 38 ca tương lai đã bị nhìn nên chỉ xác nhận; ATO của RBA đến từ nhà mạng/quốc gia hiếm một cách nhân tạo nên việc bỏ `infra_ip` giữ lại nhóm phát hiện độ hiếm là đúng cho dữ liệu này, chưa chắc ngoài đời ([`ml-model-selection.md`](ml-model-selection.md) mục 7).

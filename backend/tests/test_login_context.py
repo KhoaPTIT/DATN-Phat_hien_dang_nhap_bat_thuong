@@ -1,10 +1,6 @@
-"""App/detection/login_context.py: lịch sử tài khoản ở dạng tổng hợp (DB tự đếm) phải cho ra đúng những gì cách
-cũ (nạp toàn bộ lịch sử tài khoản rồi đếm trong Python) cho ra, so trên dữ liệu ngẫu nhiên có hạt giống cố định, từng
-lần đăng nhập một:
-  - 50 đặc trưng RBA so với đặc tả `compute_features_spec` (chính đặc tả đã được so với DuckDB ở các test);
-  - `AccountHistory` của rule engine so với mã `DbAccountHistory.get` trước đây (chép nguyên vào đây làm chuẩn);
-  - novelty của cảnh báo so với `compute_novelty` trước đây (đếm trên danh sách sự kiện, chép nguyên vào đây).
-Bằng nhau là bằng tuyệt đối (kể cả NaN ở cùng chỗ), không phải gần đúng."""
+"""Lịch sử tổng hợp do DB đếm phải giống cách nạp toàn bộ lịch sử rồi đếm trong Python, so từng lần đăng nhập
+trên dữ liệu ngẫu nhiên có seed cố định.
+"""
 
 import math
 import random
@@ -32,11 +28,11 @@ from ml.rba.features import FEATURE_NAMES, compute_features_spec, features_from_
 BASE = datetime(2026, 3, 1, tzinfo=timezone.utc)
 
 
-# --------------------------------------------------------------------------------------------- mã trước, làm chuẩn
+# cài đặt tham chiếu
 
 
 def _old_account_history(db, user_id, before):
-    """Nguyên văn `DbAccountHistory.get` trước đây: nạp mọi dòng của tài khoản rồi duyệt trong Python (+ IP quen)."""
+    """Cài đặt tham chiếu: nạp mọi dòng của tài khoản rồi duyệt trong Python (kèm IP quen)."""
     rows = db.execute(
         select(LoginEvent.created_at, LoginEvent.latitude, LoginEvent.longitude, LoginEvent.success, LoginEvent.country, LoginEvent.user_agent, LoginEvent.ip_address)
         .where(LoginEvent.user_id == user_id, LoginEvent.created_at < before)
@@ -62,7 +58,7 @@ def _old_account_history(db, user_id, before):
 
 
 def _old_novelty(event, user_events):
-    """Nguyên văn `compute_novelty` trước đây: đếm trên danh sách sự kiện thành công theo thời gian."""
+    """Cài đặt tham chiếu của novelty: đếm trên danh sách sự kiện thành công theo thời gian."""
     successes = [e for e in (user_events or []) if e.success]
     if not successes:
         return []
@@ -83,13 +79,9 @@ def _same(a: float, b: float) -> bool:
     return (math.isnan(a) and math.isnan(b)) or a == b
 
 
-# --------------------------------------------------------------------------------------------- dữ liệu ngẫu nhiên
-
-
 @pytest.fixture()
 def history(db_session):
-    """~260 lần thử của 4 tài khoản + tên không tồn tại trong 12 ngày, có cả các đợt dồn dập (cửa sổ 1 giờ/24 giờ có
-    dữ liệu), thuộc tính thiếu (None), phiên bản trình duyệt/hệ điều hành khác nhau cùng họ, thiết bị "unknown"."""
+    """~260 lần thử của 4 tài khoản và tên không tồn tại trong 12 ngày, có đợt dồn dập và thuộc tính thiếu."""
     rng = random.Random(20)
     users = [User(username=f"user{i}", password_hash="x") for i in range(4)]
     db_session.add_all(users)
@@ -107,7 +99,7 @@ def history(db_session):
     browsers = ["Chrome 120.0", "Chrome 121.0.1", "Firefox 115", "Chrome Mobile 46.0.2490", None]
     systems = ["Windows 10", "Windows 11", "Mac OS X 14.1", "iOS 17", None]
     devices = ["desktop", "desktop", "mobile", "tablet", "unknown", None]
-    for ms in sorted(offsets_ms):  # thời điểm khác nhau từng mili-giây: "lần gần nhất" không bao giờ mơ hồ
+    for ms in sorted(offsets_ms):  # cách nhau từng mili-giây để "lần gần nhất" không mơ hồ
         user = rng.choice([*users, None])
         located = rng.random() < 0.7
         db_session.add(
@@ -121,9 +113,6 @@ def history(db_session):
         )
     db_session.flush()
     return db_session.query(LoginEvent).order_by(LoginEvent.created_at).all()
-
-
-# --------------------------------------------------------------------------------------------- so khớp
 
 
 def test_every_rba_feature_equals_the_spec_for_every_login(db_session, history):
@@ -140,8 +129,7 @@ def test_every_rba_feature_equals_the_spec_for_every_login(db_session, history):
         checked["same_family_new_version"] += spec["new_browser"] == 1.0 and spec["new_browser_family"] == 0.0
         checked["known_ip"] += spec["new_ip"] == 0.0
         checked["unknown_user"] += math.isnan(spec["u_n_attempts"])
-    # Không để test "qua" vì dữ liệu không chạm tới nhánh nào: mỗi tình huống phải xuất hiện vài lần (hiếm nhất là
-    # "cùng họ trình duyệt, khác phiên bản": chỉ xảy ra trước khi tài khoản đã dùng hết các phiên bản trong bộ mẫu).
+    # Mỗi tình huống phải xuất hiện vài lần để test không "qua" chỉ vì dữ liệu không chạm nhánh.
     assert min(checked.values()) >= 5, checked
 
 
@@ -170,9 +158,6 @@ def test_alert_novelty_equals_the_old_list_based_count(db_session, history):
     assert non_empty >= 10
 
 
-# --------------------------------------------------------------------------------------------- ngữ cảnh + truy vấn
-
-
 class _StatementLog:
     """Ghi lại mọi câu SQL gửi tới DB trong khối `with`."""
 
@@ -191,8 +176,7 @@ class _StatementLog:
 
 
 def test_snapshot_lets_the_db_count_instead_of_loading_the_history(db_session):
-    """500 lần thử cũ + 3 lần gần đây: đúng 2 câu truy vấn (đếm; gom các lần thành công) và chỉ một nhóm thành công được
-    chuyển sang Python, không phụ thuộc độ dài lịch sử."""
+    """500 lần thử cũ + 3 lần gần đây: đúng 2 câu truy vấn, không phụ thuộc độ dài lịch sử."""
     user = User(username="heavy", password_hash="x")
     db_session.add(user)
     db_session.flush()
@@ -215,8 +199,7 @@ def test_snapshot_lets_the_db_count_instead_of_loading_the_history(db_session):
 
 
 def test_infra_stats_cost_does_not_grow_with_an_attack_from_the_same_ip(db_session):
-    """Credential stuffing: 2.000 lần thử từ một IP trong 24 giờ. Trước đây mỗi lần chấm sau đó nạp cả 2.000 dòng vào
-    Python; giờ vẫn đúng một câu truy vấn trả một dòng đếm."""
+    """2.000 lần thử từ một IP trong 24 giờ vẫn chỉ cần một câu truy vấn trả một dòng."""
     from app.detection.login_context import fetch_ip_stats
 
     now = BASE + timedelta(days=1)

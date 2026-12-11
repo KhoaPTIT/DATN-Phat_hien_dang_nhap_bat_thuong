@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import { apiClient } from "../services/api";
 import "./AuthForm.css";
@@ -12,15 +12,35 @@ export default function LoginPage() {
   const [error, setError] = useState(null);
   const [signedIn, setSignedIn] = useState(null); // tên tài khoản sau khi đăng nhập thành công
 
-  const [challenge, setChallenge] = useState(null); // { id, demoCode, message }
+  const [challenge, setChallenge] = useState(null); // { id, token, demoCode, message, failed }
   const [otpCode, setOtpCode] = useState("");
   const [otpError, setOtpError] = useState(null);
   const [otpLoading, setOtpLoading] = useState(false);
+  const [resendIn, setResendIn] = useState(0); // số giây còn phải chờ trước khi được gửi lại mã
+  const [resendLoading, setResendLoading] = useState(false);
+
+  useEffect(() => {
+    if (resendIn <= 0) return undefined;
+    const timer = setTimeout(() => setResendIn((value) => value - 1), 1000);
+    return () => clearTimeout(timer);
+  }, [resendIn]);
+
+  function applyChallenge(data) {
+    setChallenge({
+      id: data.challenge_id,
+      token: data.challenge_token,
+      demoCode: data.demo_otp_code,
+      message: data.message,
+      failed: Boolean(data.otp_delivery_failed),
+    });
+    setResendIn(data.resend_after_seconds || 0);
+  }
 
   function resetToCredentials() {
     setChallenge(null);
     setOtpCode("");
     setOtpError(null);
+    setResendIn(0);
   }
 
   function signOut() {
@@ -36,7 +56,7 @@ export default function LoginPage() {
     try {
       const response = await apiClient.post("/login", { username, password });
       if (response.data.step_up_required) {
-        setChallenge({ id: response.data.challenge_id, demoCode: response.data.demo_otp_code, message: response.data.message });
+        applyChallenge(response.data);
       } else if (response.data.success) {
         setSignedIn(username);
       } else {
@@ -60,7 +80,7 @@ export default function LoginPage() {
     setOtpError(null);
 
     try {
-      const response = await apiClient.post("/login/verify-otp", { challenge_id: challenge.id, code: otpCode });
+      const response = await apiClient.post("/login/verify-otp", { challenge_id: challenge.id, challenge_token: challenge.token, code: otpCode });
       if (response.data.success) {
         setChallenge(null);
         setSignedIn(username);
@@ -72,6 +92,26 @@ export default function LoginPage() {
       setOtpError(err.response?.data?.message || "Không kết nối được tới máy chủ.");
     } finally {
       setOtpLoading(false);
+    }
+  }
+
+  async function handleResend() {
+    setResendLoading(true);
+    setOtpError(null);
+
+    try {
+      const response = await apiClient.post("/login/resend-otp", { challenge_id: challenge.id, challenge_token: challenge.token });
+      if (response.data.step_up_required) {
+        applyChallenge(response.data);
+        setOtpCode("");
+      } else {
+        setOtpError(response.data.message || "Phiên xác thực không còn hiệu lực. Vui lòng đăng nhập lại.");
+      }
+    } catch (err) {
+      if (err.response?.data?.resend_after_seconds) setResendIn(err.response.data.resend_after_seconds);
+      setOtpError(err.response?.data?.message || "Không kết nối được tới máy chủ.");
+    } finally {
+      setResendLoading(false);
     }
   }
 
@@ -92,7 +132,11 @@ export default function LoginPage() {
           </div>
         ) : challenge ? (
           <form onSubmit={handleVerifyOtp}>
-            {challenge.demoCode ? (
+            {challenge.failed ? (
+              <p className="auth-error" role="alert">
+                {challenge.message}
+              </p>
+            ) : challenge.demoCode ? (
               <p className="auth-otp-banner">
                 Cần xác thực thêm. Mã OTP demo: <strong>{challenge.demoCode}</strong>
               </p>
@@ -122,6 +166,9 @@ export default function LoginPage() {
 
             <button type="submit" disabled={otpLoading}>
               {otpLoading ? "Đang xác thực..." : "Xác thực"}
+            </button>
+            <button type="button" className="auth-secondary" onClick={handleResend} disabled={resendLoading || resendIn > 0}>
+              {resendLoading ? "Đang gửi lại mã..." : resendIn > 0 ? `Gửi lại mã (${resendIn} giây)` : "Gửi lại mã"}
             </button>
             <button type="button" className="auth-secondary" onClick={resetToCredentials}>
               Huỷ, đăng nhập lại

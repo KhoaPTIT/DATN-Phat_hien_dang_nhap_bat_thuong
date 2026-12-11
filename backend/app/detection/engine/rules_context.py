@@ -1,6 +1,6 @@
-"""Nhóm "Ngữ cảnh tài khoản": di chuyển bất khả thi, nhiều quốc gia cùng lúc, nhảy quốc gia, tài khoản ngủ đông, nhà mạng cực hiếm.
+"""Nhóm luật ngữ cảnh tài khoản: di chuyển bất khả thi, nhiều quốc gia, nhảy quốc gia, tài khoản ngủ đông, nhà mạng cực hiếm.
 
-Các luật này so lần đăng nhập với quá khứ của tài khoản (`ctx.history`) hoặc của cả hệ thống (`ctx.stats`); lịch sử chỉ chứa các lần thử trước lần đang chấm.
+Lịch sử chỉ chứa các lần thử trước lần đang chấm.
 """
 
 from __future__ import annotations
@@ -47,8 +47,7 @@ def impossible_travel(ctx: RuleContext) -> Finding | None:
         f"Cách {distance:.0f}km chỉ sau {elapsed_hours * 60:.1f} phút (~{speed:,.0f} km/h, ngưỡng {p.max_speed_kmh:.0f}).",
         {
             "distance_km": round(distance, 1), "elapsed_minutes": round(elapsed_hours * 60, 2), "speed_kmh": round(speed, 1),
-            # Hai đầu đường bay, frontend vẽ đường nối trên bản đồ. bằng chứng được lưu trong cảnh báo nên cần đủ
-            # Cả hai điểm (trước đó điểm hiện tại đi kèm payload WebSocket, mất khi tải lại trang).
+            # Lưu cả hai đầu đường bay để frontend vẽ lại sau khi tải lại trang.
             "previous_latitude": h.last_event_lat, "previous_longitude": h.last_event_lon,
             "latitude": a.latitude, "longitude": a.longitude,
         },
@@ -176,7 +175,7 @@ def rare_network_login(ctx: RuleContext) -> Finding | None:
     total = stats.total_successes
     if total < p.min_total:
         return None
-    seen = stats.asn_successes(a.asn)  # chưa gồm lần này: thống kê được cập nhật sau khi chấm
+    seen = stats.asn_successes(a.asn)  # thống kê được cập nhật sau khi chấm
     share = seen / total
     if share > p.max_share:
         return None

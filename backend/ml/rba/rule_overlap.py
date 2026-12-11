@@ -1,14 +1,6 @@
-"""Bảng chồng lấn luật / mô hình: chỉ luật bắt, chỉ mô hình bắt, cả hai, cả hai bỏ sót, bằng chứng cho việc kết hợp (hybrid).
+"""Bảng chồng lấn luật/mô hình: chỉ luật bắt, chỉ mô hình bắt, cả hai, cả hai bỏ sót. Ghi docs/rule-ml-overlap.md.
 
-    cd backend
-    venv\\Scripts\\python.exe -m ml.rba.rule_overlap # sau `python -m ml.rba.rule_tuning collect` và `tune`; ghi docs/rule-ml-overlap.md
-
-Cả hai bên chấm đúng cùng các dòng, cùng trọng số dân số, cùng định nghĩa dương/âm của khung đánh giá ML (`eval_tasks.build_tasks`):
-  - mô hình: `hybrid_cp2`, ngưỡng chọn trên đăng nhập hợp lệ thành công của **val** cho FPR 1% và 0,1% (như);
-  - luật: bộ luật đã tinh chỉnh (rule_tuning.py, chọn trên **train**); một dòng "bị luật báo" khi có ít nhất một luật của bộ khớp.
-
-Câu hỏi "có nên kết hợp" không thể trả lời bằng cách so recall khi tổng tỉ lệ báo nhầm khác nhau (gộp hai bộ báo nhiều hơn mỗi bộ riêng). Nên bảng "bằng chứng" so recall của bộ gộp với recall của
-chỉ mô hình được nới ngưỡng đến đúng tổng tỉ lệ báo nhầm của bộ gộp trên cùng tập âm tính: nếu bộ gộp vẫn hơn thì luật đóng góp thứ mà nới ngưỡng mô hình không thay thế được.
+Cả hai bên chấm cùng các dòng với cùng trọng số. Chi tiết: docs/rule-ml-overlap.md.
 """
 
 from __future__ import annotations
@@ -35,11 +27,8 @@ PRIMARY_SET = "tuned_enforce"
 N_BOOT = 400
 
 
-# ------------------------------------------------------------------------------------------------ tính toán (thuần numpy)
-
-
 def cluster_bootstrap(cluster: np.ndarray, weights: np.ndarray, indicators: Mapping[str, np.ndarray], n_boot: int = N_BOOT, seed: int = 0) -> np.ndarray:
-    """Ma trận `(n_boot, số chỉ số)` các tỉ lệ có trọng số `Σ w·I / Σ w` khi lấy mẫu lại theo cụm (chỉ phía dương tính: âm tính hàng trăm nghìn dòng nên bất định không đáng kể)."""
+    """Ma trận `(n_boot, số chỉ số)` các tỉ lệ có trọng số khi lấy mẫu lại theo cụm, chỉ phía dương tính."""
     codes, _ = pd.factorize(pd.Series(cluster).fillna("?").to_numpy())
     n = int(codes.max()) + 1
     by = lambda values: np.bincount(codes, weights=values, minlength=n)
@@ -56,8 +45,9 @@ def cluster_bootstrap(cluster: np.ndarray, weights: np.ndarray, indicators: Mapp
 def analyse_block(
     y: np.ndarray, weight: np.ndarray, ml_score: np.ndarray, tau: float, rule: np.ndarray, cluster: np.ndarray, n_boot: int = N_BOOT, seed: int = 0
 ) -> dict[str, Any]:
-    """Một khối (bài × mức FPR của mô hình × bộ luật): phân rã dương tính thành cả hai/chỉ mô hình/chỉ luật/cả hai bỏ sót, tỉ lệ báo nhầm của từng bên và của bộ gộp, và recall của
-    chỉ mô hình khi nới ngưỡng đến đúng tỉ lệ báo nhầm của bộ gộp (và của luật)."""
+    """Một khối (bài × mức FPR × bộ luật): phân rã dương tính, tỉ lệ báo nhầm từng bên và của bộ gộp, và recall
+    của riêng mô hình khi nới ngưỡng đến cùng tỉ lệ báo nhầm.
+    """
     pos, neg = y, ~y
     ml = ml_score > tau
     pw, nw = weight[pos], weight[neg]
@@ -91,7 +81,7 @@ def analyse_block(
 
 
 def rule_attribution(y: np.ndarray, weight: np.ndarray, ml_score: np.ndarray, tau: float, per_ladder: Mapping[str, np.ndarray]) -> list[dict[str, Any]]:
-    """Với các dương tính mà mô hình bỏ sót: phần (trọng số) và số ca mỗi luật đã chọn bắt được."""
+    """Với dương tính mô hình bỏ sót: phần và số ca mỗi luật bắt được."""
     missed = y & ~(ml_score > tau)
     total = float(weight[missed].sum())
     rows = []
@@ -101,17 +91,14 @@ def rule_attribution(y: np.ndarray, weight: np.ndarray, ml_score: np.ndarray, ta
     return sorted(rows, key=lambda r: (-r["share"], r["ladder"]))
 
 
-# ------------------------------------------------------------------------------------------------ nạp dữ liệu
-
-
 def load_chosen(tuning_json: Path = RT.TUNING_JSON) -> dict[str, dict[str, int]]:
-    """Các bộ luật (`default_enforce`, `tuned_enforce`, `tuned_all`) đã chọn ở bước `tune`: tên bậc thang -> bậc."""
+    """Các bộ luật đã chọn ở bước `tune`: tên bậc thang -> bậc."""
     payload = json.loads(tuning_json.read_text(encoding="utf-8"))
     return {name: {k: int(v) for k, v in s["members"].items()} for name, s in payload["sets"].items()}
 
 
 def rule_flags(frame: pd.DataFrame, levels: pd.DataFrame, chosen: Mapping[str, int]) -> tuple[np.ndarray, dict[str, np.ndarray]]:
-    """Cờ "bị luật báo" của các dòng `frame` (theo `row_id`) cho bộ luật `chosen` và cờ của từng bậc thang trong bộ."""
+    """Cờ "bị luật báo" của các dòng `frame` cho bộ luật `chosen` và của từng bậc thang."""
     by_name = RT.ladder_by_name()
     rows = frame["row_id"].to_numpy()
     per = {}
@@ -142,9 +129,6 @@ def build_payload(tasks: Mapping[str, Any], scores: Mapping[str, np.ndarray], th
     return payload
 
 
-# ------------------------------------------------------------------------------------------------ định dạng
-
-
 def _pct(x: float, digits: int = 1) -> str:
     return f"{x:.{digits}%}"
 
@@ -154,7 +138,7 @@ def _ci(pair, digits: int = 1) -> str:
 
 
 def _points(value: float, pair) -> str:
-    """Chênh lệch tính bằng điểm phần trăm, kèm khoảng tin cậy; dấu chấm phẩy để không lẫn với dấu trừ."""
+    """Chênh lệch theo điểm phần trăm kèm khoảng tin cậy; dùng dấu chấm phẩy để không lẫn với dấu trừ."""
     lo, hi = pair[0] * 100, pair[1] * 100
     return f"{value * 100:+.1f} điểm [{lo:+.1f}; {hi:+.1f}]" + (" — khác 0" if lo > 0 or hi < 0 else "")
 
@@ -246,9 +230,6 @@ def render(payload: Mapping[str, Any]) -> str:
     return "\n".join(lines).rstrip("\n") + "\n"
 
 
-# ------------------------------------------------------------------------------------------------ chạy
-
-
 def run(levels_path: Path = RT.LEVELS_PARQUET, tuning_json: Path = RT.TUNING_JSON, doc_path: Path = DOC_PATH, json_path: Path = OVERLAP_JSON) -> int:
     from ml.rba.explain_eval import hybrid_thresholds
 
@@ -269,7 +250,7 @@ def run(levels_path: Path = RT.LEVELS_PARQUET, tuning_json: Path = RT.TUNING_JSO
 
 
 def render_only(json_path: Path = OVERLAP_JSON, doc_path: Path = DOC_PATH) -> int:
-    """Dựng lại tài liệu từ số liệu đã tính (`overlap.json`), không nạp mô hình và không chấm điểm lại, khi chỉ đổi cách trình bày."""
+    """Dựng lại tài liệu từ `overlap.json` mà không chấm điểm lại."""
     payload = json.loads(json_path.read_text(encoding="utf-8"))
     doc_path.write_text(render(payload), encoding="utf-8", newline="\n")
     print(f"đã dựng lại {doc_path} từ {json_path}")
