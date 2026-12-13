@@ -1,8 +1,3 @@
-"""Bảng chồng lấn luật/mô hình: chỉ luật bắt, chỉ mô hình bắt, cả hai, cả hai bỏ sót. Ghi docs/rule-ml-overlap.md.
-
-Cả hai bên chấm cùng các dòng với cùng trọng số. Chi tiết: docs/rule-ml-overlap.md.
-"""
-
 from __future__ import annotations
 
 import json
@@ -28,7 +23,6 @@ N_BOOT = 400
 
 
 def cluster_bootstrap(cluster: np.ndarray, weights: np.ndarray, indicators: Mapping[str, np.ndarray], n_boot: int = N_BOOT, seed: int = 0) -> np.ndarray:
-    """Ma trận `(n_boot, số chỉ số)` các tỉ lệ có trọng số khi lấy mẫu lại theo cụm, chỉ phía dương tính."""
     codes, _ = pd.factorize(pd.Series(cluster).fillna("?").to_numpy())
     n = int(codes.max()) + 1
     by = lambda values: np.bincount(codes, weights=values, minlength=n)
@@ -45,9 +39,6 @@ def cluster_bootstrap(cluster: np.ndarray, weights: np.ndarray, indicators: Mapp
 def analyse_block(
     y: np.ndarray, weight: np.ndarray, ml_score: np.ndarray, tau: float, rule: np.ndarray, cluster: np.ndarray, n_boot: int = N_BOOT, seed: int = 0
 ) -> dict[str, Any]:
-    """Một khối (bài × mức FPR × bộ luật): phân rã dương tính, tỉ lệ báo nhầm từng bên và của bộ gộp, và recall
-    của riêng mô hình khi nới ngưỡng đến cùng tỉ lệ báo nhầm.
-    """
     pos, neg = y, ~y
     ml = ml_score > tau
     pw, nw = weight[pos], weight[neg]
@@ -81,7 +72,6 @@ def analyse_block(
 
 
 def rule_attribution(y: np.ndarray, weight: np.ndarray, ml_score: np.ndarray, tau: float, per_ladder: Mapping[str, np.ndarray]) -> list[dict[str, Any]]:
-    """Với dương tính mô hình bỏ sót: phần và số ca mỗi luật bắt được."""
     missed = y & ~(ml_score > tau)
     total = float(weight[missed].sum())
     rows = []
@@ -92,13 +82,11 @@ def rule_attribution(y: np.ndarray, weight: np.ndarray, ml_score: np.ndarray, ta
 
 
 def load_chosen(tuning_json: Path = RT.TUNING_JSON) -> dict[str, dict[str, int]]:
-    """Các bộ luật đã chọn ở bước `tune`: tên bậc thang -> bậc."""
     payload = json.loads(tuning_json.read_text(encoding="utf-8"))
     return {name: {k: int(v) for k, v in s["members"].items()} for name, s in payload["sets"].items()}
 
 
 def rule_flags(frame: pd.DataFrame, levels: pd.DataFrame, chosen: Mapping[str, int]) -> tuple[np.ndarray, dict[str, np.ndarray]]:
-    """Cờ "bị luật báo" của các dòng `frame` cho bộ luật `chosen` và của từng bậc thang."""
     by_name = RT.ladder_by_name()
     rows = frame["row_id"].to_numpy()
     per = {}
@@ -138,29 +126,28 @@ def _ci(pair, digits: int = 1) -> str:
 
 
 def _points(value: float, pair) -> str:
-    """Chênh lệch theo điểm phần trăm kèm khoảng tin cậy; dùng dấu chấm phẩy để không lẫn với dấu trừ."""
     lo, hi = pair[0] * 100, pair[1] * 100
-    return f"{value * 100:+.1f} điểm [{lo:+.1f}; {hi:+.1f}]" + (" — khác 0" if lo > 0 or hi < 0 else "")
+    return f"{value * 100:+.1f} điểm [{lo:+.1f}; {hi:+.1f}]" + (", khác 0" if lo > 0 or hi < 0 else "")
 
 
 def render(payload: Mapping[str, Any]) -> str:
     thresholds = payload["thresholds"]
     lines = [
-        "# Chồng lấn giữa luật và mô hình (MR10)",
+        "# Chồng lấn giữa luật và mô hình",
         "",
-        "> Báo cáo TỰ SINH bởi `python -m ml.rba.rule_overlap` (sau `collect` và `tune` của [`rule_tuning.py`](../backend/ml/rba/rule_tuning.py)) — đừng sửa tay. Mã: [`rule_overlap.py`](../backend/ml/rba/rule_overlap.py).",
+        "> Báo cáo TỰ SINH bởi `python -m ml.rba.rule_overlap` (sau `collect` và `tune` của [`rule_tuning.py`](../backend/ml/rba/rule_tuning.py)), đừng sửa tay. Mã: [`rule_overlap.py`](../backend/ml/rba/rule_overlap.py).",
         "",
         "## 1. Cách đọc",
         "",
-        f"- **Mô hình:** `{payload['hybrid']}` (bản chốt ở CP2), ngưỡng chọn trên đăng nhập hợp lệ thành công của val cho FPR 1% ({thresholds['0.01']:.3f}) và 0,1% ({thresholds['0.001']:.3f}).",
+        f"- **Mô hình:** `{payload['hybrid']}` (bản chốt), ngưỡng chọn trên đăng nhập hợp lệ thành công của val cho FPR 1% ({thresholds['0.01']:.3f}) và 0,1% ({thresholds['0.001']:.3f}).",
         "- **Luật** (bốn bộ, cách chọn ở [`rule-tuning.md`](rule-tuning.md)): `default_enforce` = các luật mặc định enforce ở tham số mặc định; `train_only_enforce` = cùng các luật ở bậc chọn theo quy trình đặt trước (chỉ train, ngân sách 5 lần khớp/10.000 đăng nhập hợp lệ thành công); "
-        f"`{PRIMARY_SET}` = quy trình sửa (train ∧ val) trừ các bậc thang bị loại — chính là hồ sơ cấu hình; `tuned_all` thêm luật mặc định shadow nếu chọn được. "
+        f"`{PRIMARY_SET}` = quy trình sửa (train ∧ val) trừ các bậc thang bị loại, chính là hồ sơ cấu hình; `tuned_all` thêm luật mặc định shadow nếu chọn được. "
         "Một dòng \"bị luật báo\" khi có ít nhất một luật của bộ khớp (luật báo cả lần thất bại, mô hình chủ yếu chấm lần thành công).",
         "- **Cùng dòng, cùng trọng số, cùng định nghĩa dương/âm** với khung đánh giá ML: tài khoản có thật trong mẫu phân tầng, `pop_weight`, dòng tấn công theo nhóm IP của giai đoạn; `ato/*` so ATO với đăng nhập hợp lệ thành công. "
         "Kẻ tấn công mô phỏng không có ở đây: chúng chỉ đăng nhập thành công một lần, vô hình với các luật đếm lần sai.",
         "- **Bảng chồng lấn** chia mọi dòng dương tính (tính theo trọng số) thành: *cả hai* bắt, *chỉ mô hình*, *chỉ luật*, *cả hai bỏ sót*. **Bảng bằng chứng** so recall của bộ gộp với recall của CHỈ mô hình được nới ngưỡng đến đúng tổng "
-        "tỉ lệ báo nhầm của bộ gộp trên cùng tập âm tính — so công bằng, vì gộp hai bộ luôn báo nhầm nhiều hơn mỗi bộ riêng. Cột \"Bộ gộp hơn\" ÂM nghĩa là chỉ nới ngưỡng mô hình còn tốt hơn thêm luật.",
-        "- ⚠️ Khoảng tin cậy 95% lấy mẫu lại theo cụm (IP cho `attack_ip/*`, tài khoản cho `ato/*`); ATO chỉ có 38 (tương lai) và 130 (tất cả) ca nên khoảng rất rộng. 38 ca tương lai đã bị nhìn ở MR7. "
+        "tỉ lệ báo nhầm của bộ gộp trên cùng tập âm tính, so công bằng, vì gộp hai bộ luôn báo nhầm nhiều hơn mỗi bộ riêng. Cột \"Bộ gộp hơn\" ÂM nghĩa là chỉ nới ngưỡng mô hình còn tốt hơn thêm luật.",
+        "- Khoảng tin cậy 95% lấy mẫu lại theo cụm (IP cho `attack_ip/*`, tài khoản cho `ato/*`); ATO chỉ có 38 (tương lai) và 130 (tất cả) ca nên khoảng rất rộng. 38 ca tương lai đã bị nhìn trong thí nghiệm ablation. "
         "`rare_network_login` (mặc định shadow) vòng tròn với cách RBA sinh ATO, nên bộ `tuned_all` trên ATO không dùng để tuyên bố. `ato/all` gồm cả train, nơi luật và mô hình đều được chọn/huấn luyện (lạc quan).",
         "",
     ]
@@ -187,7 +174,7 @@ def render(payload: Mapping[str, Any]) -> str:
     for task_name, task in payload["tasks"].items():
         lines += [f"## Bài `{task_name}`", "", task["description"], ""]
         lines += [
-            "### Chồng lấn (phần dương tính theo trọng số) — bộ luật `" + PRIMARY_SET + "`",
+            "### Chồng lấn (phần dương tính theo trọng số): bộ luật `" + PRIMARY_SET + "`",
             "",
             "| Mức FPR của mô hình | Cả hai | Chỉ mô hình | Chỉ luật | Cả hai bỏ sót | Báo nhầm: mô hình | luật | gộp |",
             "|---|---|---|---|---|---|---|---|",
@@ -217,14 +204,14 @@ def render(payload: Mapping[str, Any]) -> str:
         lines += ["", "### Luật nào bắt phần mô hình bỏ sót (bộ `" + PRIMARY_SET + "`)", "", "| Mức FPR của mô hình | Luật (bậc thang) | Phần ca mô hình bỏ sót mà luật bắt | Số dòng |", "|---|---|---|---|"]
         for level in FPR_LEVELS:
             rows = [r for r in task["blocks"][f"{PRIMARY_SET}@{level:g}"]["missed_by_ml"] if r["count"] > 0][:6]
-            for r in rows or [{"ladder": "—", "share": 0.0, "count": 0}]:
+            for r in rows or [{"ladder": "-", "share": 0.0, "count": 0}]:
                 lines.append(f"| {level:.1%} | `{r['ladder']}` | {_pct(r['share'])} | {r['count']:,} |")
         lines.append("")
     lines += [
         "## Giới hạn",
         "",
         "- Chỉ RBA (tổng hợp): dòng tấn công là IP trong danh sách của bộ dữ liệu, không phải kẻ tấn công thích ứng; ATO của RBA có đặc điểm nhân tạo (nhà mạng hiếm).",
-        "- Bộ luật đã chọn trên train theo ngân sách báo nhầm, mô hình chọn ngưỡng trên val — cả hai được báo cáo trên giai đoạn sau chúng, nhưng 38 ATO tương lai đã bị nhìn ở MR7.",
+        "- Bộ luật đã chọn trên train theo ngân sách báo nhầm, mô hình chọn ngưỡng trên val, cả hai được báo cáo trên giai đoạn sau chúng, nhưng 38 ATO tương lai đã bị nhìn trong thí nghiệm ablation.",
         "- Luật báo cả lần thất bại nên tỉ lệ báo nhầm của luật trong cùng bài lấy trên mọi dòng bình thường; ở `ato/*` mẫu số là đăng nhập hợp lệ thành công nên luật chỉ tính trên lần thành công ở đó.",
     ]
     return "\n".join(lines).rstrip("\n") + "\n"
@@ -250,7 +237,6 @@ def run(levels_path: Path = RT.LEVELS_PARQUET, tuning_json: Path = RT.TUNING_JSO
 
 
 def render_only(json_path: Path = OVERLAP_JSON, doc_path: Path = DOC_PATH) -> int:
-    """Dựng lại tài liệu từ `overlap.json` mà không chấm điểm lại."""
     payload = json.loads(json_path.read_text(encoding="utf-8"))
     doc_path.write_text(render(payload), encoding="utf-8", newline="\n")
     print(f"đã dựng lại {doc_path} từ {json_path}")
@@ -260,7 +246,7 @@ def render_only(json_path: Path = OVERLAP_JSON, doc_path: Path = DOC_PATH) -> in
 def main(argv: Sequence[str] | None = None) -> int:
     import argparse
 
-    parser = argparse.ArgumentParser(prog="python -m ml.rba.rule_overlap", description="Bảng chồng lấn luật/mô hình (MR10).")
+    parser = argparse.ArgumentParser(prog="python -m ml.rba.rule_overlap", description="Bảng chồng lấn luật/mô hình.")
     parser.add_argument("--render-only", action="store_true", help=f"chỉ dựng lại tài liệu từ {OVERLAP_JSON.name} đã có, không chấm điểm lại")
     args = parser.parse_args(sys.argv[1:] if argv is None else list(argv))
     try:

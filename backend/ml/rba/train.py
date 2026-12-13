@@ -1,5 +1,3 @@
-"""Huấn luyện và lưu mọi mô hình RBA: các biến thể LightGBM, kNN-distance, Autoencoder, Isolation Forest và hybrid."""
-
 from __future__ import annotations
 
 import json
@@ -31,7 +29,6 @@ def selection_tasks(df: pd.DataFrame, trainval: pd.DataFrame) -> dict[str, eval_
 
 
 def selection_score(scorer, tasks: dict[str, eval_tasks.Task]) -> dict:
-    """Chỉ số chọn mô hình trên val: trung bình AP bài IP tấn công và recall@FPR 1% của 3 kiểu kẻ tấn công."""
     scores = eval_tasks.score_all_tasks(scorer, tasks)
     per_task = {name: eval_tasks.point_metrics(task, scores[name]) for name, task in tasks.items()}
     ap = per_task["attack_ip/val"]["pr_auc"]
@@ -45,7 +42,6 @@ def _val_reference(df: pd.DataFrame, success_only: bool) -> pd.DataFrame:
 
 
 def build_hybrid(df: pd.DataFrame, components: list[tuple[str, object, object]]) -> En.HybridMinTail:
-    """`components`: (tên, mô hình, cổng hoặc None); hiệu chỉnh trên đăng nhập hợp lệ của val qua cổng của chính nó."""
     built = []
     for name, scorer, gate in components:
         reference = _val_reference(df, success_only=False)
@@ -98,7 +94,7 @@ def train_all(df: pd.DataFrame, trainval: pd.DataFrame, quick: bool = False) -> 
     combined.save(out)
     report["models"]["gbm_combined"] = {**combined.meta, "selection": combined_score, "rho_grid_results": grid}
 
-    say("LightGBM gộp — chỉ đặc trưng toàn cục (đo giá trị của cá nhân hoá)")
+    say("LightGBM gộp, chỉ đặc trưng toàn cục (đo giá trị của cá nhân hoá)")
     train_set, val_set = models.combined_sets(df, trainval, rho=rho)
     global_only = models.train_gbm("gbm_combined_global", models.GLOBAL_ONLY_FEATURES, train_set, val_set, **gbm_kwargs)
     global_only.save(out)
@@ -127,7 +123,7 @@ def main() -> int:
     quick = "--quick" in sys.argv
     for path in (eval_tasks.MODEL_TABLE_PARQUET, ATTACKERS_TRAINVAL_PARQUET):
         if not path.is_file():
-            print(f"Thiếu {path} — chạy `python -m ml.rba.build_features` và `python -m ml.rba.attackers --period trainval` trước.")
+            print(f"Thiếu {path}, chạy `python -m ml.rba.build_features` và `python -m ml.rba.attackers --period trainval` trước.")
             return 1
     df, trainval = load_inputs()
     report = train_all(df, trainval, quick=quick)

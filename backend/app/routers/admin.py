@@ -1,5 +1,3 @@
-"""Đăng nhập quản trị viên, tách biệt khỏi `POST /login` và không qua pipeline phát hiện."""
-
 from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
@@ -27,7 +25,7 @@ def admin_login(payload: AdminLoginRequest, request: Request, db: Session = Depe
         minutes = -(-attempt.refusal.retry_after_s // 60)
         raise HTTPException(
             status_code=status.HTTP_429_TOO_MANY_REQUESTS, headers={"Retry-After": str(attempt.refusal.retry_after_s)},
-            detail=f"Đăng nhập quản trị sai quá nhiều lần — tạm khoá, thử lại sau khoảng {minutes} phút.",
+            detail=f"Đăng nhập quản trị sai quá nhiều lần, tạm khoá, thử lại sau khoảng {minutes} phút.",
         )
 
     admin = db.query(Admin).filter(Admin.username == payload.username).first()

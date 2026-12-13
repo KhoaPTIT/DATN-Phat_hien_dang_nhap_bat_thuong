@@ -1,5 +1,3 @@
-"""Tương quan chiến dịch trong pipeline thật: alert của nhiều tài khoản cùng IP/ASN trong 24h được gộp vào một `Campaign`."""
-
 import asyncio
 from datetime import datetime, timedelta, timezone
 
@@ -10,7 +8,7 @@ from app.security import hash_password
 PASSWORD = "CorrectHorse123"
 CHROME_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
 BASE = datetime(2026, 1, 1, 12, 0, 0, tzinfo=timezone.utc)
-GOOGLE_DNS = "8.8.8.8"  # ASN 15169
+GOOGLE_DNS = "8.8.8.8"
 
 
 def _create_user(db_session, username):
@@ -44,7 +42,7 @@ def test_two_different_accounts_hit_from_the_same_ip_join_the_same_campaign(db_s
 
     campaign = db_session.query(Campaign).one()
     assert campaign.alert_count >= 2 and campaign.attack_family == "Danh tiếng hạ tầng"
-    assert "8.8.8.8" not in campaign.label and "ASN 15169" in campaign.label  # ưu tiên nhãn theo ASN khi biết cả IP và ASN
+    assert "8.8.8.8" not in campaign.label and "ASN 15169" in campaign.label
 
 
 def test_a_third_different_account_joins_the_existing_campaign_instead_of_creating_a_new_one(db_session):
@@ -64,12 +62,10 @@ def test_a_third_different_account_joins_the_existing_campaign_instead_of_creati
 
 
 def test_the_same_account_repeating_from_the_same_ip_does_not_start_a_campaign(db_session):
-    """Một tài khoản lặp lại là việc của chống trùng lặp, không tạo chiến dịch."""
     alice = _create_user(db_session, "alice")
     db_session.add(BlocklistEntry(kind="ip", value=GOOGLE_DNS, reason="test MR14", added_by="test"))
     db_session.commit()
 
-    # Các lần thử nằm trong DEDUP_WINDOW nên phải gộp thành 1 alert.
     for i in range(3):
         _run(username="alice", user_id=alice.id, success=True, ip=GOOGLE_DNS, ts=BASE + timedelta(minutes=i))
 

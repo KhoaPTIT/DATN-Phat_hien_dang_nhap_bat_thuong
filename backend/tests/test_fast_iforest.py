@@ -1,5 +1,3 @@
-"""Bộ chấm Isolation Forest nhanh phải trùng từng bit với sklearn, không chứng minh được thì trả None."""
-
 import os
 
 import joblib
@@ -24,7 +22,7 @@ def _rows(n_features, n=300):
     return X
 
 
-@pytest.mark.parametrize("max_features", [1.0, 0.5])  # 0.5: mỗi cây chỉ nhìn một tập con đặc trưng (đường subsample)
+@pytest.mark.parametrize("max_features", [1.0, 0.5])
 def test_scores_are_bit_identical_to_sklearn(max_features):
     forest = _forest(max_features)
     X = _rows(forest.n_features_in_)

@@ -1,8 +1,4 @@
-"""Chỉ mục cửa sổ thời gian dùng chung giữa engine (ghi) và các luật (đọc).
-
-Tên khoá: `<loại>:<đối tượng>:<giá trị>`; loại `log` đếm số lần, loại `set` đếm giá trị khác nhau.
-Bảng đầy đủ các khoá ở docs/architecture.md.
-"""
+"""Chỉ mục cửa sổ thời gian, khoá dạng loại:đối tượng:giá trị."""
 
 from __future__ import annotations
 
@@ -11,7 +7,7 @@ from app.detection.engine.types import AccountHistory, LoginAttempt
 
 RETENTION_SHORT = 24 * 3600.0
 RETENTION_LONG = 7 * 24 * 3600.0
-CAP = 200  # luật chỉ cần biết "≥ ngưỡng" nên chặn chi phí đếm ở MemoryStore
+CAP = 200  # Luật chỉ cần biết đã vượt ngưỡng nên giới hạn chi phí đếm
 
 
 def fail_user(username: str) -> str:
@@ -67,7 +63,7 @@ def otp_fail_user(user_key: str) -> str:
 
 
 def blocked_user(username: str) -> str:
-    return f"blk:u:{username.lower()}"  # tên đã chuẩn hoá (`Blocklist` so khớp chữ thường)
+    return f"blk:u:{username.lower()}"
 
 
 def blocked_ip(ip: str) -> str:
@@ -87,10 +83,7 @@ def context_value(country: str | None, ip: str) -> str:
 
 
 def record(store: WindowStore, a: LoginAttempt, history: AccountHistory | None = None) -> None:
-    """Ghi lần thử vào mọi chỉ mục liên quan, trước khi chấm luật.
-
-    `history`: lịch sử tài khoản trước lần thử, để biết IP/thiết bị có lạ không (`nn:ip`).
-    """
+    """Ghi lần thử vào mọi chỉ mục trước khi chấm luật."""
     if a.success:
         store.log_add(ok_ip(a.ip), a.ts, RETENTION_SHORT)
         if a.asn is not None:
@@ -117,18 +110,15 @@ def record(store: WindowStore, a: LoginAttempt, history: AccountHistory | None =
 
 
 def is_new_context(a: LoginAttempt, history: AccountHistory | None) -> bool:
-    """Lần thành công từ IP và thiết bị đều chưa từng thành công với tài khoản (bỏ qua tài khoản chưa có lịch sử)."""
     if history is None or history.n_success == 0:
         return False
     return a.ip not in history.known_ips and (not a.ua_hash or a.ua_hash not in history.known_devices)
 
 
 def record_otp_failure(store: WindowStore, user_key: str, ts: float) -> None:
-    """Một lần nhập sai OTP, luật `otp_guessing` đọc ở lần đăng nhập kế tiếp."""
     store.log_add(otp_fail_user(user_key), ts, RETENTION_SHORT)
 
 
 def record_blocked(store: WindowStore, username: str, ip: str, ts: float) -> None:
-    """Một lần thử bị từ chối vì đang khoá, luật `blocked_retry` đọc khi khoá hết hạn."""
     store.log_add(blocked_user(username), ts, RETENTION_SHORT)
     store.log_add(blocked_ip(ip), ts, RETENTION_SHORT)

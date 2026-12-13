@@ -1,5 +1,3 @@
-"""Đặc tả đặc trưng v2: ngữ nghĩa từng nhóm, tính tay trên các ca nhỏ."""
-
 import math
 
 import pytest
@@ -40,37 +38,37 @@ def test_brand_new_user_is_all_new_with_zero_llr():
     f = feats(ev(1000, user=7), [])
     assert f["u_n_attempts"] == 0 and f["u_n_success"] == 0 and f["u_fail_streak"] == 0
     assert all(f[f"new_{a}"] == 1.0 for a in F.NOVELTY_ATTRS)
-    assert f["llr_sum"] == pytest.approx(0.0)  # chưa có lịch sử: p_user = p_global -> không có thông tin
+    assert f["llr_sum"] == pytest.approx(0.0)
     assert math.isnan(f["u_age_days"]) and math.isnan(f["u_secs_since_last"])
 
 
 def test_novelty_is_measured_against_successful_history_only():
     prior = [
         ev(100, country="NO", success=True),
-        ev(200, country="US", success=False),  # đăng nhập thất bại từ US không làm US thành "quen"
+        ev(200, country="US", success=False),
         ev(300, browser="Firefox 80.0", success=True),
     ]
     f = feats(ev(1000, country="US", browser="Firefox 81.0", asn=100), prior)
-    assert f["new_country"] == 1.0  # US chỉ xuất hiện ở lần thất bại
-    assert f["new_browser"] == 1.0  # Firefox 81.0 chưa từng thành công (chỉ có 80.0)
-    assert f["new_browser_family"] == 0.0  # nhưng họ Firefox đã quen
+    assert f["new_country"] == 1.0
+    assert f["new_browser"] == 1.0
+    assert f["new_browser_family"] == 0.0
     assert f["new_asn"] == 0.0 and f["new_ip"] == 0.0
 
 
 def test_llr_is_positive_for_unseen_values_and_negative_for_habitual_ones():
     prior = [ev(i * 100, user=1, country="NO") for i in range(1, 6)]
-    prior += [ev(i * 100 + 50, user=2, country="US") for i in range(1, 6)]  # người khác, để global có cả US
+    prior += [ev(i * 100 + 50, user=2, country="US") for i in range(1, 6)]
     habitual = feats(ev(10_000, user=1, country="NO"), prior)
     unseen = feats(ev(10_000, user=1, country="US"), prior)
     assert habitual["llr_country"] < 0 < unseen["llr_country"]
-    assert unseen["rare_country"] == pytest.approx(habitual["rare_country"])  # NO và US đều xuất hiện 5 lần toàn cục
+    assert unseen["rare_country"] == pytest.approx(habitual["rare_country"])
 
 
 def test_llr_matches_hand_computation():
     prior = [ev(100, user=1, country="NO"), ev(200, user=1, country="NO"), ev(300, user=2, country="US")]
     f = feats(ev(1000, user=1, country="US"), prior)
-    p_g = (1 + 1.0) / (3 + 1.0)  # US: 1 lần trong 3 lần thành công toàn cục
-    p_u = (0 + 1.0 * p_g) / (2 + 1.0)  # user 1: 0 lần US trong 2 lần thành công
+    p_g = (1 + 1.0) / (3 + 1.0)
+    p_u = (0 + 1.0 * p_g) / (2 + 1.0)
     assert f["llr_country"] == pytest.approx(math.log(p_g) - math.log(p_u))
     assert f["rare_country"] == pytest.approx(-math.log(p_g))
 
@@ -85,9 +83,9 @@ def test_fail_streak_counts_failures_since_last_success():
 def test_time_windows_are_open_at_the_old_end_and_strictly_before_now():
     t = 30 * W_24H
     prior = [
-        ev(t - W_1H, user=1),  # đúng 1h trước: ngoài cửa sổ 1h (mở ở đầu cũ)
-        ev(t - W_1H + 1, user=1),  # trong cửa sổ
-        ev(t, user=1),  # cùng micro-giây: không tính là "trước đó"
+        ev(t - W_1H, user=1),
+        ev(t - W_1H + 1, user=1),
+        ev(t, user=1),
     ]
     f = feats(ev(t, user=1), prior)
     assert f["u_attempts_1h"] == 1
@@ -101,8 +99,8 @@ def test_infra_features_count_only_recent_events_from_the_same_ip_and_asn():
         ev(t - 100, user=1, ip="9.9.9.9", asn=7, success=False, ua="a"),
         ev(t - 200, user=2, ip="9.9.9.9", asn=7, success=False, ua="b"),
         ev(t - 300, user=None, ip="9.9.9.9", asn=7, success=False, ua="b"),
-        ev(t - 400, user=3, ip="8.8.8.8", asn=7, success=True, ua="c"),  # cùng ASN, khác IP
-        ev(t - 2 * W_24H, user=4, ip="9.9.9.9", asn=7, success=True),  # quá cũ cho cửa sổ 24h
+        ev(t - 400, user=3, ip="8.8.8.8", asn=7, success=True, ua="c"),
+        ev(t - 2 * W_24H, user=4, ip="9.9.9.9", asn=7, success=True),
     ]
     f = feats(ev(t, user=5, ip="9.9.9.9", asn=7), prior)
     assert f["ip_attempts_24h"] == 3 and f["ip_attempts_1h"] == 3

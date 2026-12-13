@@ -1,8 +1,3 @@
-"""Đánh giá trên log LANL theo cách chia của Tuor et al. 2018: ngày 1-12 để học, ngày 13-58 để kiểm tra.
-
-Đo ở mức sự kiện và user-ngày (điểm cao nhất trong ngày); nhãn red team chỉ dùng để đo. Chi tiết: docs/lanl-validation.md.
-"""
-
 from __future__ import annotations
 
 import json
@@ -25,9 +20,9 @@ DEV_LAST_DAY = 12
 TRAIN_SAMPLE = 1_000_000
 HOLIDAY_SHARE = 0.7
 N_BOOT = 200
-REVIEW_BUDGETS = (10, 50, 200)  # số user-ngày người phân tích xem mỗi ngày
+REVIEW_BUDGETS = (10, 50, 200)
 SEED = 0
-PUBLISHED = {  # Tuor et al. 2018: ngày 13-58, bỏ cuối tuần/ngày lễ
+PUBLISHED = {
     "user_day": {"PCA": {"auc": 0.754, "avg_percentile": 0.739}, "Isolation Forest": {"auc": 0.763, "avg_percentile": 0.750},
                  "RNN tốt nhất (BEM, từ)": {"auc": 0.876, "avg_percentile": 0.870}},
     "event": {"RNN ký tự tốt nhất": {"auc": 0.98}},
@@ -35,7 +30,6 @@ PUBLISHED = {  # Tuor et al. 2018: ngày 13-58, bỏ cuối tuần/ngày lễ
 
 
 def off_days(counts: dict[int, int]) -> list[int]:
-    """Cuối tuần và ngày lễ suy từ số lần đăng nhập mỗi ngày."""
     by_residue = {r: np.mean([n for d, n in counts.items() if d % 7 == r]) for r in range(7)}
     weekend = sorted(by_residue, key=by_residue.get)[:2]
     weekdays = {d: n for d, n in counts.items() if d % 7 not in weekend}
@@ -49,7 +43,6 @@ def daily_logons(con) -> dict[int, int]:
 
 
 def _avg_percentile(scores: np.ndarray, weights: np.ndarray, positive: np.ndarray, day: np.ndarray) -> float:
-    """Thứ hạng phần trăm trung bình của ca dương trong mọi điểm cùng ngày (có trọng số; điểm bằng nhau tính một nửa)."""
     out = []
     for d in np.unique(day[positive]):
         in_day = day == d
@@ -62,9 +55,6 @@ def _avg_percentile(scores: np.ndarray, weights: np.ndarray, positive: np.ndarra
 
 
 def _caught_in_daily_top(scores: np.ndarray, weights: np.ndarray, positive: np.ndarray, day: np.ndarray, budget: int) -> float:
-    """Tỉ lệ kỳ vọng ca dương nằm trong `budget` user-ngày điểm cao nhất; các ca bằng điểm xếp ngẫu nhiên
-    để điểm nhị phân không được tính là lọt top.
-    """
     caught = []
     for d in np.unique(day[positive]):
         in_day = day == d

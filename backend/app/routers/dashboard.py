@@ -1,5 +1,3 @@
-"""Số liệu tổng quan, biểu đồ điểm rủi ro và bản đồ cho dashboard trong một lần gọi."""
-
 from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, Query
@@ -14,7 +12,6 @@ from app.schemas import ActionBandsOut, DashboardActiveBlocks, DashboardOverview
 
 router = APIRouter()
 
-# Giới hạn số chấm để trình duyệt không chậm khi cửa sổ 7 ngày có hàng nghìn lần thử.
 MAX_POINTS = 500
 ACTIONS = ("allow", "alert", "step_up", "lock")
 
@@ -29,7 +26,7 @@ def dashboard_overview(
     since = now - timedelta(minutes=minutes)
     in_window = LoginEvent.created_at >= since
 
-    # Lịch sử giả lập (is_synthetic) không qua bộ chấm điểm nên đếm riêng.
+    # Lịch sử giả lập không qua bộ chấm điểm nên đếm riêng.
     real = LoginEvent.is_synthetic.is_(False)
     by_action = dict(
         db.query(LoginEvent.hybrid_action, func.count(LoginEvent.id))
@@ -40,7 +37,7 @@ def dashboard_overview(
     attempts = sum(by_action.values())
     failed = db.query(func.count(LoginEvent.id)).filter(in_window, real, LoginEvent.success.is_(False)).scalar() or 0
     synthetic = db.query(func.count(LoginEvent.id)).filter(in_window, LoginEvent.is_synthetic.is_(True)).scalar() or 0
-    # Lần thử bị từ chối vì đang khoá (423) chỉ có trong audit_log.
+    # Lần thử bị từ chối vì đang khoá chỉ có trong audit_log.
     rejected = (
         db.query(func.count(AuditLog.id))
         .filter(AuditLog.action == "reject_blocked_login", AuditLog.created_at >= since)

@@ -2,12 +2,10 @@ import { useEffect, useRef, useState } from "react";
 
 import { apiClient } from "../services/api";
 import { plainDashes } from "../services/text";
+import { clearUserSession, fetchSessionUser, loadUserSession, revokeUserSession, saveUserSession } from "../services/userSession";
 import "./AuthForm.css";
 
-// Form đăng nhập của web app mẫu. Web app mẫu không có trang nào phía sau, nên kết quả hiện ngay trên form.
-// POST /login: step_up_required=true nghĩa là mật khẩu đúng nhưng phải nhập thêm mã OTP gửi qua email.
-// POST /login/verify-otp và /login/resend-otp đều cần challenge_id kèm challenge_token của phiên vừa qua mật khẩu.
-// HTTP 423: tài khoản hoặc IP đang bị khoá. HTTP 429: gửi mã quá nhanh/quá nhiều, chờ theo resend_after_seconds.
+// verify-otp và resend-otp cần challenge_id kèm challenge_token của phiên vừa qua mật khẩu.
 
 const DEFAULT_RESEND_SECONDS = 60;
 const CONNECTION_ERROR = "Không kết nối được tới máy chủ. Vui lòng thử lại sau.";
@@ -21,7 +19,7 @@ function waitSeconds(data) {
   return Number.isFinite(value) && value > 0 ? Math.ceil(value) : DEFAULT_RESEND_SECONDS;
 }
 
-// Thông báo về việc gửi mã. Không bao giờ hiện mã OTP, kể cả khi backend chạy chế độ gửi mô phỏng.
+// Không bao giờ hiện mã OTP, kể cả khi backend chạy chế độ mô phỏng.
 function deliveryNotice(data) {
   if (data.otp_delivery_failed) {
     return { text: serverMessage(data) || "Không gửi được mã xác thực. Vui lòng gửi lại mã sau ít phút.", failed: true };
@@ -47,21 +45,22 @@ export default function LoginPage() {
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
-  const [success, setSuccess] = useState(false);
+  const [notice, setNotice] = useState(null);
+  const [signedIn, setSignedIn] = useState(null);
+  const [checkingSession, setCheckingSession] = useState(() => loadUserSession() !== null);
+  const [signingOut, setSigningOut] = useState(false);
 
-  // Bước nhập OTP (chỉ dùng khi step_up_required=true).
-  const [challenge, setChallenge] = useState(null); // { id, token, notice, failed }
+  const [challenge, setChallenge] = useState(null);
   const [otpCode, setOtpCode] = useState("");
   const [otpError, setOtpError] = useState(null);
   const [otpLoading, setOtpLoading] = useState(false);
   const [resendLoading, setResendLoading] = useState(false);
 
-  // Thời điểm (ms) được gửi lại mã / được đăng nhập lại sau HTTP 429, và đồng hồ để đếm ngược.
   const [resendUntil, setResendUntil] = useState(0);
   const [loginUntil, setLoginUntil] = useState(0);
   const [now, setNow] = useState(() => Date.now());
 
-  // Chặn hai request OTP chạy cùng lúc (xác thực và gửi lại), và bỏ kết quả của phiên đã huỷ.
+  // Chặn hai request OTP chạy cùng lúc và bỏ kết quả của phiên đã huỷ.
   const otpBusy = useRef(false);
   const flowId = useRef(0);
 
@@ -70,6 +69,43 @@ export default function LoginPage() {
     const timer = setTimeout(() => setNow(Date.now()), 500);
     return () => clearTimeout(timer);
   }, [resendUntil, loginUntil, now]);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    // Phiên lưu trong tab chỉ được dùng khi máy chủ xác nhận còn hiệu lực.
+    async function restoreSession() {
+      const stored = loadUserSession();
+      if (!stored) {
+        setSignedIn(null);
+        setCheckingSession(false);
+        return;
+      }
+      try {
+        const name = await fetchSessionUser(stored.token);
+        if (cancelled) return;
+        setSignedIn(name);
+        if (!name) clearUserSession();
+      } catch (err) {
+        if (cancelled) return;
+        setSignedIn(null);
+        if (err.response?.status === 401) clearUserSession();
+      } finally {
+        if (!cancelled) setCheckingSession(false);
+      }
+    }
+
+    function handlePageShow(event) {
+      if (event.persisted) restoreSession();
+    }
+
+    restoreSession();
+    window.addEventListener("pageshow", handlePageShow);
+    return () => {
+      cancelled = true;
+      window.removeEventListener("pageshow", handlePageShow);
+    };
+  }, []);
 
   const resendIn = Math.max(0, Math.ceil((resendUntil - now) / 1000));
   const loginIn = Math.max(0, Math.ceil((loginUntil - now) / 1000));
@@ -97,12 +133,39 @@ export default function LoginPage() {
     setResendUntil(0);
   }
 
+  function startSession(data) {
+    if (data.session_token) saveUserSession({ token: data.session_token, username });
+    setPassword("");
+    setNotice(null);
+    setSignedIn(username);
+  }
+
+  async function signOut() {
+    const stored = loadUserSession();
+    setSigningOut(true);
+    let revoked = true;
+    if (stored) {
+      try {
+        await revokeUserSession(stored.token);
+      } catch {
+        revoked = false;
+      }
+    }
+    clearUserSession();
+    resetToCredentials();
+    setSignedIn(null);
+    setPassword("");
+    setError(null);
+    setNotice(revoked ? "Đã đăng xuất." : "Đã đăng xuất trên trình duyệt này. Không liên hệ được máy chủ, phiên cũ sẽ tự hết hạn.");
+    setSigningOut(false);
+  }
+
   async function handleSubmit(event) {
     event.preventDefault();
     if (loading || loginIn > 0) return;
     setLoading(true);
     setError(null);
-    setSuccess(false);
+    setNotice(null);
     const flow = ++flowId.current;
 
     try {
@@ -113,7 +176,7 @@ export default function LoginPage() {
         setOtpError(null);
         applyChallenge(response.data);
       } else if (response.data.success) {
-        setSuccess(true);
+        startSession(response.data);
       } else {
         setError(serverMessage(response.data) || "Đăng nhập thất bại.");
       }
@@ -125,7 +188,6 @@ export default function LoginPage() {
         startCountdown(setLoginUntil, waitSeconds(err.response.data));
         setError(serverMessage(err.response.data) || "Đã gửi quá nhiều mã xác thực. Vui lòng thử lại sau.");
       } else {
-        // Gồm cả trường hợp bị khoá (HTTP 423).
         setError(errorMessage(err, "Đăng nhập thất bại."));
       }
     } finally {
@@ -150,7 +212,7 @@ export default function LoginPage() {
       if (flow !== flowId.current) return;
       if (response.data.success) {
         resetToCredentials();
-        setSuccess(true);
+        startSession(response.data);
       } else {
         setOtpError(serverMessage(response.data) || "Mã xác thực không đúng hoặc đã hết hạn.");
         setOtpCode("");
@@ -210,9 +272,21 @@ export default function LoginPage() {
   return (
     <main className="auth-page">
       <div className="auth-card">
-        <h1>Đăng nhập</h1>
+        <h1>{signedIn ? "Tài khoản" : "Đăng nhập"}</h1>
 
-        {challenge ? (
+        {checkingSession ? (
+          <p className="auth-session-check">Đang kiểm tra phiên đăng nhập...</p>
+        ) : signedIn ? (
+          <div className="auth-signed-in">
+            <p className="auth-success">Đăng nhập thành công.</p>
+            <p>
+              Tài khoản: <strong>{signedIn}</strong>
+            </p>
+            <button type="button" className="auth-logout" onClick={signOut} disabled={signingOut}>
+              {signingOut ? "Đang đăng xuất..." : "Đăng xuất"}
+            </button>
+          </div>
+        ) : challenge ? (
           <form onSubmit={handleVerifyOtp}>
             {challenge.failed ? (
               <p className="auth-error" role="alert">
@@ -283,7 +357,11 @@ export default function LoginPage() {
                 {error}
               </p>
             )}
-            {success && <p className="auth-success">Đăng nhập thành công.</p>}
+            {notice && (
+              <p className="auth-notice" role="status">
+                {notice}
+              </p>
+            )}
 
             <button type="submit" disabled={loading || loginIn > 0}>
               {loading ? "Đang đăng nhập..." : loginIn > 0 ? `Đăng nhập (${loginIn} giây)` : "Đăng nhập"}

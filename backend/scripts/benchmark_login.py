@@ -19,14 +19,13 @@ from datetime import datetime
 
 import httpx
 
-# 127.0.0.1: trên Windows "localhost" thử IPv6 trước, chậm thêm ~2 giây mỗi kết nối.
+# Dùng 127.0.0.1 vì localhost trên Windows thử IPv6 trước.
 URL = "http://127.0.0.1:8000/login"
 BENCH_PASSWORD = "BenchPassword-2026"
 CHROME_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
 
 
 def create_fresh_accounts(count: int = 1) -> list[str]:
-    """Tài khoản mới chưa có lịch sử trong DB của server, cùng mật khẩu `BENCH_PASSWORD`."""
     from app.database import SessionLocal
     from app.models import User
     from app.security import hash_password
@@ -66,7 +65,6 @@ def _one_request(client: httpx.Client, payload: dict, headers: dict) -> tuple[fl
 
 
 def run(n: int, concurrency: int, payloads: list[dict], headers: dict, timeout_s: float) -> list[tuple[float, str]]:
-    """Request thứ i dùng `payloads[i % len(payloads)]`."""
     with httpx.Client(timeout=timeout_s) as client:
         if concurrency <= 1:
             return [_one_request(client, payloads[i % len(payloads)], headers) for i in range(n)]
@@ -107,11 +105,11 @@ def main(
             from app.detection import perf
 
             snapshot = perf.snapshot()
-        except Exception as exc:  # noqa: BLE001 - script chẩn đoán, không được sập vì lý do phụ
+        except Exception as exc:  # noqa: BLE001
             print(f"\n(không đọc được độ trễ pipeline nền: {exc})")
             return
         if not snapshot:
-            print("\n(chưa có số đo pipeline nền trong tiến trình này — --pipeline chỉ có ý nghĩa khi chạy CÙNG tiến trình server, xem docstring)")
+            print("\n(chưa có số đo pipeline nền trong tiến trình này, --pipeline chỉ có ý nghĩa khi chạy CÙNG tiến trình server, xem docstring)")
             return
         print("\nĐộ trễ pipeline nền đo được TRONG TIẾN TRÌNH NÀY (app.detection.perf, không phải của riêng lần chạy benchmark này):")
         for stage, stats in snapshot.items():
@@ -121,11 +119,11 @@ def main(
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--n", type=int, default=50)
-    parser.add_argument("--base-url", default="http://127.0.0.1:8000", dest="base_url", help="địa chỉ backend (MR34: đo trên server tạm ở cổng khác)")
+    parser.add_argument("--base-url", default="http://127.0.0.1:8000", dest="base_url", help="địa chỉ backend (đo trên server tạm ở cổng khác)")
     parser.add_argument("--concurrency", type=int, default=1, help="số request gửi đồng thời (1 = tuần tự, mặc định)")
     parser.add_argument(
         "--accounts", type=int, default=1,
-        help="số tài khoản MỚI xoay vòng (MR34: >= 8 lần thành công/10 phút vào MỘT tài khoản khớp luật success_burst — benchmark phải "
+        help="số tài khoản MỚI xoay vòng (>= 8 lần thành công/10 phút vào MỘT tài khoản khớp luật success_burst, benchmark phải "
              "chia đều, vd --n 50 --accounts 10)",
     )
     parser.add_argument("--username", default=None, help="đo tài khoản CÓ SẴN (mặc định: tạo tài khoản mới cho lần chạy này)")

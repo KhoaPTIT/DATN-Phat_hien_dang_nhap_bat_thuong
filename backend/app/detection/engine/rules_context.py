@@ -1,7 +1,4 @@
-"""Nhóm luật ngữ cảnh tài khoản: di chuyển bất khả thi, nhiều quốc gia, nhảy quốc gia, tài khoản ngủ đông, nhà mạng cực hiếm.
-
-Lịch sử chỉ chứa các lần thử trước lần đang chấm.
-"""
+"""Nhóm luật ngữ cảnh tài khoản; lịch sử chỉ chứa các lần thử trước lần đang chấm."""
 
 from __future__ import annotations
 
@@ -13,7 +10,7 @@ from app.utils.geo import haversine_distance
 
 CATEGORY = "Ngữ cảnh tài khoản"
 _DAY = 86_400
-IMPOSSIBLE_TRAVEL_SPEED_KMH = 900.0  # tốc độ máy bay thương mại
+IMPOSSIBLE_TRAVEL_SPEED_KMH = 900.0  # Tốc độ máy bay thương mại
 
 
 @rule(
@@ -29,7 +26,7 @@ IMPOSSIBLE_TRAVEL_SPEED_KMH = 900.0  # tốc độ máy bay thương mại
     notes=(
         "Ngưỡng 900 km/h (tốc độ máy bay). Bỏ qua khi thiếu GeoIP ở một trong hai lần; VPN/proxy làm sai lệch vị trí. "
         "Không chạy được trên RBA (không có toạ độ) nên trọng số được đo trên bộ kịch bản có nhãn; hành động tối thiểu `alert` "
-        "(0 lần thử hợp lệ bị ép trên bộ kịch bản có nhãn, kể cả đi công tác bằng máy bay) để luật tự cảnh báo được (docs/rule-recalibration.md)."
+        "(0 lần thử hợp lệ bị ép trên bộ kịch bản có nhãn, kể cả đi công tác bằng máy bay) để luật tự cảnh báo được (docs/calibration.md#trong-so-luat)."
     ),
 )
 def impossible_travel(ctx: RuleContext) -> Finding | None:
@@ -38,7 +35,7 @@ def impossible_travel(ctx: RuleContext) -> Finding | None:
         return None
     elapsed_hours = (a.ts - h.last_event_ts) / 3600
     if elapsed_hours <= 0:
-        return None  # timestamp trùng/không hợp lệ: không kết luận được
+        return None  # Timestamp trùng hoặc không hợp lệ thì không kết luận được
     distance = haversine_distance(h.last_event_lat, h.last_event_lon, a.latitude, a.longitude)
     speed = distance / elapsed_hours
     if speed <= p.max_speed_kmh:
@@ -175,7 +172,7 @@ def rare_network_login(ctx: RuleContext) -> Finding | None:
     total = stats.total_successes
     if total < p.min_total:
         return None
-    seen = stats.asn_successes(a.asn)  # thống kê được cập nhật sau khi chấm
+    seen = stats.asn_successes(a.asn)
     share = seen / total
     if share > p.max_share:
         return None

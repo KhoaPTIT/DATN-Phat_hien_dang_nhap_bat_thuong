@@ -1,15 +1,16 @@
 # Chồng lấn giữa luật và mô hình
 
-> **Ghi chép theo thời điểm**: mô tả thiết kế và số đo tại thời điểm thực hiện; hệ thống đã thay đổi sau đó. Bản hiện hành: [`architecture.md`](architecture.md) · mục lục: [`README.md`](README.md).
+> Báo cáo thực nghiệm theo giai đoạn: thiết kế và số đo được ghi tại thời điểm thực hiện, hệ thống đã thay đổi sau đó. Mô tả hệ thống
+> hiện hành: [`architecture.md`](architecture.md).
 
-> Báo cáo tự SINH bởi `python -m ml.rba.rule_overlap` (sau `collect` và `tune` của [`rule_tuning.py`](../backend/ml/rba/rule_tuning.py)), đừng sửa tay. Mã: [`rule_overlap.py`](../backend/ml/rba/rule_overlap.py).
+> Tệp được sinh tự động bởi `python -m ml.rba.rule_overlap` (sau `collect` và `tune` của [`rule_tuning.py`](../backend/ml/rba/rule_tuning.py)); chỉnh sửa thủ công sẽ bị ghi đè khi chạy lại. Mã: [`rule_overlap.py`](../backend/ml/rba/rule_overlap.py).
 
 ## 1. Cách đọc
 
-- **Mô hình:** `hybrid_cp2` (bản chốt ở CP2), ngưỡng chọn trên đăng nhập hợp lệ thành công của val cho FPR 1% (2.391) và 0,1% (3.345).
-- **Luật** (bốn bộ, cách chọn ở [`rule-tuning.md`](rule-tuning.md)): `default_enforce` = các luật mặc định enforce ở tham số mặc định; `train_only_enforce` = cùng các luật ở bậc chọn theo quy trình đặt trước (chỉ train, ngân sách 5 lần khớp/10.000 đăng nhập hợp lệ thành công); `tuned_enforce` = quy trình sửa (train ∧ val) trừ các bậc thang bị loại, chính là hồ sơ cấu hình; `tuned_all` thêm luật mặc định shadow nếu chọn được. Một dòng "bị luật báo" khi có ít nhất một luật của bộ khớp (luật báo cả lần thất bại, mô hình chủ yếu chấm lần thành công).
-- **Cùng dòng, cùng trọng số, cùng định nghĩa dương/âm** với khung đánh giá ML: tài khoản có thật trong mẫu phân tầng, `pop_weight`, dòng tấn công theo nhóm IP của giai đoạn; `ato/*` so ATO với đăng nhập hợp lệ thành công. Kẻ tấn công mô phỏng không có ở đây: chúng chỉ đăng nhập thành công một lần, vô hình với các luật đếm lần sai.
-- **Bảng chồng lấn** chia mọi dòng dương tính (tính theo trọng số) thành: *cả hai* bắt, *chỉ mô hình*, *chỉ luật*, *cả hai bỏ sót*. **Bảng bằng chứng** so recall của bộ gộp với recall của chỉ mô hình được nới ngưỡng đến đúng tổng tỉ lệ báo nhầm của bộ gộp trên cùng tập âm tính, so công bằng, vì gộp hai bộ luôn báo nhầm nhiều hơn mỗi bộ riêng. Cột "Bộ gộp hơn" âm nghĩa là chỉ nới ngưỡng mô hình còn tốt hơn thêm luật.
+- Mô hình: `hybrid_cp2` (bản chốt), ngưỡng chọn trên đăng nhập hợp lệ thành công của val cho FPR 1% (2.391) và 0,1% (3.345).
+- Luật (bốn bộ, cách chọn ở [`rule-tuning.md`](rule-tuning.md)): `default_enforce` = các luật mặc định enforce ở tham số mặc định; `train_only_enforce` = cùng các luật ở bậc chọn theo quy trình đặt trước (chỉ train, ngân sách 5 lần khớp/10.000 đăng nhập hợp lệ thành công); `tuned_enforce` = quy trình sửa (train ∧ val) trừ các bậc thang bị loại, chính là hồ sơ cấu hình; `tuned_all` thêm luật mặc định shadow nếu chọn được. Một dòng "bị luật báo" khi có ít nhất một luật của bộ khớp (luật báo cả lần thất bại, mô hình chủ yếu chấm lần thành công).
+- Cùng dòng, cùng trọng số, cùng định nghĩa dương/âm với khung đánh giá ML: tài khoản có thật trong mẫu phân tầng, `pop_weight`, dòng tấn công theo nhóm IP của giai đoạn; `ato/*` so ATO với đăng nhập hợp lệ thành công. Kẻ tấn công mô phỏng không có ở đây: chúng chỉ đăng nhập thành công một lần, vô hình với các luật đếm lần sai.
+- Bảng chồng lấn chia mọi dòng dương tính (tính theo trọng số) thành: *cả hai* bắt, *chỉ mô hình*, *chỉ luật*, *cả hai bỏ sót*. Bảng bằng chứng so recall của bộ gộp với recall của chỉ mô hình được nới ngưỡng đến đúng tổng tỉ lệ báo nhầm của bộ gộp trên cùng tập âm tính, so công bằng, vì gộp hai bộ luôn báo nhầm nhiều hơn mỗi bộ riêng. Cột "Bộ gộp hơn" âm nghĩa là chỉ nới ngưỡng mô hình còn tốt hơn thêm luật.
 - Khoảng tin cậy 95% lấy mẫu lại theo cụm (IP cho `attack_ip/*`, tài khoản cho `ato/*`); ATO chỉ có 38 (tương lai) và 130 (tất cả) ca nên khoảng rất rộng. 38 ca tương lai đã bị nhìn. `rare_network_login` (mặc định shadow) vòng tròn với cách RBA sinh ATO, nên bộ `tuned_all` trên ATO không dùng để tuyên bố. `ato/all` gồm cả train, nơi luật và mô hình đều được chọn/huấn luyện (lạc quan).
 
 ## 2. Tóm tắt

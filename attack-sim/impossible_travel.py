@@ -14,7 +14,7 @@ import time
 import httpx
 from common import add_common_args, make_client
 
-IP_A = "14.161.1.1"  # vị trí quen của tài khoản demo (TP.HCM); 8.8.8.8 là datacenter nên tự nó đã bị xác thực thêm
+IP_A = "14.161.1.1"  # Không dùng 8.8.8.8 vì là datacenter nên tự nó đã bị yêu cầu xác thực thêm
 IP_B = "203.119.101.100"
 
 
@@ -36,7 +36,7 @@ def main() -> None:
     args = parser.parse_args()
 
     print(f"[impossible_travel] Đăng nhập '{args.target}' từ {args.ip_a}, rồi ngay sau đó từ {args.ip_b}...")
-    with make_client(args) as client:  # IP nguồn đặt riêng cho từng lần (--ip-a/--ip-b)
+    with make_client(args) as client:
         r1 = _login_with_ip(client, args.base_url, args.target, args.password, args.ip_a)
         print(f"  lần 1 (IP {args.ip_a}): HTTP {r1.status_code}")
         time.sleep(args.delay)

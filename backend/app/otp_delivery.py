@@ -1,7 +1,4 @@
-"""Gửi mã OTP theo `OTP_DELIVERY_MODE`: `mock` (chỉ để kiểm thử, production không khởi động) hoặc `smtp`.
-
-Ở chế độ `smtp`, mã không ra log hay response và lỗi gửi không rơi về mock. Client không chọn được địa chỉ nhận.
-"""
+"""Gửi mã OTP theo OTP_DELIVERY_MODE; ở chế độ smtp mã không ra log hay response."""
 
 from __future__ import annotations
 
@@ -24,13 +21,12 @@ EMAIL_SUBJECT = "Mã xác thực đăng nhập"
 @dataclass(frozen=True)
 class DeliveryResult:
     ok: bool
-    channel: str  # "mock" | "email"
-    masked_destination: str | None = None  # địa chỉ đã che, an toàn để hiện cho người dùng
-    error: str | None = None  # mã lỗi nội bộ ngắn, không chứa dữ liệu nhạy cảm
+    channel: str
+    masked_destination: str | None = None
+    error: str | None = None
 
 
 def mask_email(address: str) -> str:
-    """`nguyenvana@gmail.com` -> `ng***a@gmail.com`; giữ tên miền để người dùng nhận ra hộp thư."""
     local, sep, domain = address.partition("@")
     if not sep or not local:
         return "***"
@@ -42,7 +38,7 @@ def mask_email(address: str) -> str:
 
 
 def resolve_recipient(user_email: str | None, settings: Settings | None = None) -> str | None:
-    """Địa chỉ nhận OTP, không bao giờ lấy từ request của client."""
+    """Địa chỉ nhận OTP không bao giờ lấy từ request của client."""
     settings = settings or get_settings()
     if not settings.is_production and settings.otp_demo_recipient:
         return settings.otp_demo_recipient
@@ -107,7 +103,6 @@ def build_otp_email(*, to_address: str, display_name: str, code: str, ttl: timed
 
 
 def send_email(message: EmailMessage, settings: Settings | None = None) -> None:
-    """Gửi một email qua SMTP + STARTTLS; lỗi ném `smtplib.SMTPException`/`OSError`."""
     settings = settings or get_settings()
     with smtplib.SMTP(settings.smtp_host, settings.smtp_port, timeout=settings.smtp_timeout_seconds) as smtp:
         smtp.ehlo()
@@ -129,13 +124,11 @@ def _error_code(exc: BaseException) -> str:
 
 
 def delivery_deadline(settings: Settings | None = None) -> float:
-    """Hạn chờ tổng (giây) cho kết nối, STARTTLS, đăng nhập và gửi."""
     settings = settings or get_settings()
     return settings.smtp_timeout_seconds * 2
 
 
 def deliver_otp(*, code: str, username: str, user_email: str | None, ttl: timedelta, challenge_id: int) -> DeliveryResult:
-    """Gửi mã theo chế độ đang cấu hình. Hàm đồng bộ, route async gọi qua threadpool."""
     settings = get_settings()
     if settings.otp_delivery_mode == "mock":
         logger.info("OTP (mock, không gửi thật) cho %s, challenge %s: %s", username, challenge_id, code)
@@ -150,7 +143,7 @@ def deliver_otp(*, code: str, username: str, user_email: str | None, ttl: timede
         send_email(build_otp_email(to_address=recipient, display_name=username, code=code, ttl=ttl, settings=settings), settings)
     except (smtplib.SMTPException, OSError) as exc:
         error = _error_code(exc)
-        # Chỉ ghi loại lỗi, không ghi mã OTP, mật khẩu SMTP hay phản hồi máy chủ.
+        # Chỉ ghi loại lỗi, không ghi mã OTP hay mật khẩu SMTP.
         logger.error("gửi OTP qua SMTP thất bại (challenge %s, tới %s): %s [%s]", challenge_id, masked, error, type(exc).__name__)
         return DeliveryResult(ok=False, channel="email", masked_destination=masked, error=error)
     logger.info("đã gửi OTP qua email tới %s (challenge %s)", masked, challenge_id)

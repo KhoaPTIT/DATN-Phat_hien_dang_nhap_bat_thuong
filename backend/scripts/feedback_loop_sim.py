@@ -1,5 +1,3 @@
-"""Đánh giá vòng phản hồi: báo nhầm giảm bao nhiêu sau K vòng, chạy trên pipeline và mô hình thật."""
-
 from __future__ import annotations
 
 import asyncio
@@ -13,14 +11,14 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
-from app import models  # noqa: F401 - đăng ký toàn bộ bảng vào Base.metadata trước create_all (xem alert_intelligence_sim.py)
+from app import models  # noqa: F401 - đăng ký mọi bảng vào Base.metadata trước create_all
 from app.database import Base
 from app.security import hash_password
 
 BASE = datetime(2026, 1, 1, 12, 0, 0, tzinfo=timezone.utc)
 CHROME_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
-HANOI_IP = "210.245.88.1"  # FPT Telecom, VN/Hanoi; IP gây báo nhầm
-ATTACKER_IP = "8.8.8.8"  # Google, ASN 15169; IP trong blocklist (đối chứng tấn công thật)
+HANOI_IP = "210.245.88.1"
+ATTACKER_IP = "8.8.8.8"
 K_ROUNDS = 8
 REPORT_PATH = Path(__file__).resolve().parents[2] / "docs" / "feedback-loop.md"
 PAYLOAD_PATH = Path(__file__).resolve().parent.parent / "ml" / "artifacts" / "feedback_loop_sim.json"
@@ -46,7 +44,6 @@ class SimReport:
 
     @property
     def suppressed_from_round(self) -> int | None:
-        """Vòng đầu tiên mà tài khoản không còn bị báo nhầm, None nếu chưa dừng trong K vòng."""
         for i, r in enumerate(self.rounds):
             if not r.fp_user_alerted and all(not later.fp_user_alerted for later in self.rounds[i:]):
                 return r.round
@@ -64,7 +61,6 @@ def _fresh_session_factory():
 
 
 def _wire(session_factory) -> None:
-    """Như alert_intelligence_sim._wire."""
     import app.detection.pipeline as pipeline_module
     import app.detection.rate_counter as rate_counter_module
     from app.detection import hybrid_runtime, model_registry
@@ -79,7 +75,7 @@ def _wire(session_factory) -> None:
         model_registry.ensure_registered(db)
         hybrid_runtime.load_at_startup(db)
         if not hybrid_runtime.get_engine().ml_available:
-            raise RuntimeError("Không nạp được mô hình hybrid_cp2 thật — mô phỏng cần model thật để đo báo nhầm do ML, không dùng fallback chỉ luật.")
+            raise RuntimeError("Không nạp được mô hình hybrid_cp2 thật, mô phỏng cần model thật để đo báo nhầm do ML, không dùng fallback chỉ luật.")
     finally:
         db.close()
 
@@ -133,7 +129,6 @@ def _add_blocklist(session_factory, ip: str) -> None:
 
 
 def _reset_login_history(session_factory, user_id: int, *, keep_n: int) -> None:
-    """Xoá `LoginEvent` (và `Alert` kèm theo) sau `keep_n` dòng đầu để đưa lịch sử về baseline; giữ `UserRiskProfile`."""
     from app.models import Alert, LoginEvent
 
     db = session_factory()
@@ -150,7 +145,6 @@ def _reset_login_history(session_factory, user_id: int, *, keep_n: int) -> None:
 
 
 def _hybrid_alerts_for_user(session_factory, user_id: int) -> list:
-    """Alert của tài khoản theo id tăng dần; đếm trước/sau mỗi vòng vì thời gian kịch bản là giả."""
     from app.models import Alert
 
     db = session_factory()
@@ -161,7 +155,6 @@ def _hybrid_alerts_for_user(session_factory, user_id: int) -> list:
 
 
 def _write_risk_profile(session_factory, user_id: int, *, feedback_count: int, false_positive_count: int) -> float:
-    """Ghi `UserRiskProfile` bằng `compute_delta()`; không gọi `retrain()` vì lịch sử `Alert` bị xoá mỗi vòng."""
     from app.detection.adaptive_threshold import compute_delta
     from app.models import UserRiskProfile
 
@@ -185,35 +178,30 @@ SEED_HISTORY_COUNT = 10
 
 
 def _run_fp_user_rounds(k_rounds: int) -> list[tuple[bool, float, int]]:
-    """K vòng của tài khoản hay báo nhầm trong DB riêng, để tài khoản khác không làm trôi đặc trưng độ hiếm."""
     sf = _fresh_session_factory()
     _wire(sf)
     fp_user_id = _create_user(sf, "user_hay_bao_nham")
-    # Cùng tham số với kịch bản benign_control; điểm sát ngưỡng alert_at (31-32/100).
     _seed_history(sf, fp_user_id, ip=HANOI_IP, country="VN", when=BASE - timedelta(days=10), count=SEED_HISTORY_COUNT)
 
     results = []
     feedback_count = 0
     false_positive_count = 0
     for k in range(1, k_rounds + 1):
-        # Các vòng cách nhau vài giây: cách một ngày thì u_age_days tăng làm điểm tự trôi
-        # và lẫn vào hiệu ứng của threshold_delta.
+        # Các vòng cách nhau vài giây để u_age_days không làm điểm tự trôi.
         round_ts = BASE + timedelta(seconds=k)
         alerts_before = len(_hybrid_alerts_for_user(sf, fp_user_id))
         _run_login(username="user_hay_bao_nham", user_id=fp_user_id, ip=HANOI_IP, ts=round_ts)
         alerted = len(_hybrid_alerts_for_user(sf, fp_user_id)) > alerts_before
         if alerted:
             feedback_count += 1
-            false_positive_count += 1  # Kịch bản dựng có chủ đích nên biết chắc đây là báo nhầm
+            false_positive_count += 1
         delta = _write_risk_profile(sf, fp_user_id, feedback_count=feedback_count, false_positive_count=false_positive_count)
-        # Đưa lịch sử về baseline, giữ UserRiskProfile.
         _reset_login_history(sf, fp_user_id, keep_n=SEED_HISTORY_COUNT)
         results.append((alerted, delta, feedback_count))
     return results
 
 
 def _run_attacker_rounds(k_rounds: int) -> list[tuple[bool, str | None]]:
-    """K vòng của tài khoản bị tấn công thật (IP trong blocklist), trong DB riêng."""
     sf = _fresh_session_factory()
     _wire(sf)
     attacker_user_id = _create_user(sf, "user_bi_tan_cong")
@@ -264,25 +252,25 @@ def build_payload(report: SimReport) -> dict:
 
 def render(payload: dict) -> str:
     lines = [
-        "# Vòng phản hồi (MR15)",
+        "# Vòng phản hồi và ngưỡng thích nghi",
         "",
         f"Mô phỏng **{payload['k_rounds']} vòng** liên tiếp trên CHÍNH pipeline thật (rule engine + hybrid risk engine, "
-        "model `hybrid_cp2` thật) — mã nguồn: [`backend/scripts/feedback_loop_sim.py`](../backend/scripts/feedback_loop_sim.py). "
+        "model `hybrid_cp2` thật), mã nguồn: [`backend/scripts/feedback_loop_sim.py`](../backend/scripts/feedback_loop_sim.py). "
         "Cơ chế (ngưỡng thích nghi, retrain định kỳ): [`app/detection/adaptive_threshold.py`](../backend/app/detection/adaptive_threshold.py), "
         "[`scripts/retrain_from_feedback.py`](../backend/scripts/retrain_from_feedback.py).",
         "",
         "## Kết quả chính",
         "",
-        f"- **Tài khoản hay bị báo nhầm** (tái dùng đúng kịch bản báo nhầm THẬT đã phát hiện ở MR13 — IP Việt Nam thật, "
+        f"- **Tài khoản hay bị báo nhầm** (tái dùng đúng kịch bản báo nhầm THẬT đã gặp ở `docs/alert-intelligence-v2.md`, IP Việt Nam thật, "
         f"ASN/quốc gia cực hiếm so với RBA khiến một mình ML vượt ngưỡng): bị báo ở các vòng **{payload['fp_user_alert_rounds']}**.",
     ]
     if payload["suppressed_from_round"] is not None:
         lines.append(f"- **Ngừng báo nhầm kể từ vòng {payload['suppressed_from_round']}** trở đi (và không báo lại vòng nào sau đó trong {payload['k_rounds']} vòng đã chạy).")
     else:
-        lines.append(f"- **Chưa ngừng báo nhầm** trong {payload['k_rounds']} vòng đã chạy — xem diễn giải.")
+        lines.append(f"- **Chưa ngừng báo nhầm** trong {payload['k_rounds']} vòng đã chạy, xem diễn giải.")
     lines.append(
         f"- **Tài khoản bị tấn công thật (IP trong blocklist) vẫn bị phát hiện ở CẢ {payload['k_rounds']}/{payload['k_rounds']} vòng**: "
-        f"{'✅ đúng như kỳ vọng (ngưỡng thích nghi không làm mất phát hiện thật)' if payload['attacker_always_detected'] else '❌ KHÔNG — phát hiện quan trọng, xem diễn giải'}."
+        f"{'đúng như kỳ vọng (ngưỡng thích nghi không làm mất phát hiện thật)' if payload['attacker_always_detected'] else 'KHÔNG, phát hiện quan trọng, xem diễn giải'}."
     )
     lines += [
         "",
@@ -293,8 +281,8 @@ def render(payload: dict) -> str:
     ]
     for r in payload["rounds"]:
         lines.append(
-            f"| {r['round']} | {'✅ có' if r['fp_user_alerted'] else '—'} | {r['fp_user_delta_after_retrain']:.1f} | "
-            f"{r['fp_user_feedback_count_after']} | {'✅ ' + (r['attacker_action'] or '') if r['attacker_alerted'] else '❌ KHÔNG'} |"
+            f"| {r['round']} | {'Có' if r['fp_user_alerted'] else 'Không'} | {r['fp_user_delta_after_retrain']:.1f} | "
+            f"{r['fp_user_feedback_count_after']} | {'Bị phát hiện: ' + (r['attacker_action'] or '') if r['attacker_alerted'] else 'Không'} |"
         )
 
     lines += [
@@ -302,33 +290,33 @@ def render(payload: dict) -> str:
         "## Diễn giải",
         "",
         f"- `MIN_FEEDBACK_FOR_PERSONAL_THRESHOLD` = 3 vòng (`app/detection/adaptive_threshold.py`) nên {min(2, payload['k_rounds'])} vòng đầu KHÔNG THỂ có "
-        "điều chỉnh (chưa đủ mẫu) dù đã có phản hồi — đây là thiết kế có chủ đích (mẫu quá nhỏ không đáng tin), không phải chậm trễ ngoài ý muốn.",
-        "- `threshold_delta` chỉ NỚI LỎNG (không bao giờ âm) và được TÍNH LẠI TỪ ĐẦU mỗi lần retrain trên toàn bộ lịch sử phản hồi tích luỹ — không cộng dồn "
+        "điều chỉnh (chưa đủ mẫu) dù đã có phản hồi, đây là thiết kế có chủ đích (mẫu quá nhỏ không đáng tin), không phải chậm trễ ngoài ý muốn.",
+        "- `threshold_delta` chỉ NỚI LỎNG (không bao giờ âm) và được TÍNH LẠI TỪ ĐẦU mỗi lần retrain trên toàn bộ lịch sử phản hồi tích luỹ, không cộng dồn "
         "theo số lần chạy script, xem docstring `retrain_from_feedback.py`.",
         "- Kịch bản tấn công thật dùng `blocklist_hit` (luật GHI ĐÈ, không phụ thuộc `ActionBands`) nên về mặt THIẾT KẾ không thể bị ảnh hưởng bởi ngưỡng "
-        "thích nghi của MỘT tài khoản khác — bảng trên đo TRỰC TIẾP để xác nhận, không chỉ tin vào thiết kế.",
+        "thích nghi của MỘT tài khoản khác, bảng trên đo TRỰC TIẾP để xác nhận, không chỉ tin vào thiết kế.",
         "",
         "## Hai biến nhiễu tự phát hiện và cách kiểm soát",
         "",
-        "Cả hai đo được TRỰC TIẾP khi dựng script (không phải giả thuyết) — nếu không kiểm soát, cả hai đều tự làm giảm điểm rủi ro theo thời gian, "
+        "Cả hai đo được TRỰC TIẾP khi dựng script (không phải giả thuyết), nếu không kiểm soát, cả hai đều tự làm giảm điểm rủi ro theo thời gian, "
         "khiến báo nhầm \"ngừng\" vì LÝ DO KHÁC, không phải vì `threshold_delta`, làm sai lệch hoàn toàn kết luận của mô phỏng này:",
-        "1. **Quen dần theo SỐ LƯỢT đăng nhập**: điểm rủi ro giảm mạnh (32 → 22/100) chỉ sau ĐÚNG một lượt đăng nhập thành công bổ sung — đặc trưng RBA "
+        "1. **Quen dần theo SỐ LƯỢT đăng nhập**: điểm rủi ro giảm mạnh (32 → 22/100) chỉ sau ĐÚNG một lượt đăng nhập thành công bổ sung, đặc trưng RBA "
         "nhạy với độ dày lịch sử TỔNG THỂ của tài khoản, không chỉ độ quen với riêng IP/ASN lần đó. Kiểm soát: xoá lại lịch sử đăng nhập về đúng baseline "
         "SAU mỗi vòng, giữ nguyên `UserRiskProfile`.",
-        "2. **Trôi theo THỜI GIAN LỊCH**: dù đã xoá lại lịch sử ở trên, điểm vẫn tự trôi nhẹ (32 → 30 → 30 → 29) nếu các vòng cách nhau NHIỀU NGÀY — đặc "
+        "2. **Trôi theo THỜI GIAN LỊCH**: dù đã xoá lại lịch sử ở trên, điểm vẫn tự trôi nhẹ (32 → 30 → 30 → 29) nếu các vòng cách nhau NHIỀU NGÀY, đặc "
         "trưng \"tuổi tài khoản\" tự tăng theo thời gian của kịch bản dù số dòng lịch sử không đổi. Kiểm soát: các vòng cách nhau vài GIÂY, không phải vài "
         "ngày.",
         "",
         "## Giới hạn",
         "",
-        "- Chỉ MỘT tài khoản hay báo nhầm và MỘT kịch bản tấn công thật, chạy 1 lần — đủ để kiểm chứng CƠ CHẾ (ngưỡng có "
+        "- Chỉ MỘT tài khoản hay báo nhầm và MỘT kịch bản tấn công thật, chạy 1 lần, đủ để kiểm chứng CƠ CHẾ (ngưỡng có "
         "thực sự giảm báo nhầm theo phản hồi, có thực sự không làm mất phát hiện thật), KHÔNG đủ để ước lượng mức giảm báo nhầm trung bình trên diện rộng.",
         "- \"Đã biết chắc đây là báo nhầm\" trong kịch bản là do TỰ DỰNG (biết trước ground truth), không phải quản trị viên "
-        "thật phán đoán — vòng phản hồi thật phụ thuộc quản trị viên phán đoán ĐÚNG, sai sót của con người ở bước đó không mô phỏng ở đây.",
-        "- `threshold_delta` áp dụng ĐỀU cho cả ba mốc (`alert_at`/`step_up_at`/`lock_at`) — chưa thử nghiệm chỉnh riêng "
+        "thật phán đoán, vòng phản hồi thật phụ thuộc quản trị viên phán đoán ĐÚNG, sai sót của con người ở bước đó không mô phỏng ở đây.",
+        "- `threshold_delta` áp dụng ĐỀU cho cả ba mốc (`alert_at`/`step_up_at`/`lock_at`), chưa thử nghiệm chỉnh riêng "
         "từng mốc (vd chỉ nới `alert_at`, giữ nguyên `lock_at`) dù có thể an toàn hơn cho các mốc nghiêm trọng.",
-        "- Script retrain chưa được lên lịch chạy tự động định kỳ thật (cron/scheduler) — hiện chạy tay hoặc gọi trực tiếp trong mô phỏng này.",
-        "- Các vòng của tài khoản hay báo nhầm cách nhau vài GIÂY (kiểm soát biến nhiễu #2 ở trên) — KHÔNG PHẢI nhịp độ đăng nhập thật của một người "
+        "- Script retrain chưa được lên lịch chạy tự động định kỳ thật (cron/scheduler), hiện chạy tay hoặc gọi trực tiếp trong mô phỏng này.",
+        "- Các vòng của tài khoản hay báo nhầm cách nhau vài GIÂY (kiểm soát biến nhiễu #2 ở trên), KHÔNG PHẢI nhịp độ đăng nhập thật của một người "
         "(thường cách nhau hàng giờ/ngày); đây là lựa chọn CÓ CHỦ ĐÍCH để cô lập đúng một hiệu ứng đang đo, không phải mô tả hành vi người dùng thật.",
         "",
     ]

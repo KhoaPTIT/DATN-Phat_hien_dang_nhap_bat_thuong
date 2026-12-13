@@ -1,5 +1,3 @@
-"""Công thức cộng điểm tầng 2, giữ lại để tái lập phép so sánh với ML ở ml/evaluate.py."""
-
 from datetime import datetime, timedelta, timezone
 
 from app.models import UserBaseline
@@ -16,10 +14,10 @@ def _score(baseline=_MATURE_BASELINE, *, hour=9.0, new_location=False, consecuti
 
 def test_weights_are_the_checklist_values_and_add_up():
     assert (UNUSUAL_HOUR_WEIGHT, UNKNOWN_LOCATION_WEIGHT, CONSECUTIVE_FAIL_WEIGHT, SUCCESS_AFTER_FAIL_STREAK_WEIGHT) == (20, 30, 40, 50)
-    assert _score(hour=20.0, new_location=True)[0] == 50  # lệch giờ + vị trí lạ
+    assert _score(hour=20.0, new_location=True)[0] == 50
     assert _score(new_location=True, success_after_streak=True)[0] == 80
     assert _score(baseline=None, consecutive_fail=True)[0] == 40
-    assert _score(hour=9.1)[0] == 0  # đăng nhập bình thường
+    assert _score(hour=9.1)[0] == 0
 
 
 def test_learning_mode_never_flags_unusual_hour_or_location():
@@ -30,5 +28,5 @@ def test_learning_mode_never_flags_unusual_hour_or_location():
 
 def test_unusual_hour_handles_circular_wraparound():
     baseline = UserBaseline(user_id=3, successful_login_count=50, avg_login_hour=23.0, stddev_login_hour=1.0, first_login_at=datetime.now(timezone.utc) - timedelta(days=30))
-    assert is_unusual_hour(baseline, 1.0) is False  # 23h -> 1h chỉ cách 2h
+    assert is_unusual_hour(baseline, 1.0) is False
     assert is_unusual_hour(baseline, 12.0) is True

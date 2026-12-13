@@ -1,5 +1,3 @@
-"""Khoảng cách great-circle giữa hai toạ độ."""
-
 from __future__ import annotations
 
 import math

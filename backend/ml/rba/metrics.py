@@ -1,9 +1,3 @@
-"""Chỉ số đánh giá có trọng số và khoảng tin cậy bootstrap.
-
-Điểm cao hơn = đáng ngờ hơn, nhãn dương = tấn công. Trọng số dòng phục hồi tỉ lệ tấn công tự nhiên
-(docs/rba-data-card.md mục 8). Bootstrap chỉ lấy mẫu lại phía dương tính theo cụm; âm tính cố định.
-"""
-
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -16,10 +10,8 @@ DEFAULT_TPR_TARGETS = (0.90, 0.99)
 
 @dataclass
 class NegativeReference:
-    """Tập âm tính đã sắp xếp, trả "tổng trọng số âm tính có điểm >= s" bằng tìm kiếm nhị phân."""
-
     scores_desc: np.ndarray
-    cumulative_weight: np.ndarray  # tổng trọng số của scores_desc[: i + 1]
+    cumulative_weight: np.ndarray
     total_weight: float
 
     @classmethod
@@ -30,8 +22,7 @@ class NegativeReference:
         return cls(s, cw, float(cw[-1]) if len(cw) else 0.0)
 
     def _count_ge(self, threshold: np.ndarray) -> np.ndarray:
-        """Số phần tử có điểm >= threshold trong mảng giảm dần."""
-        # dùng phần bù để searchsorted trên mảng tăng dần
+        # Dùng phần bù để searchsorted trên mảng tăng dần
         return len(self.scores_desc) - np.searchsorted(self.scores_desc[::-1], threshold, side="left")
 
     def weight_ge(self, threshold) -> np.ndarray:
@@ -54,9 +45,7 @@ class NegativeReference:
         return self.weight_ge(threshold) / self.total_weight
 
     def exceeding_score(self, fpr_target: float) -> float:
-        """Điểm âm tính cao nhất mà tại đó FPR vượt fpr_target; -inf nếu không bao giờ vượt."""
         limit = fpr_target * self.total_weight
-        # chỉ số đầu tiên có tổng > limit
         idx = int(np.searchsorted(self.cumulative_weight, limit, side="right"))
         if idx >= len(self.scores_desc):
             return -np.inf
@@ -69,14 +58,12 @@ def _weighted_positive_stats(pos_scores: np.ndarray, pos_weights: np.ndarray):
 
 
 def recall_at_fpr(ref: NegativeReference, pos_scores, pos_weights, fpr_target: float) -> float:
-    """Tỉ lệ dương tính bắt được với FPR <= fpr_target."""
     s_star = ref.exceeding_score(fpr_target)
     total = pos_weights.sum()
     return float(pos_weights[pos_scores > s_star].sum() / total)
 
 
 def fpr_at_recall(ref: NegativeReference, pos_scores, pos_weights, tpr_target: float) -> float:
-    """FPR nhỏ nhất đạt TPR >= tpr_target (tỉ lệ user hợp lệ bị yêu cầu xác thực lại)."""
     s, w = _weighted_positive_stats(pos_scores, pos_weights)
     cum = np.cumsum(w) / w.sum()
     idx = int(np.searchsorted(cum, tpr_target - 1e-12, side="left"))
@@ -85,7 +72,6 @@ def fpr_at_recall(ref: NegativeReference, pos_scores, pos_weights, tpr_target: f
 
 
 def threshold_for_recall(pos_scores, pos_weights, tpr_target: float) -> float:
-    """Ngưỡng cao nhất để bắt được ít nhất tpr_target ca dương tính."""
     s, w = _weighted_positive_stats(pos_scores, pos_weights)
     cum = np.cumsum(w) / w.sum()
     idx = min(int(np.searchsorted(cum, tpr_target - 1e-12, side="left")), len(s) - 1)
@@ -93,7 +79,6 @@ def threshold_for_recall(pos_scores, pos_weights, tpr_target: float) -> float:
 
 
 def roc_auc(ref: NegativeReference, pos_scores, pos_weights) -> float:
-    """P(điểm dương > điểm âm) + 0,5·P(bằng nhau), có trọng số."""
     below = ref.total_weight - ref.weight_ge(pos_scores)
     equal = ref.weight_ge(pos_scores) - ref.weight_gt(pos_scores)
     per_positive = (below + 0.5 * equal) / ref.total_weight
@@ -101,7 +86,6 @@ def roc_auc(ref: NegativeReference, pos_scores, pos_weights) -> float:
 
 
 def average_precision(ref: NegativeReference, pos_scores, pos_weights) -> float:
-    """Average precision có trọng số, theo định nghĩa của scikit-learn."""
     s, w = _weighted_positive_stats(pos_scores, pos_weights)
     starts = np.r_[True, s[1:] != s[:-1]]
     group_id = np.cumsum(starts) - 1
@@ -150,15 +134,12 @@ def evaluate(
     fpr_targets=DEFAULT_FPR_TARGETS,
     tpr_targets=DEFAULT_TPR_TARGETS,
 ) -> TaskMetrics:
-    """Điểm ước lượng và khoảng tin cậy bootstrap theo cụm dương tính.
-
-    `cluster`: nhãn cụm (IP tấn công hoặc user); các dòng cùng cụm luôn được lấy cùng nhau vì không độc lập.
-    """
+    """Bootstrap theo cụm dương tính, các dòng cùng cụm luôn được lấy cùng nhau."""
     y = np.asarray(y, dtype=bool)
     score = np.asarray(score, dtype=float)
     weight = np.ones(len(y)) if weight is None else np.asarray(weight, dtype=float)
     if np.isnan(score).any():
-        raise ValueError("điểm có NaN — mô hình phải trả điểm cho mọi dòng")
+        raise ValueError("điểm có NaN, mô hình phải trả điểm cho mọi dòng")
     if y.sum() == 0 or (~y).sum() == 0:
         raise ValueError("cần cả ca dương tính lẫn âm tính")
 

@@ -1,8 +1,3 @@
-"""Phiên bản mô hình đã đăng ký và độ trôi PSI giữa các cửa sổ log thật, so với dữ liệu train RBA.
-
-Chỉ lấy `CURRENT_ROWS_LIMIT` dòng gần nhất và cache 10 phút; `?refresh=true` để tính lại.
-"""
-
 import logging
 import time
 from datetime import datetime, timezone
@@ -20,22 +15,20 @@ logger = logging.getLogger("model_health")
 
 DRIFT_CACHE_TTL_SECONDS = 600.0
 TOP_N_FEATURES = 15
-# Mỗi dòng tốn vài round-trip DB (~1.500 dòng làm request treo hơn 30 s), nên giới hạn 300 dòng mỗi cửa sổ.
+# Giới hạn số dòng mỗi cửa sổ vì mỗi dòng tốn vài round-trip DB.
 CURRENT_ROWS_LIMIT = 300
 
-_drift_cache: ModelHealthOut | None = None  # chỉ cache phần drift; versions luôn đọc DB
+_drift_cache: ModelHealthOut | None = None
 _drift_cached_at = -1.0
-_reference_frame_cache = None  # dữ liệu train RBA không đổi khi tiến trình chạy nên cache không TTL
+_reference_frame_cache = None
 
 
 def invalidate_drift_cache() -> None:
-    """Xoá cache kết quả drift (giữ `_reference_frame_cache`); dùng giữa các test."""
     global _drift_cached_at
     _drift_cached_at = -1.0
 
 
 def _get_reference_frame():
-    """Bảng train RBA, hoặc None khi máy không có bộ dữ liệu RBA."""
     global _reference_frame_cache
     if _reference_frame_cache is None:
         from ml.rba.drift import reference_frame
@@ -43,7 +36,7 @@ def _get_reference_frame():
         try:
             _reference_frame_cache = reference_frame()
         except (FileNotFoundError, OSError):
-            logger.warning("không đọc được bảng train RBA — bỏ phần khoảng cách RBA → hệ thống của /model-health")
+            logger.warning("không đọc được bảng train RBA, bỏ phần khoảng cách RBA → hệ thống của /model-health")
             return None
     return _reference_frame_cache
 
@@ -58,7 +51,6 @@ def _features_out(rows) -> list[FeatureDriftOut]:
 
 
 def _model_view(engine, reference, current) -> tuple[ScoreDriftOut | None, DomainShiftOut | None]:
-    """Trôi điểm `hybrid_cp2` giữa hai cửa sổ và độ lệch miền (đang dùng và ước lượng lại)."""
     import numpy as np
 
     from ml.rba.drift import MIN_CURRENT_ROWS, population_stability_index, verdict

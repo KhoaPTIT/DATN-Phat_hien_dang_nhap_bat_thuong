@@ -1,5 +1,5 @@
-﻿# Dừng backend + frontend do demo\start.ps1 mở (chỉ đúng các tiến trình đã ghi trong demo\.pids, kèm tiến trình con).
-# Không tắt Docker (Postgres/Redis vẫn chạy, dữ liệu demo giữ nguyên).
+﻿# Dừng backend và frontend do demo\start.ps1 mở, chỉ đúng các tiến trình ghi trong demo\.pids.
+# Không tắt Docker nên dữ liệu demo giữ nguyên.
 
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 $PidFile = Join-Path $PSScriptRoot ".pids"

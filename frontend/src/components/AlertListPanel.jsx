@@ -16,7 +16,6 @@ function buildParams(filters) {
   return params;
 }
 
-// Nhóm luật theo danh mục, giữ thứ tự của GET /rules.
 function groupRules(rules) {
   const groups = new Map();
   for (const rule of rules) {
@@ -26,10 +25,7 @@ function groupRules(rules) {
   return [...groups.entries()];
 }
 
-// Danh sách cảnh báo (GET /alerts), cập nhật qua WebSocket.
-// - Nút "Đúng"/"Báo nhầm" chỉ ghi phản hồi; ngưỡng riêng của tài khoản được backend tính lại định kỳ.
-// - Đang lọc thì không tự chèn cảnh báo mới vì chưa chắc nó khớp bộ lọc.
-// - Cảnh báo của cùng một sự cố có cùng id: thay dòng cũ và đưa lên đầu.
+// Đang lọc thì không tự chèn cảnh báo mới; cảnh báo cùng sự cố có cùng id nên thay dòng cũ.
 export default function AlertListPanel({ latestAlert }) {
   const [alerts, setAlerts] = useState(null);
   const [error, setError] = useState(null);
@@ -39,7 +35,6 @@ export default function AlertListPanel({ latestAlert }) {
   const hasActiveFilters = Object.values(filters).some((v) => v !== "");
   const ruleGroups = groupRules(rules);
 
-  // Danh sách luật cho ô lọc (tên tiếng Việt, gửi đi mã luật). Không tải được thì ô lọc luật chỉ còn "tất cả".
   useEffect(() => {
     apiClient
       .get("/rules")
@@ -54,7 +49,7 @@ export default function AlertListPanel({ latestAlert }) {
       .then((res) => {
         if (cancelled) return;
         setAlerts(res.data.items);
-        setError(null); // xoá lỗi của lần tải trước
+        setError(null);
       })
       .catch(() => {
         if (!cancelled) setError("Không tải được cảnh báo.");

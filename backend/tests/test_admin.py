@@ -1,5 +1,3 @@
-"""JWT cho admin và WebSocket."""
-
 from app.models import Admin
 from app.security import hash_password
 
@@ -74,12 +72,10 @@ def test_websocket_accepts_connection_with_valid_token(client, db_session):
     token = login.json()["access_token"]
 
     with client.websocket_connect("/ws/alerts", subprotocols=["bearer", token]) as ws:
-        # Máy chủ phải chọn lại subprotocol "bearer" vì trình duyệt yêu cầu.
         assert ws.accepted_subprotocol == "bearer"
 
 
 def test_websocket_no_longer_accepts_the_token_in_the_url(client, db_session):
-    """Token trong query string bị ghi vào access log nên không còn được chấp nhận."""
     from starlette.websockets import WebSocketDisconnect
 
     _create_admin(db_session)

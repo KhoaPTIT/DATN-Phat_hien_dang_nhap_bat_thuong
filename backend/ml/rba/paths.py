@@ -1,7 +1,4 @@
-"""Vị trí dữ liệu RBA; file zip được đọc thẳng theo chunk, không giải nén.
-
-Thứ tự tìm: biến môi trường RBA_ZIP_PATH, backend/ml/data/rba/, rồi thư mục Downloads.
-"""
+"""Thứ tự tìm dữ liệu RBA: RBA_ZIP_PATH, backend/ml/data/rba/, rồi thư mục Downloads."""
 
 from __future__ import annotations
 

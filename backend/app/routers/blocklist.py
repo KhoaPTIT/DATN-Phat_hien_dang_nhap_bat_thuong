@@ -1,5 +1,3 @@
-"""Xem, thêm tay và mở khoá trước hạn các mục chặn (IP, CIDR, ASN, tên đăng nhập)."""
-
 import ipaddress
 from datetime import datetime, timedelta, timezone
 
@@ -17,7 +15,7 @@ from app.utils.time import ensure_utc
 
 router = APIRouter()
 
-# Dải rộng hơn sẽ chặn phần lớn internet (gõ nhầm "/0" là khoá mọi người dùng).
+# Chặn dải quá rộng vì gõ nhầm /0 sẽ khoá mọi người dùng.
 _MIN_PREFIX = {4: 8, 6: 16}
 
 
@@ -60,7 +58,7 @@ def unlock_blocklist_entry(entry_id: int, db: Session = Depends(get_db), admin: 
 @router.post("/blocklist", response_model=BlocklistEntryOut, status_code=201)
 def add_blocklist_entry(payload: BlocklistCreate, db: Session = Depends(get_db), admin: dict = Depends(require_admin)):
     try:
-        value = Blocklist._normalize(payload.kind, payload.value)  # cùng dạng chuẩn với cửa chặn và luật
+        value = Blocklist._normalize(payload.kind, payload.value)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=f"Giá trị không hợp lệ cho loại {payload.kind}") from exc
     if payload.kind == "cidr":
@@ -77,10 +75,10 @@ def add_blocklist_entry(payload: BlocklistCreate, db: Session = Depends(get_db),
     if entry is None:
         entry = BlocklistEntry(kind=payload.kind, value=value)
         db.add(entry)
-    entry.reason, entry.added_by, entry.expires_at = payload.reason, actor, expires_at  # mục cũ đã hết hạn thì dùng lại (khoá duy nhất kind+value)
+    entry.reason, entry.added_by, entry.expires_at = payload.reason, actor, expires_at  # Mục cũ đã hết hạn thì dùng lại vì kind và value là khoá duy nhất
     try:
         db.flush()
-    except IntegrityError as exc:  # một request đồng thời vừa chèn đúng mục này
+    except IntegrityError as exc:  # Request đồng thời vừa chèn đúng mục này
         db.rollback()
         raise HTTPException(status_code=409, detail="Nguồn này đang bị chặn") from exc
     db.add(AuditLog(

@@ -1,10 +1,10 @@
-﻿# Mở trang đăng nhập người dùng ra Internet: proxy giới hạn API (backend\public_gateway, cổng 8080) + Cloudflare Tunnel (+ deploy Pages).
-# Cần chạy demo\start.ps1 trước (backend :8000 trên DB lad_demo). Cấu hình: deployment\public.env (xem public.env.example).
-#   powershell -ExecutionPolicy Bypass -File deployment\public.ps1 start -DeployPages   # proxy + Quick Tunnel + deploy lại Pages với URL mới
-#   powershell -ExecutionPolicy Bypass -File deployment\public.ps1 start -NoTunnel      # chỉ proxy, thử local (public-web: npm run dev)
+﻿# Mở trang đăng nhập người dùng ra Internet qua proxy giới hạn API và Cloudflare Tunnel.
+# Cần chạy demo\start.ps1 trước, cấu hình ở deployment\public.env.
+#   powershell -ExecutionPolicy Bypass -File deployment\public.ps1 start -DeployPages
+#   powershell -ExecutionPolicy Bypass -File deployment\public.ps1 start -NoTunnel
 #   powershell -ExecutionPolicy Bypass -File deployment\public.ps1 stop
 #   powershell -ExecutionPolicy Bypass -File deployment\public.ps1 status
-# Chỉ proxy ra tunnel; backend, PostgreSQL, Redis và dashboard quản trị chỉ nghe trên 127.0.0.1/localhost.
+# Chỉ proxy ra tunnel, backend, PostgreSQL, Redis và dashboard quản trị chỉ nghe trên localhost.
 param(
     [ValidateSet("start", "stop", "status")][string]$Action = "start",
     [switch]$NoTunnel,
@@ -75,17 +75,16 @@ function Show-Status {
 if ($Action -eq "stop") { Stop-Public; exit 0 }
 if ($Action -eq "status") { Show-Status; exit 0 }
 
-# Lệnh start
 if (Test-Path $PidFile) { Fail "Proxy công khai có vẻ đang chạy (có deployment\.pids_public). Chạy: deployment\public.ps1 stop" }
 if (-not (Test-Path $Py)) { Fail "Không thấy $Py - cần venv của backend." }
 if ((Get-Code "http://127.0.0.1:8000/health") -ne 200) { Fail "Backend chưa chạy ở 127.0.0.1:8000 - chạy demo\start.ps1 trước." }
 
 $cfg = Read-PublicEnv
 $port = $cfg.GATEWAY_PORT
-$origins = @("http://localhost:5174", "http://localhost:4173")  # public-web chạy thử trên máy này
+$origins = @("http://localhost:5174", "http://localhost:4173")
 if ($cfg.PAGES_ORIGIN) {
     $pages = $cfg.PAGES_ORIGIN.TrimEnd("/")
-    $origins = @($pages, ($pages -replace "^https://", "https://*.")) + $origins  # thêm bản preview của Pages
+    $origins = @($pages, ($pages -replace "^https://", "https://*.")) + $origins
 }
 
 $tunnelMode = "none"
@@ -131,7 +130,6 @@ if ($tunnelMode -ne "none") {
             if ($hit) { $apiUrl = $hit.Matches[0].Value }
         }
         if (-not $apiUrl) { $pids | Set-Content $PidFile; Stop-Public; Fail "Không lấy được địa chỉ Quick Tunnel sau 60 giây - xem $log." }
-        # Chờ DNS của tunnel mới hoạt động (thường 5-30 giây)
         $deadline = (Get-Date).AddSeconds(90)
         while ((Get-Code "$apiUrl/docs") -ne 404 -and (Get-Date) -lt $deadline) { Start-Sleep -Seconds 3 }
     } else {

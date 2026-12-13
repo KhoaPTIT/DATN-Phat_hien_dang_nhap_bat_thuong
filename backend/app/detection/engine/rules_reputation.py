@@ -1,8 +1,3 @@
-"""Nhóm luật danh tiếng hạ tầng: Tor, datacenter, VPN thương mại và blocklist của quản trị viên.
-
-Thiếu danh sách thì luật bị bỏ qua kèm lý do (`Evaluation.skipped`), không báo động sai.
-"""
-
 from __future__ import annotations
 
 from app.detection.engine.registry import RuleContext, rule
@@ -114,7 +109,7 @@ def blocklist_hit(ctx: RuleContext) -> Finding | None:
         "29/44 lần đăng nhập của người dùng VPN hợp lệ đổi điện thoại. Cùng nhóm \"Danh tiếng hạ tầng\" nên gộp bằng max với `tor_exit`/`vpn_ip`/"
         "`datacenter_ip` (cùng một IP, không đếm trùng). Đã đo và không thêm: + quốc gia mới (điểm thoát VPN đổi nước liên tục, khớp nhầm người dùng VPN hợp lệ), + đăng "
         "nhập sai (khớp người dùng VPN gõ sai mật khẩu bằng máy của mình), bot/script UA + đăng nhập sai (hai luật đó một mình đã đủ cảnh báo từ "
-        "không bắt thêm gì, chỉ đếm trùng). Né được bằng cách chép đúng User-Agent của nạn nhân. Số đo: docs/combined-rules.md."
+        "không bắt thêm gì, chỉ đếm trùng). Né được bằng cách chép đúng User-Agent của nạn nhân. Số đo: docs/calibration.md#luat-ket-hop."
     ),
 )
 def anonymizer_new_device(ctx: RuleContext) -> Finding | None:

@@ -1,8 +1,3 @@
-"""Bảng `model_registry`: phiên bản mô hình hybrid đang dùng.
-
-Khi khởi động, nếu chưa có hàng cho `(HYBRID_NAME, HYBRID_VERSION)` thì tạo hàng active trỏ tới artifact mặc định.
-"""
-
 from __future__ import annotations
 
 import logging
@@ -28,13 +23,12 @@ def get_active(db: Session, name: str = HYBRID_NAME) -> ModelRegistryEntry | Non
 
 
 def ensure_registered(db: Session) -> ModelRegistryEntry | None:
-    """Tạo hàng active cho `HYBRID_NAME` nếu artifact đã có trên đĩa; không raise."""
     try:
         existing = get_active(db)
         if existing is not None:
             return existing
         if not _ARTIFACT_PATH.is_file():
-            logger.warning("chưa có artifact %s — hybrid risk engine tạm tắt thành phần ML cho tới khi train (python -m ml.rba.selection)", _ARTIFACT_PATH)
+            logger.warning("chưa có artifact %s, hybrid risk engine tạm tắt thành phần ML cho tới khi train (python -m ml.rba.selection)", _ARTIFACT_PATH)
             return None
         entry = ModelRegistryEntry(
             name=HYBRID_NAME, version=HYBRID_VERSION, artifact_path=str(_ARTIFACT_PATH),
@@ -46,6 +40,6 @@ def ensure_registered(db: Session) -> ModelRegistryEntry | None:
         logger.info("đã đăng ký model_registry %s/%s (%s)", HYBRID_NAME, HYBRID_VERSION, _ARTIFACT_PATH)
         return entry
     except Exception:  # noqa: BLE001
-        logger.exception("lỗi khi tự đăng ký model_registry — hybrid risk engine tạm tắt thành phần ML")
+        logger.exception("lỗi khi tự đăng ký model_registry, hybrid risk engine tạm tắt thành phần ML")
         db.rollback()
         return None

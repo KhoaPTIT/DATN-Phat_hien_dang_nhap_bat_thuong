@@ -1,5 +1,3 @@
-"""Phản hồi "Đúng"/"Báo nhầm" chỉ ghi vào Alert và audit log, không chỉnh UserRiskProfile ngay."""
-
 from app.models import Admin, Alert, AuditLog, LoginEvent, User, UserRiskProfile
 from app.security import hash_password
 
@@ -73,8 +71,8 @@ def test_feedback_can_be_resubmitted_and_each_submission_adds_a_new_audit_log_ro
     client.post(f"/alerts/{alert.id}/feedback", json={"correct": True, "note": "xem lai, thuc ra dung"}, headers={"Authorization": f"Bearer {token}"})
 
     db_session.refresh(alert)
-    assert alert.status == "resolved" and alert.feedback == "xem lai, thuc ra dung"  # lần sau ghi đè lần trước
-    assert db_session.query(AuditLog).filter(AuditLog.target_type == "alert", AuditLog.target_id == alert.id).count() == 2  # nhưng nhật ký giữ cả hai
+    assert alert.status == "resolved" and alert.feedback == "xem lai, thuc ra dung"
+    assert db_session.query(AuditLog).filter(AuditLog.target_type == "alert", AuditLog.target_id == alert.id).count() == 2
 
 
 def test_feedback_on_an_unknown_alert_returns_404(db_session, client):

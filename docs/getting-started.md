@@ -1,28 +1,25 @@
-# Hướng dẫn khởi động dự án
+# Chạy hệ thống trong môi trường phát triển
 
-> **Chỉ muốn chạy demo?** Một lệnh `demo\start.ps1` làm hết các bước dưới trên DB demo riêng, [`demo-guide.md`](demo-guide.md). Tài liệu này
-> dành cho môi trường phát triển (DB `lad_db`). Kiến trúc hiện hành: [`architecture.md`](architecture.md).
+Tài liệu dành cho môi trường phát triển (cơ sở dữ liệu `lad_db`), giả định đã cài đặt xong theo mục "Cài đặt" của
+[`README.md`](../README.md) ở thư mục gốc: đã có `.env`, môi trường ảo Python trong `backend/venv`, `node_modules` của frontend và đã chạy
+`alembic upgrade head`. Muốn chạy demo trên cơ sở dữ liệu riêng chỉ bằng một lệnh, dùng `demo\start.ps1` ([`demo-guide.md`](demo-guide.md)).
+Kiến trúc hệ thống: [`architecture.md`](architecture.md).
 
-Máy đã cài sẵn mọi thứ (Docker, venv, node_modules). Đây là các bước để
-**chạy lại từ đầu mỗi khi mở máy/mở lại dự án**. Mở 2 cửa sổ terminal
-(PowerShell hoặc Git Bash): 1 cho backend, 1 cho frontend.
+Cần hai cửa sổ terminal (PowerShell hoặc Git Bash): một cho backend, một cho frontend.
 
-## Bước 1: Bật Docker Desktop
+## 1. Khởi động PostgreSQL và Redis
 
-Mở app **Docker Desktop**, đợi tới khi icon cá voi hết loading (khoảng
-30s-1 phút). Sau đó ở terminal bất kỳ:
+Mở Docker Desktop và chờ khởi động xong, sau đó tại thư mục gốc của repo:
 
 ```bash
-cd <thư mục gốc repo>
 docker compose up -d
 docker ps
 ```
 
-Phải thấy `lad_postgres` và `lad_redis` ở trạng thái `healthy`. Nếu lệnh
-`docker compose` báo lỗi kết nối → Docker Desktop chưa khởi động xong, đợi
-thêm rồi thử lại.
+Hai container `lad_postgres` và `lad_redis` phải ở trạng thái `healthy`. Nếu `docker compose` báo lỗi kết nối thì Docker Desktop chưa
+khởi động xong, chờ thêm rồi chạy lại.
 
-## Bước 2: Chạy backend (terminal 1)
+## 2. Chạy backend (terminal 1)
 
 ```bash
 cd backend
@@ -30,65 +27,46 @@ venv\Scripts\activate
 uvicorn app.main:app --reload --port 8000 --no-proxy-headers
 ```
 
-Kiểm tra: mở `http://localhost:8000/health` phải thấy
-`{"status":"ok","database":"connected"}`. Tài liệu API tự sinh ở
-`http://localhost:8000/docs`.
+Kiểm tra: `http://localhost:8000/health` phải trả `{"status":"ok","database":"connected"}`. Tài liệu API tự sinh ở
+`http://localhost:8000/docs`. Giữ terminal này chạy trong suốt thời gian dùng hệ thống.
 
-> Terminal này phải để chạy liên tục (không đóng) trong lúc dùng hệ thống.
-
-## Bước 3: Chạy frontend (terminal 2, cửa sổ khác)
+## 3. Chạy frontend (terminal 2)
 
 ```bash
 cd frontend
 npm run dev
 ```
 
-Mở `http://localhost:5173` trên trình duyệt.
+Frontend chạy ở `http://localhost:5173`.
 
-## Bước 4: Đăng nhập thử
+## 4. Đăng nhập web app mẫu
 
-Web app mẫu ở `http://localhost:5173/login`. Tài khoản có sẵn (do script
-sinh dữ liệu tạo: xem Bước 5):
+Web app mẫu ở `http://localhost:5173/login`. Dữ liệu mẫu (mục 6) tạo các tài khoản `user001` đến `user025` với mật khẩu chung
+`Demo@12345`. Các tài khoản `user101`-`user140` là dữ liệu huấn luyện mô hình địa lý-thời gian (mục 7), không dùng để đăng nhập thử.
 
-- Username: `user001` đến `user025` (dữ liệu demo dashboard)
-- Password: `Demo@12345` (giống nhau cho tất cả)
+Đăng nhập đúng sẽ chuyển sang trang `/dashboard` của web app mẫu; đây không phải dashboard giám sát.
 
-> Riêng `user101`-`user140` là dữ liệu huấn luyện ML (xem Bước 5b)
-> không dùng để demo web app mẫu, chỉ tồn tại trong DB để chấm điểm mô hình.
+## 5. Vào dashboard giám sát
 
-Đăng nhập đúng sẽ chuyển sang `/dashboard` của **web app mẫu**, trang này
-không phải dashboard giám sát.
-
-## Bước 4b: Vào Dashboard giám sát (cần tài khoản admin riêng)
-
-`/dashboard` (giám sát, real-time) **khác** `/login` ở Bước 4, đây là khu
-vực quản trị, yêu cầu đăng nhập admin riêng ở `http://localhost:5173/admin/login`
-(tách biệt hoàn toàn khỏi tài khoản web app mẫu). Nếu chưa có tài
-khoản admin, tạo bằng:
+Khu quản trị yêu cầu tài khoản quản trị riêng, tách biệt hoàn toàn với tài khoản web app mẫu. Tạo tài khoản quản trị:
 
 ```bash
 cd backend
 venv\Scripts\activate
-python -m scripts.create_admin --username admin --password "MatKhauManh123!"
+python -m scripts.create_admin --username admin --password "<mật khẩu quản trị>"
 ```
 
-Đăng nhập ở `/admin/login` bằng tài khoản vừa tạo, hệ thống tự chuyển sang
-`/dashboard`: góc trên bên phải tiêu đề hiện `● real-time` nghĩa là
-WebSocket đã kết nối, cảnh báo mới sẽ hiện popup + cập nhật bảng/biểu đồ
-ngay lập tức, không cần reload trang.
+Đăng nhập tại `http://localhost:5173/admin/login`, hệ thống chuyển sang dashboard giám sát. Góc trên bên phải hiện "real-time" khi
+WebSocket đã kết nối; cảnh báo mới hiện thông báo và cập nhật bảng, biểu đồ ngay mà không cần tải lại trang.
 
-> Từ giai đoạn mở rộng AI, khu quản trị còn có: **Campaigns** (chiến
-> dịch tấn công gom nhiều tài khoản/alert theo hạ tầng chung), **Rules** (bật/tắt
-> và chỉnh tham số 24 luật mà không cần sửa code, xem
-> [`docs/dashboard-v2.md`](dashboard-v2.md)), **Model Health** (trôi PSI của chính
-> hệ thống: cửa sổ đầu so với gần nhất; khoảng cách so với dữ liệu train RBA và độ lệch
-> miền:), và trang hồ sơ rủi ro theo từng user.
+Ngoài dashboard, khu quản trị còn có các trang Chiến dịch (gom nhiều tài khoản bị tấn công từ cùng hạ tầng), Luật (bật/tắt và chỉnh tham
+số 24 luật khi hệ thống đang chạy) và Hồ sơ rủi ro của từng tài khoản. Thông tin sức khoẻ mô hình chỉ có qua API `GET /model-health`
+([`api-contract.md`](api-contract.md)).
 
-## Bước 5: (Tuỳ chọn) Sinh lại dữ liệu mẫu
+## 6. Sinh lại dữ liệu mẫu (tuỳ chọn)
 
-Chỉ cần chạy lại khi muốn dữ liệu mới hoặc lần đầu setup máy mới. Dữ liệu
-hiện tại (25 user, 924 bản ghi có nhãn) đã có sẵn trong Postgres, **không
-cần chạy lại** trừ khi bạn muốn.
+Chạy khi thiết lập máy mới hoặc muốn làm mới dữ liệu. Script sinh lại 25 tài khoản `user001`-`user025` với 60 ngày lịch sử, có chèn các ca
+bất thường về giờ và vị trí; nhãn được lưu riêng ở `backend/ml/data/labels.csv` để không lọt vào dữ liệu mà bộ phát hiện đọc.
 
 ```bash
 cd backend
@@ -96,60 +74,59 @@ venv\Scripts\activate
 python -m scripts.generate_labeled_anomalies --reset
 ```
 
-## Bước 5b: (Tuỳ chọn) Huấn luyện lại mô hình địa lý-thời gian (`ml_geo`, trước đây gọi là "tầng 3")
+Script `scripts.generate_historical_data` sinh bộ lịch sử đơn giản hơn (khoảng 20 tài khoản, mỗi tài khoản có giờ và vị trí đăng nhập
+quen thuộc). Phân bố giờ đăng nhập theo tài khoản được vẽ bằng `python -m scripts.plot_login_hour_distribution`, kết quả lưu ở
+[`figures/login_hour_distribution.png`](figures/login_hour_distribution.png).
 
-Model đã train sẵn và có trong git (`backend/ml/artifacts/isolation_forest.joblib`, `scaler.joblib`, `meta.json`, từ
-10/10/2026). Chỉ chạy lại 3 lệnh dưới khi muốn huấn luyện lại; nếu thiếu tệp, hệ thống tự tắt mô hình này một cách an toàn,
-không lỗi:
+## 7. Huấn luyện lại mô hình địa lý-thời gian (tuỳ chọn)
+
+Mô hình đã huấn luyện có sẵn trong repo (`backend/ml/artifacts/isolation_forest.joblib`, `scaler.joblib`, `meta.json`). Chỉ chạy các lệnh
+dưới khi muốn huấn luyện lại; nếu thiếu tệp, hệ thống tự bỏ qua mô hình này mà không lỗi.
 
 ```bash
 cd backend
 venv\Scripts\activate
-python -m ml.generate_dataset --reset    # 40 user + 5 kiểu bất thường (nếu chưa có)
+python -m ml.generate_dataset --reset    # 40 tài khoản (user101-140), 7 kiểu bất thường
 python -m ml.extract_features             # trích đặc trưng
 python -m ml.train                        # huấn luyện 3 mô hình -> backend/ml/artifacts/
-python -m ml.evaluate                     # (tuỳ chọn) xuất lại biểu đồ so sánh
+python -m ml.evaluate                     # (tuỳ chọn) xuất lại biểu đồ so sánh vào docs/figures/
 ```
 
-## Bước 5c: (Tuỳ chọn) Nạp mô hình ML hybrid (`hybrid_cp2`, giai đoạn mở rộng AI)
+Phương pháp và kết quả: [`ml-geo-model.md#danh-gia`](ml-geo-model.md#danh-gia).
 
-`/login` chấm điểm rủi ro bằng mô hình `hybrid_cp2` (huấn luyện trên bộ dữ liệu học thuật RBA, xem
-[`docs/model-card-rba.md`](model-card-rba.md)). Tệp mô hình `backend/ml/artifacts/rba/hybrid_cp2.joblib` có sẵn trong git (từ
-10/10/2026) nên clone về là chạy được. Chỉ cần huấn luyện lại khi đổi đặc trưng (log backend báo `chưa có artifact ...` hoặc chữ
-ký đặc trưng không khớp):
+## 8. Huấn luyện lại mô hình `hybrid_cp2` (tuỳ chọn)
+
+`POST /login` chấm điểm rủi ro bằng mô hình `hybrid_cp2`, huấn luyện trên bộ dữ liệu học thuật RBA ([`model-card-rba.md`](model-card-rba.md)).
+Tệp `backend/ml/artifacts/rba/hybrid_cp2.joblib` có sẵn trong repo. Chỉ cần huấn luyện lại khi đổi đặc trưng (log backend báo
+`chưa có artifact ...` hoặc chữ ký đặc trưng không khớp):
 
 ```bash
 cd backend
 venv\Scripts\activate
-python -m ml.check_env                # kiểm tra tìm thấy rba-dataset.zip chưa (xem docs/rba-data-card.md mục 7)
-python -m ml.rba.selection all        # ~15-20 phút — chọn đặc trưng + huấn luyện hybrid_cp2 -> ml/artifacts/rba/hybrid_cp2.joblib
+python -m ml.check_env                # kiểm tra đã có rba-dataset.zip (rba-data-card.md mục 7)
+python -m ml.rba.selection all        # khoảng 15-20 phút: chọn đặc trưng và huấn luyện hybrid_cp2
 ```
 
-**Nếu thiếu artifact, hệ thống không lỗi**, `hybrid_runtime.py` tự rơi về hồ sơ dự phòng (chỉ luật + danh tiếng,
-không có thành phần ML) để không tắt hẳn detection, nhưng recall sẽ thấp hơn số đã công bố ở
-[`docs/ml-evaluation-v2.md`](ml-evaluation-v2.md). Không có script nạp riêng, mô hình tự đăng ký vào bảng
-`model_registry` ở lần khởi động backend kế tiếp sau khi artifact xuất hiện.
+Nếu thiếu tệp mô hình, `hybrid_runtime.py` chuyển sang hồ sơ dự phòng chỉ dùng luật và danh tiếng IP, hệ thống vẫn phát hiện được nhưng
+recall thấp hơn số đo trong [`ml-rba-evaluation.md#ket-qua`](ml-rba-evaluation.md#ket-qua). Không cần bước nạp riêng: mô hình tự đăng ký vào bảng
+`model_registry` ở lần khởi động backend kế tiếp. Toàn bộ quy trình tái lập số đo: [`reproduction-guide.md`](reproduction-guide.md).
 
-## Bước 6: Thử kịch bản tấn công (attack-sim)
+## 9. Chạy kịch bản tấn công
 
-Mở dashboard (Bước 4b) trước để xem cảnh báo hiện real-time, rồi ở
-terminal khác:
+Mở dashboard (mục 5) để xem cảnh báo, rồi ở một terminal khác:
 
 ```bash
 cd attack-sim
-"..\backend\venv\Scripts\python.exe" demo_all.py                    # 7 kịch bản, Enter để sang kịch bản tiếp
-"..\backend\venv\Scripts\python.exe" brute_force.py --target user011  # hoặc từng script riêng — attack-sim/README.md
+"..\backend\venv\Scripts\python.exe" demo_all.py                      # 7 kịch bản, Enter để sang kịch bản tiếp
+"..\backend\venv\Scripts\python.exe" brute_force.py --target user011  # hoặc từng script riêng, xem attack-sim/README.md
 ```
 
-Các script giả lập IP kẻ tấn công qua `X-Forwarded-For` nên cần `TRUST_FORWARDED_FOR=true` trong `.env` (mặc định tắt, chỉ bật khi
-demo cục bộ; header chỉ được tin khi gửi từ chính máy chạy backend) rồi khởi động lại backend. Không bật thì mọi kịch bản đến từ
-127.0.0.1, khoá tự động theo IP sẽ khoá luôn chính máy của bạn.
+Các script giả lập IP của kẻ tấn công qua header `X-Forwarded-For`, nên cần đặt `TRUST_FORWARDED_FOR=true` trong `.env` rồi khởi động lại
+backend. Tuỳ chọn này mặc định tắt và chỉ nên bật khi demo cục bộ; header chỉ được tin khi gửi từ chính máy chạy backend. Nếu không bật,
+mọi kịch bản đến từ 127.0.0.1 và cơ chế khoá theo IP sẽ khoá luôn chính máy đang chạy.
 
-## Bước 6b: (Tuỳ chọn) Thư viện kịch bản tấn công mô phỏng v2
-
-`attack-sim/` chỉ có 4 kịch bản cơ bản. Giai đoạn mở rộng AI thêm một thư viện 9 kịch bản thực tế hơn (IP/ASN
-thật qua GeoIP, botnet, dò danh sách tài khoản, kẻ tấn công tinh vi...), chạy thẳng qua HTTP như người dùng thật, tự
-tính điểm phát hiện theo từng tầng và xuất báo cáo:
+Thư viện 9 kịch bản tấn công mô phỏng (IP và ASN thật qua GeoIP, botnet, dò danh sách tài khoản, kẻ tấn công tinh vi...) chạy qua HTTP
+và tự ghi báo cáo:
 
 ```bash
 cd backend
@@ -157,32 +134,30 @@ venv\Scripts\activate
 python -m scripts.attack_scenario_runner   # ghi lại docs/attack-scenarios-v2.md
 ```
 
-Các script mô phỏng khác (không phải test, dùng để khảo sát/minh chứng, mỗi script tự dựng CSDL/Redis riêng trong bộ
-nhớ, không đụng dữ liệu dev thật, không chạy qua pytest): tương quan cảnh báo/chiến dịch
-(`scripts.alert_intelligence_sim`), vòng phản hồi + ngưỡng thích nghi (`scripts.feedback_loop_sim`),
-phản ứng tự động: OTP/khoá tài khoản (`scripts.automated_response_sim`). Đọc kết quả tương ứng ở
-[`docs/attack-scenarios-v2.md`](attack-scenarios-v2.md), [`docs/feedback-loop.md`](feedback-loop.md),
-[`docs/automated-response.md`](automated-response.md) trước khi chạy lại, mỗi script mất vài phút và một số dùng dữ
-liệu ngẫu nhiên không hạt giống cố định nên số liệu có thể lệch nhẹ giữa các lần chạy.
+Các script mô phỏng khác dùng để khảo sát và lấy số đo, không phải test; mỗi script tự dựng cơ sở dữ liệu và Redis riêng trong bộ nhớ,
+không ghi vào dữ liệu phát triển: tương quan cảnh báo và chiến dịch (`scripts.alert_intelligence_sim`), vòng phản hồi và ngưỡng thích
+nghi (`scripts.feedback_loop_sim`), phản ứng tự động OTP/khoá (`scripts.automated_response_sim`). Kết quả tương ứng ở
+[`alert-intelligence-v2.md`](alert-intelligence-v2.md), [`feedback-loop.md`](feedback-loop.md),
+[`automated-response.md`](automated-response.md). Mỗi script mất vài phút; một số dùng dữ liệu ngẫu nhiên không cố định hạt giống nên số
+liệu có thể lệch nhẹ giữa các lần chạy.
 
-## Dừng hệ thống khi xong việc
+## 10. Dừng hệ thống
 
-- Terminal backend/frontend: `Ctrl+C`.
-- Docker: `docker compose down` (giữ lại dữ liệu DB) hoặc để chạy nền cũng
-  không sao: không tốn tài nguyên đáng kể khi máy rảnh.
+- Backend và frontend: `Ctrl+C` trong terminal tương ứng.
+- Docker: `docker compose down` (dữ liệu vẫn được giữ trong volume), hoặc để chạy nền.
 
-## Lỗi thường gặp
+## 11. Lỗi thường gặp
 
 | Triệu chứng | Nguyên nhân | Cách sửa |
 |---|---|---|
-| `uvicorn` báo lỗi bind port 8000 | Còn tiến trình cũ chưa tắt | Đóng terminal cũ đang chạy uvicorn, hoặc `netstat -ano \| findstr :8000` rồi `taskkill /F /PID <pid>` |
-| Vite báo "Port 5173 is in use" | Tương tự, tiến trình cũ | Đóng terminal cũ hoặc kill theo PID như trên |
-| Chữ tiếng Việt lỗi (`UnicodeEncodeError`) khi chạy script Python | Console Windows dùng codepage cp1252 | các lệnh `python -m scripts.…` / `python -m ml.…` và `attack-sim/` tự đặt UTF-8; script khác: `set PYTHONIOENCODING=utf-8` |
-| `docker compose up` báo lỗi kết nối tới Docker | Docker Desktop chưa khởi động xong | Mở Docker Desktop, đợi rồi thử lại |
-| Docker Desktop không bao giờ lên, log có "The file cannot be accessed by the system" | File socket cũ sau lần tắt máy đột ngột | Quit Docker Desktop rồi chạy `demo\start.ps1` (tự dời `%LOCALAPPDATA%\Docker\run` và `%LOCALAPPDATA%\docker-secrets-engine` khi Docker đang tắt) |
-| Frontend gọi API bị lỗi CORS | Backend chưa chạy, hoặc chạy sai port | Đảm bảo backend chạy ở port 8000 (khớp `VITE_API_BASE_URL` trong `.env`) |
+| `uvicorn` báo lỗi bind cổng 8000 | Còn tiến trình cũ | Đóng terminal cũ đang chạy uvicorn, hoặc `netstat -ano \| findstr :8000` rồi `taskkill /F /PID <pid>` |
+| Vite báo "Port 5173 is in use" | Còn tiến trình cũ | Đóng terminal cũ hoặc dừng tiến trình theo PID như trên |
+| Chữ tiếng Việt lỗi (`UnicodeEncodeError`) khi chạy script Python | Console Windows dùng codepage cp1252 | Các lệnh `python -m scripts...`, `python -m ml...` và script trong `attack-sim/` đã tự đặt UTF-8; script khác: `set PYTHONIOENCODING=utf-8` |
+| `docker compose up` báo lỗi kết nối tới Docker | Docker Desktop chưa khởi động xong | Mở Docker Desktop, chờ rồi thử lại |
+| Docker Desktop không khởi động, log có "The file cannot be accessed by the system" | Tệp socket cũ còn lại sau lần tắt máy đột ngột | Thoát hẳn Docker Desktop rồi chạy `demo\start.ps1` (script tự dời `%LOCALAPPDATA%\Docker\run` và `%LOCALAPPDATA%\docker-secrets-engine` khi Docker đang tắt) |
+| Frontend gọi API bị lỗi CORS | Backend chưa chạy hoặc chạy sai cổng | Chạy backend ở cổng 8000, khớp `VITE_API_BASE_URL` trong `.env` |
 
-## Chạy test
+## 12. Chạy test
 
 ```bash
 cd backend
@@ -190,5 +165,5 @@ venv\Scripts\activate
 pytest -q
 ```
 
-Không cần Docker chạy: test dùng SQLite in-memory + Redis giả lập
-(fakeredis), tách biệt hoàn toàn khỏi dữ liệu dev thật.
+Test không cần Docker: cơ sở dữ liệu là SQLite trong bộ nhớ và Redis giả lập bằng fakeredis, tách biệt hoàn toàn với dữ liệu phát triển.
+Kết quả kiểm thử đã thực hiện: [`testing.md`](testing.md).

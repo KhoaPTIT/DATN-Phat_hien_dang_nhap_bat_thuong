@@ -1,5 +1,3 @@
-"""GET /dashboard/overview, thẻ số, biểu đồ chấm và bản đồ của dashboard đọc chung một cửa sổ thời gian."""
-
 from datetime import datetime, timedelta, timezone
 
 from app.models import Admin, AuditLog, BlocklistEntry, LoginEvent
@@ -34,7 +32,6 @@ def test_window_must_be_between_5_minutes_and_7_days(client, db_session):
 
 
 def test_counts_only_real_attempts_inside_the_window_by_decided_action(client, db_session):
-    """Lịch sử giả lập không vào thẻ số mà được đếm riêng."""
     headers = _admin_headers(client, db_session)
     db_session.add_all([
         _event(1, action="allow", score=5, success=True),
@@ -42,10 +39,10 @@ def test_counts_only_real_attempts_inside_the_window_by_decided_action(client, d
         _event(3, action="step_up", score=60, success=True),
         _event(4, action="lock", score=75),
         _event(5, action="lock", score=72),
-        _event(6, action=None, score=None),  # lần thử thật nhưng khối chấm điểm lỗi
-        _event(7, action=None, score=None, success=True, synthetic=True),  # lịch sử giả lập nạp sẵn
+        _event(6, action=None, score=None),
+        _event(7, action=None, score=None, success=True, synthetic=True),
         _event(8, action=None, score=None, success=False, synthetic=True),
-        _event(90, action="lock", score=99),  # ngoài cửa sổ 60 phút
+        _event(90, action="lock", score=99),
     ])
     db_session.commit()
 
@@ -60,7 +57,6 @@ def test_counts_only_real_attempts_inside_the_window_by_decided_action(client, d
 
 
 def test_counts_attempts_rejected_at_the_door_while_blocked(client, db_session):
-    """Lần thử bị trả 423 chỉ đếm được từ audit_log."""
     headers = _admin_headers(client, db_session)
     db_session.add_all([
         AuditLog(actor="system", action="reject_blocked_login", target_type="blocklist", detail={"ip": "203.0.113.5"}),
@@ -79,8 +75,8 @@ def test_active_blocks_exclude_expired_entries(client, db_session):
     db_session.add_all([
         BlocklistEntry(kind="ip", value="203.0.113.5", added_by="system", expires_at=now + timedelta(minutes=30)),
         BlocklistEntry(kind="username", value="alice", added_by="system", expires_at=now + timedelta(minutes=10)),
-        BlocklistEntry(kind="asn", value="64500", added_by="admin", expires_at=None),  # vĩnh viễn
-        BlocklistEntry(kind="ip", value="198.51.100.7", added_by="system", expires_at=now - timedelta(minutes=1)),  # đã hết hạn
+        BlocklistEntry(kind="asn", value="64500", added_by="admin", expires_at=None),
+        BlocklistEntry(kind="ip", value="198.51.100.7", added_by="system", expires_at=now - timedelta(minutes=1)),
     ])
     db_session.commit()
 
@@ -98,7 +94,7 @@ def test_points_are_individual_attempts_in_time_order_with_location(client, db_s
 
     points = client.get("/dashboard/overview", headers=headers).json()["points"]
 
-    assert [p["username"] for p in points] == ["user020", "support"]  # cũ trước, mới sau
+    assert [p["username"] for p in points] == ["user020", "support"]
     assert points[0]["latitude"] is None
     assert points[1] | {"id": None, "created_at": None} == {
         "id": None, "created_at": None, "user_id": None, "username": "support", "ip_address": "203.0.113.5", "success": False, "score": 72,
@@ -114,4 +110,4 @@ def test_points_are_capped_and_flagged_as_truncated(client, db_session, monkeypa
 
     body = client.get("/dashboard/overview", headers=headers).json()
     assert body["points_truncated"] is True
-    assert [p["username"] for p in body["points"]] == ["u2", "u1"]  # giữ các lần thử mới nhất
+    assert [p["username"] for p in body["points"]] == ["u2", "u1"]

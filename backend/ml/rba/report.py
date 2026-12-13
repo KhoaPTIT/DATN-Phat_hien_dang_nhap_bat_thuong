@@ -1,5 +1,3 @@
-"""Sinh bảng kết quả chuẩn cho một hoặc nhiều mô hình/luật."""
-
 from __future__ import annotations
 
 import argparse
@@ -21,7 +19,6 @@ _COMPARISON_COLUMNS = (
 
 
 def comparison_markdown(reports: list[dict]) -> str:
-    """Mỗi bài một bảng, mỗi dòng một mô hình, kèm khoảng tin cậy 95%."""
     task_names = [t["task"] for t in reports[0]["tasks"]]
     lines = []
     for name in task_names:
@@ -52,7 +49,7 @@ def main() -> int:
         print(f"Không có mô hình {unknown}; có: {sorted(SCORER_FACTORIES)}")
         return 1
     if not eval_tasks.MODEL_TABLE_PARQUET.is_file():
-        print("Chưa có rba_model_table.parquet — chạy `python -m ml.rba.build_features` trước.")
+        print("Chưa có rba_model_table.parquet, chạy `python -m ml.rba.build_features` trước.")
         return 1
 
     df = eval_tasks.load_model_table()

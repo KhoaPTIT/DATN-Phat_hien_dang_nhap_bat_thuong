@@ -1,5 +1,3 @@
-"""Pipeline đọc UserRiskProfile.threshold_delta và truyền ngưỡng đã nới riêng vào hybrid_runtime.evaluate()."""
-
 import asyncio
 from datetime import datetime, timezone
 
@@ -30,7 +28,7 @@ def _spy_on_evaluate(monkeypatch):
     original = engine.evaluate
     captured = {}
 
-    def spy(features, hits, *, bands=None, **kwargs):  # kwargs: ml, ml_geo/ml_geo_label
+    def spy(features, hits, *, bands=None, **kwargs):
         captured["bands"] = bands
         return original(features, hits, bands=bands, **kwargs)
 
@@ -57,11 +55,10 @@ def test_a_user_without_a_risk_profile_gets_no_override_the_group_default_is_use
 
     _run(username="alice", user_id=alice.id)
 
-    assert captured["bands"] is None  # bands=None thì evaluate() dùng ngưỡng của profile
+    assert captured["bands"] is None
 
 
 def test_a_risk_profile_with_zero_delta_also_gets_no_override(db_session, client, monkeypatch):
-    """Phản hồi đúng/báo nhầm cân bằng (delta=0) thì không tạo ngưỡng riêng."""
     alice = _create_user(db_session, "alice")
     db_session.add(UserRiskProfile(user_id=alice.id, threshold_delta=0.0, feedback_count=6, false_positive_count=3))
     db_session.commit()
@@ -87,4 +84,4 @@ def test_one_users_delta_never_affects_a_different_users_bands(db_session, clien
 
     _run(username="bob", user_id=bob.id)
 
-    assert captured["bands"] is None  # bob không có UserRiskProfile riêng
+    assert captured["bands"] is None

@@ -10,7 +10,7 @@ import time
 
 from common import add_common_args, make_client
 
-DEFAULT_FAIL_COUNT = 5  # bằng min_fails của luật success_after_failures
+DEFAULT_FAIL_COUNT = 5  # Bằng min_fails của luật success_after_failures
 
 
 def main() -> None:
@@ -18,7 +18,7 @@ def main() -> None:
     parser.add_argument("--target", required=True, help="Username")
     parser.add_argument("--correct-password", required=True, help="Mật khẩu ĐÚNG của tài khoản")
     parser.add_argument("--fail-count", type=int, default=DEFAULT_FAIL_COUNT)
-    add_common_args(parser, default_source_ip="203.0.113.30")  # TEST-NET-3 (RFC 5737)
+    add_common_args(parser, default_source_ip="203.0.113.30")
     args = parser.parse_args()
 
     print(f"[success_after_fail] {args.fail_count} lần sai rồi 1 lần đúng cho '{args.target}'...")

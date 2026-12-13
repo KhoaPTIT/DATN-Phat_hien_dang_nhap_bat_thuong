@@ -1,5 +1,3 @@
-"""Script tải threat intel: kiểm tra định dạng, ghi nguyên tử, giữ file cũ khi lỗi."""
-
 import pytest
 
 from scripts import update_threat_feeds as feeds

@@ -1,5 +1,3 @@
-"""Kiểm tra môi trường cho phần học máy trên bộ RBA; mã thoát 1 nếu thiếu thành phần bắt buộc."""
-
 from __future__ import annotations
 
 import shutil
@@ -16,23 +14,22 @@ from scripts.update_threat_feeds import FEED_DIR, FEEDS
 BACKEND_DIR = Path(__file__).resolve().parents[1]
 MIN_FREE_GB = 5.0
 
-# (tên package trên PyPI, mục đích)
 REQUIRED_PACKAGES = [
     ("numpy", "nền tảng"),
     ("pandas", "nền tảng"),
     ("scikit-learn", "Isolation Forest, LOF, Autoencoder"),
-    ("lightgbm", "mô hình supervised (MR6)"),
-    ("shap", "giải thích mô hình (MR8)"),
-    ("pyarrow", "đọc/ghi Parquet (MR2)"),
-    ("duckdb", "đặc trưng cấp IP/ASN trên toàn bộ dữ liệu (MR3)"),
-    ("user-agents", "phân tích User-Agent thời gian thực (MR12)"),
+    ("lightgbm", "mô hình supervised"),
+    ("shap", "giải thích mô hình"),
+    ("pyarrow", "đọc/ghi Parquet"),
+    ("duckdb", "đặc trưng cấp IP/ASN trên toàn bộ dữ liệu"),
+    ("user-agents", "phân tích User-Agent thời gian thực"),
     ("geoip2", "GeoIP/ASN"),
 ]
 
 
 @dataclass
 class Check:
-    status: str  # OK | cảnh báo | lỗi
+    status: str
     message: str
 
 
@@ -40,9 +37,9 @@ def check_packages() -> list[Check]:
     results = []
     for name, purpose in REQUIRED_PACKAGES:
         try:
-            results.append(Check("OK", f"{name} {metadata.version(name)} — {purpose}"))
+            results.append(Check("OK", f"{name} {metadata.version(name)}, {purpose}"))
         except metadata.PackageNotFoundError:
-            results.append(Check("LỖI", f"thiếu thư viện {name} ({purpose}) — pip install {name}"))
+            results.append(Check("LỖI", f"thiếu thư viện {name} ({purpose}), pip install {name}"))
     return results
 
 
@@ -82,7 +79,7 @@ def check_geoip() -> list[Check]:
     results.append(
         Check("OK", f"GeoLite2-ASN: {asn.name}")
         if asn.is_file()
-        else Check("CẢNH BÁO", f"chưa có {asn.name} — cần từ MR12 (tích hợp realtime), xem docs/geoip-setup.md")
+        else Check("CẢNH BÁO", f"chưa có {asn.name}, cần cho luồng đăng nhập (tra ASN), xem docs/geoip-setup.md")
     )
     return results
 
@@ -96,7 +93,7 @@ def check_threat_feeds() -> list[Check]:
             entries = sum(1 for line in path.read_text(encoding="utf-8").splitlines() if line.strip())
             results.append(Check("OK", f"{feed.filename}: {entries:,} mục"))
         else:
-            results.append(Check("CẢNH BÁO", f"chưa có {feed.filename} — chạy: python -m scripts.update_threat_feeds (cần từ MR9)"))
+            results.append(Check("CẢNH BÁO", f"chưa có {feed.filename}, chạy: python -m scripts.update_threat_feeds (cần cho các luật danh tiếng IP)"))
     return results
 
 

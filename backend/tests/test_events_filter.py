@@ -1,5 +1,3 @@
-"""Bộ lọc GET /login-events theo hành động của hybrid risk engine, và ngưỡng hành động đang dùng trả kèm."""
-
 from datetime import datetime, timezone
 
 from app.models import Admin, LoginEvent, User
@@ -54,7 +52,6 @@ def test_filter_by_success(client, db_session):
 
 
 def test_filter_by_the_action_the_engine_decided(client, db_session):
-    """Lọc theo hành động đã lưu, không theo điểm, vì hành động còn phụ thuộc ngưỡng riêng và luật ép."""
     headers = _admin_headers(client, db_session)
     _seed_events(db_session)
 

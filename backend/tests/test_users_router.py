@@ -1,5 +1,3 @@
-"""GET /users/{id}/profile gộp lần đăng nhập, cảnh báo, thiết bị, vị trí quen và ngưỡng riêng của tài khoản."""
-
 from datetime import datetime, timedelta, timezone
 
 from app.detection import hybrid_runtime
@@ -52,11 +50,10 @@ def test_assembles_timeline_alerts_devices_locations_and_risk_profile(client, db
     assert len(body["timeline"]) == 1 and body["timeline"][0]["id"] == event.id
     assert len(body["alerts"]) == 1 and body["alerts"][0]["severity"] == "high"
     assert len(body["known_devices"]) == 1 and body["known_devices"][0]["device_fingerprint"] == "fp1"
-    assert body["known_devices"][0]["label"] == "Chrome"  # chuỗi không nhận ra được thì giữ nguyên văn
+    assert body["known_devices"][0]["label"] == "Chrome"
     assert len(body["known_locations"]) == 1 and body["known_locations"][0]["country"] == "VN"
     assert body["risk_profile"] == {"threshold_delta": 8.0, "feedback_count": 3, "false_positive_count": 2}
     group = hybrid_runtime.get_engine().profile.bands
-    # Ngưỡng riêng đã cộng phần nới 8 điểm.
     assert body["action_bands"] == {"alert_at": group.alert_at + 8, "step_up_at": group.step_up_at + 8, "lock_at": group.lock_at + 8}
 
 

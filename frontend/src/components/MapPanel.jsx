@@ -9,7 +9,7 @@ import { Link } from "react-router-dom";
 import { apiClient } from "../services/api";
 import { ACTION_COLORS, ACTION_LABELS, actionColor, actionLabel, NO_SCORE_COLOR, travelLine } from "../services/risk";
 
-// Leaflet không tự tìm được ảnh marker khi build bằng Vite, khai báo lại đường dẫn.
+// Leaflet không tự tìm được ảnh marker khi build bằng Vite nên khai báo lại đường dẫn.
 delete L.Icon.Default.prototype._getIconUrl;
 L.Icon.Default.mergeOptions({
   iconRetinaUrl: markerIcon2x,
@@ -17,8 +17,7 @@ L.Icon.Default.mergeOptions({
   shadowUrl: markerShadow,
 });
 
-// Căn lại khung nhìn khi `fitKey` đổi (có đường bay mới hoặc số điểm thay đổi),
-// không căn lại ở mỗi lần làm mới để không làm giật bản đồ khi đang kéo/zoom.
+// Chỉ căn lại khi fitKey đổi để không làm giật bản đồ khi đang kéo hoặc zoom.
 function FitView({ positions, fitKey }) {
   const map = useMap();
 
@@ -32,12 +31,10 @@ function FitView({ positions, fitKey }) {
   return null;
 }
 
-// Bản đồ: mỗi lần thử có toạ độ là một chấm, màu theo hành động.
-// Đường đỏ là lần di chuyển bất khả thi gần nhất, lấy từ bằng chứng của cảnh báo.
 export default function MapPanel({ latestAlert, points, windowLabel }) {
   const [line, setLine] = useState(() => travelLine(latestAlert));
   const [seenAlert, setSeenAlert] = useState(latestAlert);
-  // Cảnh báo mới có đường bay thì vẽ đường đó (điều chỉnh state ngay khi render thay vì setState trong effect).
+  // Điều chỉnh state ngay khi render thay vì setState trong effect.
   if (latestAlert !== seenAlert) {
     setSeenAlert(latestAlert);
     const latest = travelLine(latestAlert);
@@ -52,7 +49,7 @@ export default function MapPanel({ latestAlert, points, windowLabel }) {
         const recent = res.data.items.map(travelLine).find(Boolean);
         if (!cancelled && recent) setLine((current) => current ?? recent);
       })
-      .catch(() => {}); // bản đồ vẫn dùng được khi không tải được lịch sử, chỉ chưa có đường bay cũ
+      .catch(() => {});
     return () => {
       cancelled = true;
     };

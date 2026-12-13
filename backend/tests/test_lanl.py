@@ -1,5 +1,3 @@
-"""Kiểm tra phần LANL bằng vài dòng tự dựng: nhãn red team, đặc trưng chỉ dùng quá khứ, ngày nghỉ, chỉ số theo ngày."""
-
 import duckdb
 import numpy as np
 import pyarrow as pa
@@ -13,14 +11,13 @@ DAY = 86400
 
 
 def _auth_rows():
-    #       t, user, src, dst, auth, logon, orientation, success
     return [
         (100,           "U1", "C1", "C1", "Kerberos", "Network", "LogOn", True),
         (200,           "U1", "C1", "C2", "Kerberos", "Network", "LogOn", True),
-        (300,           "U1", "C1", "C2", "Kerberos", "Network", "LogOff", True),   # LogOff: bỏ
-        (DAY + 50,      "U1", "C9", "C3", "NTLM",     "Network", "LogOn", True),    # sự kiện red team
+        (300,           "U1", "C1", "C2", "Kerberos", "Network", "LogOff", True),
+        (DAY + 50,      "U1", "C9", "C3", "NTLM",     "Network", "LogOn", True),
         (DAY + 60,      "U1", "C9", "C4", "NTLM",     "Network", "LogOn", False),
-        (DAY + 4000,    "U1", "C1", "C2", "Kerberos", "Network", "LogOn", True),    # ngoài cửa sổ 1 giờ của hai lần trên
+        (DAY + 4000,    "U1", "C1", "C2", "Kerberos", "Network", "LogOn", True),
     ]
 
 
@@ -43,7 +40,7 @@ def lanl_files(tmp_path, monkeypatch):
 def test_sample_keeps_red_users_with_weight_one_and_labels_by_exact_tuple(lanl_files):
     F.sort_sample(duckdb.connect())
     rows = pq.read_table(F.SORTED_PARQUET).to_pylist()
-    assert [r["t"] for r in rows] == [100, 200, DAY + 50, DAY + 60, DAY + 4000]  # chỉ LogOn, theo thời gian
+    assert [r["t"] for r in rows] == [100, 200, DAY + 50, DAY + 60, DAY + 4000]
     assert all(r["weight"] == 1.0 and r["red_user"] for r in rows)
     assert [r["is_red"] for r in rows] == [False, False, True, False, False]
 
@@ -55,21 +52,21 @@ def test_features_use_only_the_accounts_past(lanl_files):
     assert out["new_src"] == [1, 0, 1, 0, 0]
     assert out["new_dst"] == [1, 1, 1, 1, 0]
     assert out["new_auth"] == [1, 0, 1, 0, 0]
-    assert out["new_dst_1h"] == [1, 2, 1, 2, 0]  # gồm chính sự kiện; hai lần trước đã ra khỏi cửa sổ
+    assert out["new_dst_1h"] == [1, 2, 1, 2, 0]
     assert out["events_1h"] == [1, 2, 1, 2, 1]
     assert out["fails_1h"] == [0, 0, 0, 1, 0]
     assert out["log_prior"] == pytest.approx(list(np.log1p([0, 1, 2, 3, 4])))
     assert out["day"] == [1, 1, 2, 2, 2]
-    assert out["hour_rarity"][1] == pytest.approx(1 - 2 / 3)  # giờ 0 đã gặp 1 lần
+    assert out["hour_rarity"][1] == pytest.approx(1 - 2 / 3)
 
 
 def test_off_days_finds_weekends_by_weekly_cycle_and_holidays_below_share():
     counts = {d: 1000 for d in range(1, 29)}
     for d in counts:
         if d % 7 in (4, 5):
-            counts[d] = 700  # cuối tuần: thấp theo chu kỳ, không dưới ngưỡng tuyệt đối
-    counts[15] = 600                 # ngày lễ giữa tuần
-    counts[16] = 750                 # ngày thường hơi thấp: giữ
+            counts[d] = 700
+    counts[15] = 600
+    counts[16] = 750
     assert E.off_days(counts) == [4, 5, 11, 12, 15, 18, 19, 25, 26]
 
 
@@ -78,10 +75,8 @@ def test_daily_top_and_average_percentile_are_per_day_and_weighted():
     weights = np.array([1.0, 1, 1, 1, 1, 5, 1, 1])
     positive = np.array([True, False, False, False, True, False, False, False])
     day = np.array([1, 1, 1, 1, 2, 2, 2, 2])
-    # ngày 1: ca dương cao nhất; ngày 2: hai user-ngày điểm cao hơn (6, 7)
     assert E._caught_in_daily_top(scores, weights, positive, day, 1) == 0.5
     assert E._caught_in_daily_top(scores, weights, positive, day, 3) == 1.0
-    # ngày 2: dưới nó có trọng số 5 (điểm 4) trên tổng 8 (gồm chính nó, tính một nửa)
     assert E._avg_percentile(scores, weights, positive, day) == pytest.approx((3.5 / 4 + 5.5 / 8) / 2)
 
 

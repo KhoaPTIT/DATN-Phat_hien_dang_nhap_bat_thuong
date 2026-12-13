@@ -1,6 +1,6 @@
 """Chạy bộ dữ liệu hiệu chỉnh qua pipeline thật và ghi bằng chứng thô từng lần thử.
 
-Mỗi biến thể dùng SQLite trong bộ nhớ và fakeredis riêng. Chi tiết: docs/calibration-corpus.md.
+Mỗi biến thể dùng SQLite trong bộ nhớ và fakeredis riêng. Chi tiết: docs/calibration.md#bo-kich-ban.
 """
 
 from __future__ import annotations
@@ -15,21 +15,19 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 OUT_DIR = Path(__file__).resolve().parents[1] / "artifacts" / "corpus"
-BASE_TS = datetime(2026, 3, 2, 0, 0, tzinfo=timezone.utc)  # 00:00 UTC của "ngày đo"
+BASE_TS = datetime(2026, 3, 2, 0, 0, tzinfo=timezone.utc)
 
 _capture: list = []
 _pools = None
 _gate_mode = "setup"
-SETUP_LOCK_REASON = "khoá có sẵn của kịch bản (MR28)"
+SETUP_LOCK_REASON = "khoá có sẵn của kịch bản"
 
 
 def scored(step: dict) -> bool:
-    """Lần thử được pipeline chấm (không phải bước gửi OTP, không bị cửa `/login` từ chối)."""
     return step.get("kind", "login") == "login" and not step.get("gated", False)
 
 
 def _model_inputs(engine, features) -> dict:
-    """Điểm thô `hybrid_cp2`, xác suất đuôi từng thành phần và đặc trưng (NaN -> None)."""
     import math
 
     import pandas as pd
@@ -46,7 +44,6 @@ def _model_inputs(engine, features) -> dict:
 
 
 def _init_worker(with_model_inputs: bool = False, gate_mode: str = "setup") -> None:
-    """Nạp mô hình, tình báo và kho IP một lần mỗi tiến trình; bọc HybridEngine.evaluate để ghi bằng chứng."""
     global _pools, _gate_mode
     _gate_mode = gate_mode
     from sqlalchemy import create_engine
@@ -63,11 +60,11 @@ def _init_worker(with_model_inputs: bool = False, gate_mode: str = "setup") -> N
     Base.metadata.create_all(bind=engine)
     db = sessionmaker(bind=engine)()
     model_registry.ensure_registered(db)
-    hybrid_runtime._engine = None  # engine riêng của tiến trình
+    hybrid_runtime._engine = None
     hybrid_runtime.load_at_startup(db)
     db.close()
     if not hybrid_runtime.get_engine().ml_available:
-        raise RuntimeError("Không nạp được mô hình hybrid_cp2 — bộ dữ liệu cần mô hình thật (chạy ml.rba.* trước)")
+        raise RuntimeError("Không nạp được mô hình hybrid_cp2, bộ dữ liệu cần mô hình thật (chạy ml.rba.* trước)")
     load_threat_intel_at_startup()
     _pools = build_pools()
 
@@ -79,7 +76,7 @@ def _init_worker(with_model_inputs: bool = False, gate_mode: str = "setup") -> N
         _capture.append({
             "ml": None if result.ml_probability is None else round(result.ml_probability, 5),
             "ml_geo": None if result.ml_geo_probability is None else round(result.ml_geo_probability, 5),
-            "hits": [[h.rule_id, bool(h.is_shadow), bool(h.forces)] for h in hits],  # phạm vi ASN không ép
+            "hits": [[h.rule_id, bool(h.is_shadow), bool(h.forces)] for h in hits],
             "forced_by": result.overridden_by,
             **(_model_inputs(self, features) if with_model_inputs else {}),
         })
@@ -123,7 +120,7 @@ def _run_variant(args: tuple[str, int]) -> dict:
         db.add(user)
         db.flush()
         users[name] = user
-    for h in variant.history:  # ghi như một lần đăng nhập thành công thật
+    for h in variant.history:
         user = users[h.username]
         event = LoginEvent(
             user_id=user.id, attempted_username=h.username, success=True, ip_address=h.ip.ip, user_agent=h.user_agent,
@@ -136,7 +133,7 @@ def _run_variant(args: tuple[str, int]) -> dict:
         update_baseline_after_successful_login(db, user, event)
         record_known_device_if_new(db, user, event.device_fingerprint, h.user_agent)
         record_known_location_if_new(db, user, event.country, event.city)
-    for lock in variant.locks:  # như mục pipeline tự thêm (`added_by="system"`, có hạn dùng)
+    for lock in variant.locks:
         db.add(BlocklistEntry(kind=lock.kind, value=lock.value.lower() if lock.kind == "username" else lock.value,
                               reason=SETUP_LOCK_REASON, added_by="system", expires_at=BASE_TS + timedelta(seconds=lock.until_s)))
     db.commit()
@@ -152,21 +149,21 @@ def _run_variant(args: tuple[str, int]) -> dict:
             "ip": s.ip.ip, "pool": s.ip.pool, "country": s.ip.country, "asn": s.ip.asn, "ua": s.user_agent[:60],
             "offset_s": round(s.offset_s, 1), "malicious": s.malicious,
         }
-        if s.kind == "otp_fail":  # như `POST /login/verify-otp` gửi sai mã
+        if s.kind == "otp_fail":
             if s.username in user_ids:
                 gate.record_otp_failure(user_ids[s.username], at)
             steps.append({**base, "action": None, "score": None})
             continue
         gdb = factory()
-        try:  # như `POST /login`: đang bị khoá thì từ chối ngay, ghi bộ đếm, không chấm
+        try:
             entry = gate.blocking_entry(gdb, username=s.username, ip=s.ip.ip, at=at)
             if entry is not None and _gate_mode == "setup" and entry.reason != SETUP_LOCK_REASON:
-                entry = None  # chế độ `setup`: khoá do pipeline tạo không chặn ở cửa
+                entry = None
             if entry is not None:
                 gate.reject_blocked(gdb, username=s.username, ip=s.ip.ip, entry=entry, at=at)
         finally:
             gdb.close()
-        if entry is not None:  # khoá dựng sẵn của kịch bản ("setup") hay khoá hệ thống tạo trong biến thể ("system")
+        if entry is not None:
             steps.append({**base, "gated": True, "gate": "setup" if entry.reason == SETUP_LOCK_REASON else "system", "action": "lock", "score": None})
             continue
         _capture.clear()
@@ -185,9 +182,6 @@ def _run_variant(args: tuple[str, int]) -> dict:
 
 
 def summarize(records: list[dict]) -> dict:
-    """Số đo theo họ: với họ tấn công là tỉ lệ biến thể bị phát hiện, bị chặn mạnh và bước phát hiện đầu tiên;
-    với họ hợp lệ là tỉ lệ bị báo nhầm, bị đòi OTP hoặc khoá.
-    """
     by_family = defaultdict(list)
     for r in records:
         by_family[r["family"]].append(r)
@@ -225,9 +219,9 @@ def main() -> None:
     parser.add_argument("--per-family", type=int, default=VARIANTS_PER_FAMILY)
     parser.add_argument("--workers", type=int, default=max(1, mp.cpu_count() - 2))
     parser.add_argument("--families", nargs="*", default=None)
-    parser.add_argument("--with-model-inputs", action="store_true", help="ghi thêm điểm thô, xác suất đuôi, đặc trưng của hybrid_cp2 (MR26)")
+    parser.add_argument("--with-model-inputs", action="store_true", help="ghi thêm điểm thô, xác suất đuôi, đặc trưng của hybrid_cp2")
     parser.add_argument("--out-dir", type=Path, default=OUT_DIR)
-    parser.add_argument("--gate", choices=("setup", "full"), default="setup", help="cửa /login chặn khoá dựng sẵn (setup) hay mọi khoá (full) — MR28")
+    parser.add_argument("--gate", choices=("setup", "full"), default="setup", help="cửa /login chặn khoá dựng sẵn (setup) hay mọi khoá (full)")
     args = parser.parse_args()
 
     out_dir = args.out_dir

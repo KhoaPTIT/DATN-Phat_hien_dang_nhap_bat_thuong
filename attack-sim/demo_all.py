@@ -28,7 +28,7 @@ def _first_entry(name: str) -> str:
         line = line.strip()
         if line and not line.startswith("#"):
             return line
-    raise SystemExit(f"{name} rỗng — chạy backend\\venv\\Scripts\\python.exe -m scripts.update_threat_feeds")
+    raise SystemExit(f"{name} rỗng, chạy backend\\venv\\Scripts\\python.exe -m scripts.update_threat_feeds")
 
 
 def _login(base_url: str, username: str, password: str, ip: str) -> str:
@@ -36,15 +36,15 @@ def _login(base_url: str, username: str, password: str, ip: str) -> str:
         response = client.post(f"{base_url}/login", json={"username": username, "password": password})
     body = response.json()
     if response.status_code == 423:
-        return "423 — bị KHOÁ"
+        return "423, bị KHOÁ"
     if body.get("step_up_required"):
         code = body.get('demo_otp_code')
-        return f"200 — phải nhập OTP ({f'mã demo {code}' if code else 'mã đã gửi qua email'})"
-    return f"{response.status_code} — {'đăng nhập thành công' if body.get('success') else body.get('message')}"
+        return f"200, phải nhập OTP ({f'mã demo {code}' if code else 'mã đã gửi qua email'})"
+    return f"{response.status_code}, {'đăng nhập thành công' if body.get('success') else body.get('message')}"
 
 
 def _script(name: str, *args: str) -> None:
-    sys.stdout.flush()  # in lời dẫn trước đầu ra của script con
+    sys.stdout.flush()
     subprocess.run([sys.executable, str(HERE / name), *args], check=False)
 
 
@@ -54,10 +54,10 @@ def scenarios(base_url: str, delay: str) -> list[tuple[str, str, str, callable]]
     datacenter_ip = str(ipaddress.ip_network(_first_entry("datacenter_cidrs.txt"), strict=False).network_address + 10)
     return [
         ("Dò mật khẩu một tài khoản", "6 lần sai mật khẩu vào user011 từ IP 203.0.113.10",
-         "cảnh báo 'Dò mật khẩu' (luật brute_force) — chỉ cảnh báo, không khoá: đa số là người quên mật khẩu",
+         "cảnh báo 'Dò mật khẩu' (luật brute_force), chỉ cảnh báo, không khoá: đa số là người quên mật khẩu",
          lambda: _script("brute_force.py", "--target", "user011", *common)),
         ("Dò danh sách tài khoản", "12 tên đăng nhập không tồn tại từ một IP 203.0.113.20",
-         "cảnh báo 'Đoán và dò mật khẩu' (username_enumeration); IP nguồn bị KHOÁ — các lần cuối nhận 423; panel 'Khoá tạm & chặn' có IP",
+         "cảnh báo 'Đoán và dò mật khẩu' (username_enumeration); IP nguồn bị KHOÁ, các lần cuối nhận 423; panel 'Khoá tạm & chặn' có IP",
          lambda: _script("credential_stuffing.py", *common)),
         ("Đoán trúng mật khẩu sau chuỗi sai", "5 lần sai rồi 1 lần đúng vào user012 từ IP 203.0.113.30",
          "lần đúng KHÔNG vào được: phải nhập OTP (success_after_failures). Mật khẩu đúng nên tối đa là OTP, không khoá: chủ tài khoản "
@@ -67,13 +67,13 @@ def scenarios(base_url: str, delay: str) -> list[tuple[str, str, str, callable]]
          "cảnh báo 'Cách ~6.500 km chỉ sau 0 phút' (impossible_travel), lần thứ hai phải nhập OTP, bản đồ vẽ đường nối",
          lambda: _script("impossible_travel.py", "--target", "user013", "--password", PASSWORD, *common)),
         ("Đăng nhập qua Tor", f"user014 đăng nhập ĐÚNG mật khẩu từ nút thoát Tor {tor_ip}",
-         "cảnh báo 'Danh tiếng hạ tầng' (tor_exit) — Tor là bằng chứng mạnh nên mật khẩu đúng vẫn bị khoá",
+         "cảnh báo 'Danh tiếng hạ tầng' (tor_exit), Tor là bằng chứng mạnh nên mật khẩu đúng vẫn bị khoá",
          lambda: print(f"  user014 từ {tor_ip}: {_login(base_url, 'user014', PASSWORD, tor_ip)}")),
         ("Công cụ tự động (script)", "user015 bị thử mật khẩu bằng script python-httpx từ IP 203.0.113.50",
-         "cảnh báo 'Tự động hoá' (scripted_client) — chặn IP nguồn ngay lần thử đầu (sai mật khẩu nên chặn nguồn, user015 không bị khoá)",
+         "cảnh báo 'Tự động hoá' (scripted_client), chặn IP nguồn ngay lần thử đầu (sai mật khẩu nên chặn nguồn, user015 không bị khoá)",
          lambda: _script("brute_force.py", "--target", "user015", "--attempts", "2", "--tool-ua", "--source-ip", "203.0.113.50", *common)),
         ("Mật khẩu đúng nhưng qua datacenter + thiết bị lạ", f"user016 đăng nhập ĐÚNG mật khẩu từ máy chủ thuê {datacenter_ip}",
-         "phải nhập OTP — cảnh báo 'Danh tiếng hạ tầng': người có mật khẩu bị lộ thường giấu nguồn bằng VPN/VPS",
+         "phải nhập OTP, cảnh báo 'Danh tiếng hạ tầng': người có mật khẩu bị lộ thường giấu nguồn bằng VPN/VPS",
          lambda: print(f"  user016 từ {datacenter_ip}: {_login(base_url, 'user016', PASSWORD, datacenter_ip)}")),
     ]
 
@@ -89,7 +89,7 @@ def main() -> None:
     try:
         httpx.get(f"{args.base_url}/health", timeout=5.0).raise_for_status()
     except httpx.HTTPError:
-        raise SystemExit(f"Backend {args.base_url} không trả lời — chạy demo\\start.ps1 trước.")
+        raise SystemExit(f"Backend {args.base_url} không trả lời, chạy demo\\start.ps1 trước.")
 
     items = scenarios(args.base_url, args.delay)
     chosen = [(i, s) for i, s in enumerate(items, 1) if args.only in (None, i)]

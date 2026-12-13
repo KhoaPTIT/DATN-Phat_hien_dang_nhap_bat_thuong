@@ -17,7 +17,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--victims", type=int, default=DEFAULT_VICTIM_COUNT, help="Số username khác nhau sẽ thử")
     parser.add_argument("--prefix", default="stuffing_victim", help="Tiền tố username giả")
-    add_common_args(parser, default_source_ip="203.0.113.20")  # TEST-NET-3 (RFC 5737)
+    add_common_args(parser, default_source_ip="203.0.113.20")
     args = parser.parse_args()
 
     print(f"[credential_stuffing] Thử {args.victims} username khác nhau, cùng 1 IP nguồn...")

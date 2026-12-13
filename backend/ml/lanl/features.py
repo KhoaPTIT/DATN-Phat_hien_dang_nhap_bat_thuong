@@ -1,8 +1,3 @@
-"""Đặc trưng theo tài khoản cho từng sự kiện xác thực LANL, chỉ dùng quá khứ của chính tài khoản.
-
-Bảng đối chiếu với đặc trưng của hệ thống: docs/lanl-validation.md.
-"""
-
 from __future__ import annotations
 
 import sys
@@ -18,13 +13,12 @@ from ml.lanl.etl import AUTH_PARQUET, DATA_DIR, REDTEAM_PARQUET
 
 FEATURES_PARQUET = DATA_DIR / "features.parquet"
 SORTED_PARQUET = DATA_DIR / "logon_sorted.parquet"
-SAMPLE_MOD = 5  # giữ 1/5 người dùng không có red team (trọng số 5)
+SAMPLE_MOD = 5
 FEATURES = ("new_src", "new_dst", "new_auth", "new_logon", "hour_rarity", "events_1h", "new_dst_1h", "fails_1h", "log_prior")
 WINDOW_S = 3600
 
 
 def sort_sample(con: duckdb.DuckDBPyConnection) -> None:
-    """Sự kiện LogOn của người dùng trong mẫu, sắp theo (người dùng, thời điểm), kèm trọng số và nhãn."""
     auth, red = AUTH_PARQUET.as_posix(), REDTEAM_PARQUET.as_posix()
     con.execute(f"""
         COPY (
@@ -45,7 +39,6 @@ def sort_sample(con: duckdb.DuckDBPyConnection) -> None:
 
 
 def compute() -> tuple[int, int, int]:
-    """Đọc tuần tự bản đã sắp, ghi đặc trưng theo lô."""
     reader = pq.ParquetFile(SORTED_PARQUET)
     writer = None
     n_rows = n_red = n_users = 0
@@ -61,7 +54,7 @@ def compute() -> tuple[int, int, int]:
                 srcs, dsts, auths, logons = set(), set(), set(), set()
                 prior = 0
                 by_hour = [0] * 24
-                recent = deque()  # (t, new_dst, failed) trong 1 giờ gần nhất
+                recent = deque()
             t = cols["t"][i]
             src, dst = cols["src_pc"][i], cols["dst_pc"][i]
             new_src, new_dst = src not in srcs, dst not in dsts

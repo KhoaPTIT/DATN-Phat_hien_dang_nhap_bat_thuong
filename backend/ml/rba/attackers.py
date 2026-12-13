@@ -1,8 +1,4 @@
-"""Mô phỏng kẻ tấn công Naive / VPN / Targeted theo giao thức của Wiefling et al. (2022).
-
-Mỗi đăng nhập giả thay thế một đăng nhập thật của nạn nhân và mượn IP/ASN từ một đăng nhập hợp lệ khác.
-Thiết kế và kiểm định dấu vân tay: docs/ml-evaluation-v2.md.
-"""
+"""Mô phỏng kẻ tấn công Naive, VPN và Targeted theo giao thức của Wiefling và cộng sự 2022."""
 
 from __future__ import annotations
 
@@ -26,7 +22,7 @@ INJECT_ROW_ID_BASE = 4_000_000_000
 INJECT_ROW_ID_BASE_TRAINVAL = 5_000_000_000
 HOUR_US = 3_600 * 1_000_000
 ATTACKER_TYPES = ("naive", "vpn", "targeted")
-DONOR_WINDOWS_HOURS = (1, 24)  # người cho là đăng nhập thoả điều kiện đầu tiên sau mốc; không có trong 1 giờ thì tìm tới 24 giờ
+DONOR_WINDOWS_HOURS = (1, 24)
 PERIOD_END = {"train": splits.TRAIN_END, "val": splits.VAL_END, "test": splits.TEST_END}
 _INT64_MAX = int(np.iinfo(np.int64).max)
 
@@ -48,9 +44,6 @@ def select_victims(
     exclude_users=(),
     id_offset: int = 0,
 ) -> pd.DataFrame:
-    """Nạn nhân = một đăng nhập hợp lệ, thành công của tài khoản đã có lịch sử (`u_n_success >= 1`), chọn đều theo
-    dòng ở `partition` và chia đều cho 3 loại kẻ tấn công. Một user có thể bị chọn nhiều lần theo tỉ lệ đăng nhập.
-    """
     candidates = model_table[
         (model_table["partition"] == partition)
         & ~model_table["user_id"].isin(list(exclude_users))
@@ -97,9 +90,6 @@ def simulate_attackers(
     row_id_base: int = INJECT_ROW_ID_BASE,
     donor_rows: pd.DataFrame | None = None,
 ) -> pd.DataFrame:
-    """`events_relation`: view/bảng có cột row_id, t, uid, ip, asn, country, ua, browser, os, device_type, success.
-    `donor_rows`: các đăng nhập thật được làm người cho. Trả các dòng chèn kèm victim_id, attacker_type.
-    """
     if "period_end_us" not in victims:
         victims = victims.assign(period_end_us=_INT64_MAX)
     con.register("victims_df", victims)
@@ -114,9 +104,7 @@ def simulate_attackers(
         SELECT DISTINCT v.victim_id FROM victims v JOIN {events_relation} e ON e.uid = v.uid AND e.t < v.t_inj_us AND e.success
         """
     )
-    # Hồ sơ lấy từ chính đăng nhập bị thay thế: Targeted biết trọn hồ sơ phiên của nạn nhân. Không chọn
-    # "hồ sơ hay gặp nhất" vì 52% đăng nhập hợp lệ RBA có UA mới, hồ sơ tự chọn sẽ lệch khỏi phân phối
-    # và mô hình học được sự lệch đó.
+    # Hồ sơ lấy từ chính đăng nhập bị thay thế vì hồ sơ tự chọn sẽ lệch khỏi phân phối.
     con.execute(
         f"""
         CREATE OR REPLACE TEMP TABLE victim_profile AS
@@ -185,8 +173,7 @@ def simulate_attackers(
     picked = pd.concat(picks, ignore_index=True)
     if picked.empty:
         return _empty_injected()
-    # targeted: mọi thuộc tính lấy từ đăng nhập gốc, chỉ IP/ASN là của người cho;
-    # naive/vpn: mọi thuộc tính của người cho.
+    # targeted lấy mọi thuộc tính từ đăng nhập gốc, chỉ IP và ASN là của người cho.
     is_targeted = picked["attacker_type"].eq("targeted")
     injected = picked.assign(
         country=picked["a_country"].where(is_targeted, picked["d_country"]),
@@ -225,11 +212,6 @@ def compute_attacker_features(
     extra_columns: tuple[str, ...] = (),
     replaced_row_ids=None,
 ) -> pd.DataFrame:
-    """Đặc trưng của các dòng chèn, tính trên sự kiện thật trước end_us cộng các dòng chèn.
-
-    `replaced_row_ids`: đăng nhập gốc bị thay thế, được bỏ khỏi luồng sự kiện để đăng nhập giả không làm đổi
-    số đếm toàn cục/hạ tầng của đăng nhập thật.
-    """
     columns = ["row_id", "t", "uid", "ip", "asn", "country", "ua", "browser", "os", "device_type", "success"]
     con.register("injected_df", injected[columns])
     con.execute("CREATE OR REPLACE TEMP TABLE injected AS SELECT * FROM injected_df")
@@ -276,7 +258,7 @@ def main() -> int:
 
     for path in (FULL_PARQUET, MODEL_TABLE_PARQUET):
         if not path.is_file():
-            print(f"Thiếu {path} — chạy các bước MR2/MR3 trước.")
+            print(f"Thiếu {path}, chạy `python -m ml.rba.etl` và `python -m ml.rba.build_features` trước.")
             return 1
     started = time.time()
 
@@ -287,8 +269,7 @@ def main() -> int:
         MODEL_TABLE_PARQUET,
         columns=["row_id", "ts", "user_id", "partition", "in_warmup", "cur_success", "is_attack_ip", "is_ato", "u_n_success"],
     )
-    # Người cho: đăng nhập hợp lệ thành công của tài khoản đã có lịch sử, để ngữ cảnh IP/ASN mượn về
-    # giống đăng nhập hợp lệ (không mượn từ IP tấn công đã gắn nhãn).
+    # Người cho là đăng nhập hợp lệ của tài khoản đã có lịch sử để ngữ cảnh IP mượn về giống hợp lệ.
     donor_rows = model_table.loc[
         (model_table["cur_success"] == 1) & ~model_table["is_attack_ip"] & ~model_table["is_ato"] & ~model_table["in_warmup"]
         & (model_table["u_n_success"] >= 1),
@@ -298,7 +279,7 @@ def main() -> int:
     con = _open_connection()
     con.execute(f"CREATE VIEW full_events AS {events_sql}")
 
-    ato_users = set(model_table.loc[model_table["is_ato"], "user_id"])  # user có ATO thật không làm nạn nhân mô phỏng
+    ato_users = set(model_table.loc[model_table["is_ato"], "user_id"])  # User có ATO thật không làm nạn nhân mô phỏng
     if args.period == "test":
         victims = select_victims(model_table, exclude_users=ato_users)
         out_path, row_base, end_us, extra = ATTACKERS_PARQUET, INJECT_ROW_ID_BASE, _to_us(splits.TEST_END), ()
@@ -318,7 +299,7 @@ def main() -> int:
         injected = injected.assign(period=injected["victim_id"].map(victims.set_index("victim_id")["period"]))
     say(f"sinh {len(injected)} đăng nhập giả: {injected['attacker_type'].value_counts().to_dict()}")
 
-    replaced = victims.loc[victims["victim_id"].isin(injected["victim_id"]), "anchor_row_id"]  # chỉ nạn nhân thật sự có đăng nhập giả
+    replaced = victims.loc[victims["victim_id"].isin(injected["victim_id"]), "anchor_row_id"]
     features = compute_attacker_features(con, injected, events_sql, end_us, on_stage=say, extra_columns=extra, replaced_row_ids=replaced)
     features.to_parquet(out_path, index=False)
     say(f"đã ghi {out_path} ({len(features)} dòng)")

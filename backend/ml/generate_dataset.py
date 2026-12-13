@@ -15,14 +15,14 @@ from app.utils.device import compute_device_fingerprint
 from scripts.generate_historical_data import LOCATIONS, LOCATION_WEIGHTS, random_ip
 
 USER_ID_START = 101
-TOTAL_USERS = 40  # user101-user140
+TOTAL_USERS = 40
 DEFAULT_SEED = 42
-DEFAULT_REFERENCE_TIME = datetime(2026, 9, 1, tzinfo=timezone.utc)  # mốc "bây giờ": mọi lần đăng nhập nằm trong 90 ngày trước mốc này
+DEFAULT_REFERENCE_TIME = datetime(2026, 9, 1, tzinfo=timezone.utc)
 EXTENDED_DAYS_BACK = 90
 NORMAL_LOGINS_PER_USER_RANGE = (30, 55)
-SINGLE_ANOMALIES_PER_USER_RANGE = (1, 2)  # mỗi kiểu unusual_hour/location/device/combined
+SINGLE_ANOMALIES_PER_USER_RANGE = (1, 2)
 RAPID_FIRE_BURSTS_PER_USER_RANGE = (0, 1)
-RAPID_FIRE_BURST_SIZE_RANGE = (3, 4)  # số lần đăng nhập dồn dập trong 1 đợt
+RAPID_FIRE_BURST_SIZE_RANGE = (3, 4)
 DEFAULT_PASSWORD = "Demo@12345"
 
 FAR_LOCATIONS = [
@@ -46,7 +46,7 @@ LABELS_PATH = os.path.join(os.path.dirname(__file__), "data", "labels.csv")
 
 
 def make_user_profile(index: int) -> dict:
-    devices = random.sample(DEVICE_POOL, k=random.choice([1, 1, 2]))  # đa số 1 thiết bị, một phần có 2
+    devices = random.sample(DEVICE_POOL, k=random.choice([1, 1, 2]))
     return {
         "username": f"user{index:03d}",
         "home_hour": random.uniform(6, 22),
@@ -91,7 +91,6 @@ def make_normal_events(user: User, profile: dict, count: int, now: datetime) -> 
 
 
 def _make_single_anomaly(user: User, profile: dict, anomaly_type: str, now: datetime) -> tuple[LoginEvent, str]:
-    """anomaly_type: 'unusual_hour' | 'unusual_location' | 'unusual_device' | 'combined'."""
     country, city, lat, lon = profile["home_location"]
     ev_country, ev_city, ev_lat, ev_lon = country, city, lat, lon
     ev_ip = profile["home_ip"]
@@ -130,14 +129,12 @@ def _make_single_anomaly(user: User, profile: dict, anomaly_type: str, now: date
     return event, label
 
 
-DORMANT_GAP_DAYS = 35  # Không dùng 90 (ngưỡng của dormant_account_login): chỉ cần lệch rõ so với nhịp 2-3 ngày/lần
-# để mô hình học được.
-DORMANT_REACTIVATION_PROBABILITY = 0.4  # không phải user nào cũng có kiểu bất thường này
+DORMANT_GAP_DAYS = 35  # Không dùng 90 ngày của dormant_account_login, chỉ cần lệch rõ so với nhịp thường
+DORMANT_REACTIVATION_PROBABILITY = 0.4
 IMPOSSIBLE_TRAVEL_GEO_PROBABILITY = 0.4
 
 
 def _make_dormant_reactivation_anomaly(user: User, profile: dict, now: datetime) -> tuple[LoginEvent, str]:
-    """Đăng nhập thành công sau khi đã bỏ mọi sự kiện trong `DORMANT_GAP_DAYS` ngày gần nhất."""
     country, _city, _lat, _lon = profile["home_location"]
     far = random.choice([loc for loc in FAR_LOCATIONS if loc[0] != country])
     ev_country, ev_city, ev_lat, ev_lon = far
@@ -151,10 +148,6 @@ def _make_dormant_reactivation_anomaly(user: User, profile: dict, now: datetime)
 
 
 def _make_impossible_travel_geo_anomaly(user: User, profile: dict, now: datetime) -> list[tuple[LoginEvent, str | None]]:
-    """Một lần thành công bình thường rồi vài phút sau một lần thành công từ vị trí rất xa.
-
-    Tín hiệu là tổ hợp `minutes_since_last_login` rất nhỏ và `distance_km_from_home` rất lớn.
-    """
     country, city, lat, lon = profile["home_location"]
     far = random.choice([loc for loc in FAR_LOCATIONS if loc[0] != country])
     ts_reference = _apply_time(now - timedelta(days=random.uniform(1, 5)), _jitter_hour(profile["home_hour"]))
@@ -175,7 +168,6 @@ def _make_impossible_travel_geo_anomaly(user: User, profile: dict, now: datetime
 
 
 def _make_rapid_fire_burst(user: User, profile: dict, burst_size: int, now: datetime) -> list[tuple[LoginEvent, str | None]]:
-    """Một lần đăng nhập bình thường rồi (burst_size - 1) lần dồn dập ngay sau; chỉ các lần sau được gắn nhãn bất thường."""
     country, city, lat, lon = profile["home_location"]
     device_ua = random.choice(profile["devices"])
     base_ts = _apply_time(now - timedelta(days=random.uniform(0, EXTENDED_DAYS_BACK)), _jitter_hour(profile["home_hour"]))
@@ -216,7 +208,7 @@ def main(reset: bool, seed: int = DEFAULT_SEED, reference_time: datetime = DEFAU
     Base.metadata.create_all(bind=engine)
     db = SessionLocal()
     labels: list[tuple[int, str, bool, str]] = []
-    random.seed(seed)  # Mọi nguồn ngẫu nhiên đi qua module `random` để tái lập được bằng seed
+    random.seed(seed)  # Mọi nguồn ngẫu nhiên đi qua random để tái lập bằng seed
     now = reference_time
 
     try:
@@ -238,8 +230,7 @@ def main(reset: bool, seed: int = DEFAULT_SEED, reference_time: datetime = DEFAU
 
             normal_events = make_normal_events(user, profile, random.randint(*NORMAL_LOGINS_PER_USER_RANGE), now)
 
-            # Bỏ sự kiện gần đây trước khi thêm tái kích hoạt ngủ đông, nếu không sự kiện bình thường
-            # rơi vào khoảng này sẽ làm hỏng tín hiệu "im lặng lâu ngày".
+            # Bỏ sự kiện gần đây trước khi thêm tái kích hoạt ngủ đông để giữ tín hiệu im lặng lâu ngày.
             gets_dormant = random.random() < DORMANT_REACTIVATION_PROBABILITY
             if gets_dormant:
                 normal_events = [e for e in normal_events if (now - e.created_at).days >= DORMANT_GAP_DAYS]
@@ -299,7 +290,7 @@ def main(reset: bool, seed: int = DEFAULT_SEED, reference_time: datetime = DEFAU
         print(f"Đã tạo {TOTAL_USERS} user (user{USER_ID_START:03d}-user{USER_ID_START + TOTAL_USERS - 1:03d}), {total} bản ghi.")
         print(f"  Bình thường: {total_normal} ({total_normal / total:.1%})")
         print(f"  Bất thường:  {total_anomaly} ({total_anomaly / total:.1%})")
-        print(f"Đã lưu nhãn vào {os.path.abspath(LABELS_PATH)} — tách biệt hoàn toàn khỏi login_events.")
+        print(f"Đã lưu nhãn vào {os.path.abspath(LABELS_PATH)}, tách biệt hoàn toàn khỏi login_events.")
     finally:
         db.close()
 
@@ -307,7 +298,7 @@ def main(reset: bool, seed: int = DEFAULT_SEED, reference_time: datetime = DEFAU
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--reset", action="store_true", help="Xoá dữ liệu ML cũ trước khi tạo lại")
-    parser.add_argument("--seed", type=int, default=DEFAULT_SEED, help=f"random seed (mặc định {DEFAULT_SEED}) — cùng seed + cùng mốc thời gian thì cùng dữ liệu")
+    parser.add_argument("--seed", type=int, default=DEFAULT_SEED, help=f"random seed (mặc định {DEFAULT_SEED}), cùng seed + cùng mốc thời gian thì cùng dữ liệu")
     parser.add_argument(
         "--reference-time", type=datetime.fromisoformat, default=DEFAULT_REFERENCE_TIME, dest="reference_time",
         help=f"mốc \"bây giờ\" của tập dữ liệu, ISO 8601 có múi giờ (mặc định {DEFAULT_REFERENCE_TIME.isoformat()})",

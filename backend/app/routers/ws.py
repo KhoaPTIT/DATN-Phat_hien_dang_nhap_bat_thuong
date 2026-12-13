@@ -1,7 +1,4 @@
-"""WebSocket /ws/alerts đẩy cảnh báo real-time cho dashboard quản trị.
-
-JWT gửi trong `Sec-WebSocket-Protocol` thay vì query string để không lọt vào access log; kết nối đóng khi JWT hết hạn.
-"""
+"""JWT gửi trong Sec-WebSocket-Protocol thay vì query string để không lọt vào access log."""
 
 import asyncio
 import time
@@ -34,7 +31,7 @@ async def ws_alerts(websocket: WebSocket):
     await ws_manager.connect(websocket, subprotocol=SUBPROTOCOL)
     try:
         while True:
-            # receive() chỉ để phát hiện client ngắt kết nối; chờ không quá lúc token hết hạn.
+            # receive chỉ để phát hiện client ngắt kết nối, chờ không quá lúc token hết hạn.
             remaining = float(claims["exp"]) - time.time()
             if remaining <= 0:
                 raise TimeoutError

@@ -1,5 +1,3 @@
-"""Hồ sơ tài khoản (thiết bị, vị trí, giờ quen) chỉ được bổ sung từ lần đăng nhập thật sự vào được."""
-
 from app.detection import hybrid_runtime
 from app.detection.hybrid import Contribution, RiskResult
 from app.models import KnownDevice, User, UserBaseline
@@ -87,7 +85,6 @@ def test_a_step_up_login_is_added_to_the_profile_only_after_the_right_otp(client
 
 
 def test_the_pipeline_tells_the_scorer_whether_the_password_was_correct(client, db_session, monkeypatch):
-    """Pipeline phải truyền đúng cờ mật khẩu cho bộ chấm."""
     _create_user(db_session)
     engine = hybrid_runtime.get_engine()
     real_evaluate = engine.evaluate
@@ -98,4 +95,3 @@ def test_the_pipeline_tells_the_scorer_whether_the_password_was_correct(client, 
     _login(client)
 
     assert seen == [False, True]
-

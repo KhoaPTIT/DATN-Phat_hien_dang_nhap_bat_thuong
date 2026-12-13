@@ -1,9 +1,3 @@
-"""So sánh mô hình địa lý-thời gian (tầng 3) với bảng cộng điểm tầng 2 trên cùng tập test.
-
-Tầng 2 gọi `compute_risk_score()` của ml/tier2_baseline.py với `UserBaseline` dựng từ ngữ cảnh lưu lúc trích xuất
-đặc trưng. Kết quả ghi vào docs/ml-evaluation.md.
-"""
-
 from __future__ import annotations
 
 import json
@@ -50,7 +44,6 @@ def _load_artifacts():
 
 
 def _tier2_scores(test_df: pd.DataFrame) -> np.ndarray:
-    """Gọi compute_risk_score() cho từng dòng test."""
     scores = []
     for row in test_df.itertuples():
         count = int(row.successful_login_count_so_far)
@@ -70,7 +63,7 @@ def _tier2_scores(test_df: pd.DataFrame) -> np.ndarray:
             baseline=baseline,
             login_hour=row.login_hour,
             is_new_location=bool(row.is_new_location),
-            consecutive_fail=False,  # tập ML chỉ gồm đăng nhập thành công, không có ngữ cảnh fail
+            consecutive_fail=False,
             success_after_fail_streak=False,
         )
         scores.append(score)
@@ -78,8 +71,7 @@ def _tier2_scores(test_df: pd.DataFrame) -> np.ndarray:
 
 
 def _ml_scores(models: dict, X_scaled: np.ndarray, meta: dict) -> dict[str, np.ndarray]:
-    # score_samples/decision_function của Isolation Forest và LOF: càng thấp càng bất thường,
-    # nên đảo dấu.
+    # Isolation Forest và LOF cho điểm càng thấp càng bất thường nên đảo dấu.
     iso_scores = -models["isolation_forest"].score_samples(X_scaled)
     lof_scores = -models["local_outlier_factor"].decision_function(X_scaled)
 
@@ -98,10 +90,6 @@ HYBRID_PROFILE_PATH = os.path.join(os.path.dirname(__file__), "..", "app", "dete
 
 
 def geo_operating_points(model, X_scaled: np.ndarray, test_df: pd.DataFrame, meta: dict, bands) -> pd.DataFrame:
-    """Recall theo kiểu bất thường và FPR của Isolation Forest ở 3 điểm làm việc.
-
-    `bands`: ngưỡng hành động của hồ sơ hybrid (mốc và trần của `geo_probability`).
-    """
     from app.detection.hybrid import geo_probability
 
     raw = model.score_samples(X_scaled)
@@ -135,7 +123,7 @@ def main(argv: list[str] | None = None) -> None:
     figures_dir = FIGURES_DIR if args.out is None else args.out
     try:
         scaler, models, meta, test_df = _load_artifacts()
-    except FileNotFoundError as exc:  # báo rõ tệp nào thiếu thay vì in traceback
+    except FileNotFoundError as exc:
         print(
             f"Thiếu tệp {exc.filename}. ml.evaluate cần đủ tệp do `python -m ml.train` sinh ra (LOF, autoencoder, test_set.csv), "
             "mà ml.train GHI ĐÈ mô hình backend đang dùng. Để đánh giá mô hình đang chạy mà không huấn luyện lại, dùng "
@@ -189,12 +177,11 @@ def main(argv: list[str] | None = None) -> None:
     result_df.to_csv(result_path)
     print(f"\nĐã lưu bảng kết quả: {os.path.abspath(result_path)}")
 
-    # recall theo kiểu bất thường khi tầng 3 là nguồn `ml_geo`
     from app.detection.hybrid import HybridProfile
 
     bands = HybridProfile.from_file(HYBRID_PROFILE_PATH).bands
     geo_df = geo_operating_points(models["isolation_forest"], X_test_scaled, test_df, meta, bands)
-    print(f"\nMR22 — Isolation Forest theo kiểu bất thường (tỉ lệ bị gắn cờ; ngưỡng hồ sơ hybrid {bands.alert_at}/{bands.step_up_at}/{bands.lock_at}):")
+    print(f"\nIsolation Forest theo kiểu bất thường (tỉ lệ bị gắn cờ; ngưỡng hồ sơ hybrid {bands.alert_at}/{bands.step_up_at}/{bands.lock_at}):")
     print(geo_df.to_string(float_format=lambda v: f"{v:.1%}"))
     geo_path = os.path.join(ARTIFACTS_DIR, "evaluation_geo_by_type.csv")
     geo_df.to_csv(geo_path)
@@ -207,7 +194,7 @@ def main(argv: list[str] | None = None) -> None:
         cm = confusion_matrix(y_true, all_preds[name], labels=[0, 1])
         ConfusionMatrixDisplay(cm, display_labels=["normal", "anomaly"]).plot(ax=ax, colorbar=False)
         ax.set_title(name)
-    fig.suptitle("Ma trận nhầm lẫn — tầng 2 (behavioral) vs 3 mô hình ML tầng 3")
+    fig.suptitle("Ma trận nhầm lẫn, tầng 2 (behavioral) vs 3 mô hình ML tầng 3")
     fig.tight_layout()
     fig.savefig(os.path.join(figures_dir, "ml-confusion-matrices.png"), dpi=120)
 
@@ -219,7 +206,7 @@ def main(argv: list[str] | None = None) -> None:
     ax2.plot([0, 1], [0, 1], linestyle="--", color="grey", label="random")
     ax2.set_xlabel("False Positive Rate")
     ax2.set_ylabel("True Positive Rate")
-    ax2.set_title("ROC — tầng 2 (behavioral) vs 3 mô hình ML")
+    ax2.set_title("ROC, tầng 2 (behavioral) vs 3 mô hình ML")
     ax2.legend(fontsize=8)
     fig2.tight_layout()
     fig2.savefig(os.path.join(figures_dir, "ml-roc-curves.png"), dpi=120)
@@ -234,7 +221,7 @@ def main(argv: list[str] | None = None) -> None:
     fig3, ax3 = plt.subplots(figsize=(7, 4))
     ax3.barh(np.array(FEATURE_NAMES)[order], perm.importances_mean[order], xerr=perm.importances_std[order])
     ax3.set_xlabel("Mức giảm ROC-AUC khi xáo trộn đặc trưng (permutation importance)")
-    ax3.set_title("Feature importance — Isolation Forest")
+    ax3.set_title("Feature importance, Isolation Forest")
     fig3.tight_layout()
     fig3.savefig(os.path.join(figures_dir, "ml-feature-importance.png"), dpi=120)
 

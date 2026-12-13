@@ -1,7 +1,4 @@
-"""Trích xuất đặc trưng từ login_events (user101-140) và labels.csv -> ml/data/features.csv.
-
-Xử lý tuần tự theo thời gian cho từng tài khoản để không rò rỉ dữ liệu tương lai vào đặc trưng.
-"""
+"""Trích đặc trưng tuần tự theo thời gian cho từng tài khoản để không rò rỉ dữ liệu tương lai."""
 
 from __future__ import annotations
 
@@ -49,7 +46,7 @@ def main() -> None:
             state = UserHistoryState()
             for event in events:
                 if event.id not in labels:
-                    continue  # không thuộc tập ML
+                    continue
 
                 is_anomaly, anomaly_type = labels[event.id]
                 features = compute_features(
@@ -62,7 +59,7 @@ def main() -> None:
                     created_at=event.created_at,
                 )
 
-                # Ngữ cảnh cho tầng 2, chỉ tính từ lịch sử trước sự kiện này.
+                # Ngữ cảnh cho tầng 2 chỉ tính từ lịch sử trước sự kiện này.
                 if len(state.login_hours) >= 2:
                     avg_hour_so_far = sum(state.login_hours) / len(state.login_hours)
                     stddev_hour_so_far = statistics.pstdev(state.login_hours)

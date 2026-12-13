@@ -1,8 +1,3 @@
-"""Huấn luyện Isolation Forest, LOF và Autoencoder cho mô hình địa lý-thời gian.
-
-Chia train/test theo thời gian riêng cho từng tài khoản (70% đầu/30% cuối). Chi tiết: docs/ml-evaluation.md.
-"""
-
 from __future__ import annotations
 
 import json
@@ -24,7 +19,7 @@ DATA_PATH = os.path.join(os.path.dirname(__file__), "data", "features.csv")
 ARTIFACTS_DIR = os.path.join(os.path.dirname(__file__), "artifacts")
 TRAIN_RATIO = 0.7
 RANDOM_STATE = 42
-COLD_START_MIN_SUCCESSES = 5  # xem bảng `cold_start_fpr` trong meta.json
+COLD_START_MIN_SUCCESSES = 5
 CALIBRATION_FOLDS = 5
 _HISTORY_BUCKETS = ((0, 0), (1, 1), (2, 2), (3, 4), (5, 9), (10, 19), (20, 10**9))
 
@@ -34,24 +29,22 @@ def _fit_isolation_forest(X_scaled: np.ndarray, contamination: float) -> Isolati
 
 
 def _out_of_fold_margins(train_df: pd.DataFrame, contamination: float) -> np.ndarray:
-    """Biên độ (điểm bất thường − ngưỡng) của từng dòng train, chấm bởi mô hình 5-fold không học dòng đó."""
+    """Chấm bởi mô hình 5-fold không học dòng đó."""
     margins = np.zeros(len(train_df))
     for fit_idx, held_idx in KFold(CALIBRATION_FOLDS, shuffle=True, random_state=RANDOM_STATE).split(train_df):
         scaler = StandardScaler().fit(train_df.iloc[fit_idx][FEATURE_NAMES].values)
         forest = _fit_isolation_forest(scaler.transform(train_df.iloc[fit_idx][FEATURE_NAMES].values), contamination)
         held = scaler.transform(train_df.iloc[held_idx][FEATURE_NAMES].values)
-        margins[held_idx] = -forest.score_samples(held) + forest.offset_  # > 0 khi mô hình gắn cờ bất thường
+        margins[held_idx] = -forest.score_samples(held) + forest.offset_
     return margins
 
 
 def fit_geo_slope(margins: np.ndarray, is_anomaly: np.ndarray) -> float:
-    """Độ dốc của P(bất thường | biên độ) bằng hồi quy logistic 1 biến (Platt); mốc neo đặt lúc chấm."""
     model = LogisticRegression(C=1e6, max_iter=1000).fit(margins.reshape(-1, 1), is_anomaly.astype(int))
     return float(model.coef_[0][0])
 
 
 def cold_start_fpr(forest: IsolationForest, scaler: StandardScaler, df: pd.DataFrame) -> list[dict]:
-    """Tỉ lệ đăng nhập bình thường bị gắn cờ theo số lần thành công trước đó, dùng để chọn `COLD_START_MIN_SUCCESSES`."""
     flagged = forest.predict(scaler.transform(df[FEATURE_NAMES].values)) == -1
     normal = df["is_anomaly"].values == 0
     count = df["successful_login_count_so_far"].values
@@ -64,7 +57,7 @@ def cold_start_fpr(forest: IsolationForest, scaler: StandardScaler, df: pd.DataF
 
 
 def time_based_split_per_user(df: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:
-    """70% đầu / 30% cuối theo thời gian cho từng user; không dùng train_test_split vì nó xáo trộn."""
+    """Không dùng train_test_split vì nó xáo trộn thứ tự thời gian."""
     train_parts, test_parts = [], []
     for _, group in df.groupby("username"):
         group = group.sort_values("created_at")
@@ -86,7 +79,7 @@ def main() -> None:
 
     scaler = StandardScaler()
     X_train_scaled = scaler.fit_transform(X_train)
-    _ = scaler.transform(X_test)  # chỉ kiểm tra shape, dùng thật ở evaluate.py
+    _ = scaler.transform(X_test)
 
     normal_mask = train_df["is_anomaly"].values == 0
     X_train_normal_scaled = X_train_scaled[normal_mask]
@@ -95,22 +88,18 @@ def main() -> None:
 
     models = {}
 
-    # Isolation Forest học trên toàn bộ train
     iso_forest = _fit_isolation_forest(X_train_scaled, contamination)
     models["isolation_forest"] = iso_forest
 
-    # độ dốc xác suất và bảng báo nhầm theo lịch sử (chấm ngoài mẫu)
     gated = train_df["successful_login_count_so_far"].values >= COLD_START_MIN_SUCCESSES
     margins = _out_of_fold_margins(train_df, contamination)
     geo_slope = fit_geo_slope(margins[gated], train_df["is_anomaly"].values[gated])
     history_fpr = cold_start_fpr(iso_forest, scaler, df)
 
-    # LOF (novelty=True) chỉ học trên phần sạch
     lof = LocalOutlierFactor(n_neighbors=20, novelty=True, contamination=contamination)
     lof.fit(X_train_normal_scaled)
     models["local_outlier_factor"] = lof
 
-    # Autoencoder chỉ học tái tạo dữ liệu sạch
     n_features = X_train_scaled.shape[1]
     bottleneck = max(2, n_features // 3)
     autoencoder = MLPRegressor(
@@ -140,7 +129,6 @@ def main() -> None:
         "test_rows": len(test_df),
         "train_anomaly_rows": int(train_df["is_anomaly"].sum()),
         "test_anomaly_rows": int(test_df["is_anomaly"].sum()),
-        # Thống kê thô của train để giải thích lúc chấm: chỉ ra đặc trưng lệch nhiều nhất so với bình thường.
         "feature_mean": X_train.mean(axis=0).tolist(),
         "feature_std": X_train.std(axis=0).tolist(),
         "cold_start_min_successes": COLD_START_MIN_SUCCESSES,
@@ -160,8 +148,8 @@ def main() -> None:
     print(f"Đã lưu 3 mô hình + scaler + meta vào {os.path.abspath(ARTIFACTS_DIR)}")
     print(f"contamination ước tính từ train set: {contamination:.3f}")
     print(f"Ngưỡng reconstruction error (autoencoder): {autoencoder_threshold:.4f}")
-    print(f"MR22 — độ dốc xác suất ml_geo: {geo_slope:.2f} (học trên {int(gated.sum())} dòng train đủ {COLD_START_MIN_SUCCESSES} lần thành công)")
-    print("MR22 — tỉ lệ đăng nhập BÌNH THƯỜNG bị mô hình gắn cờ, theo số lần thành công trước đó (toàn bộ dữ liệu):")
+    print(f"độ dốc xác suất ml_geo: {geo_slope:.2f} (học trên {int(gated.sum())} dòng train đủ {COLD_START_MIN_SUCCESSES} lần thành công)")
+    print("tỉ lệ đăng nhập BÌNH THƯỜNG bị mô hình gắn cờ, theo số lần thành công trước đó (toàn bộ dữ liệu):")
     for row in history_fpr:
         print(f"  {row['successes_before']:>6} lần: {row['flagged_share']:6.1%} của {row['normal_logins']} lần đăng nhập")
 

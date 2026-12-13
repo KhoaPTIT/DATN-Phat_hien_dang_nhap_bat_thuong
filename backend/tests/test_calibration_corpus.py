@@ -1,8 +1,3 @@
-"""Bộ dữ liệu hiệu chỉnh: tái lập theo seed, tách bộ không giao nhau, nhãn đúng và chạy trọn qua pipeline thật.
-
-Cần GeoLite2 trong backend/geoip/, thiếu thì bỏ qua.
-"""
-
 import pytest
 
 from app.detection.geoip import lookup_asn, lookup_ip
@@ -26,7 +21,7 @@ def test_every_family_is_reproducible_from_its_seed_and_varies_between_seeds(poo
 
 def test_calibration_and_evaluation_seeds_never_overlap_and_each_family_has_enough_variants(pools):
     assert not set(SPLIT_SEEDS["calibration"]) & set(SPLIT_SEEDS["evaluation"])
-    assert VARIANTS_PER_FAMILY >= 30  # điều kiện "xong"
+    assert VARIANTS_PER_FAMILY >= 30
     calibration = generate("calibration", pools)
     evaluation = generate("evaluation", pools)
     assert len(calibration) == len(evaluation) == len(FAMILIES) * VARIANTS_PER_FAMILY
@@ -39,7 +34,7 @@ def test_labels_attack_variants_have_attacker_steps_benign_variants_have_none(po
     for variant in generate("calibration", pools, per_family=5):
         malicious = [s for s in variant.steps if s.malicious]
         assert (len(malicious) > 0) == (variant.kind == "attack"), variant.id
-        assert all(not h.malicious and h.success for h in variant.history)  # lịch sử = thói quen của chính chủ
+        assert all(not h.malicious and h.success for h in variant.history)
         assert all(s.username in variant.accounts or s.username.startswith("ghost_") for s in variant.steps)
         assert [s.offset_s for s in variant.steps] == sorted(s.offset_s for s in variant.steps)
 
@@ -57,7 +52,6 @@ def test_pool_ips_are_real_and_geolocate_as_recorded(pools):
 
 
 def test_business_travel_never_moves_faster_than_a_plane(pools):
-    """Ca đi công tác hợp lệ không được vượt ngưỡng di chuyển bất khả thi (900 km/h)."""
     from app.utils.geo import haversine_distance
 
     for seed in range(30):
@@ -73,11 +67,10 @@ def test_one_variant_runs_through_the_real_pipeline_and_records_raw_evidence(poo
     from app.detection import hybrid_runtime
     from ml.corpus import run
 
-    # _init_worker/_run_variant gán biến module; đăng ký trước để monkeypatch trả lại sau test.
     monkeypatch.setattr(pipeline, "SessionLocal", pipeline.SessionLocal)
     monkeypatch.setattr(rate_counter, "redis_client", rate_counter.redis_client)
     monkeypatch.setattr(hybrid_runtime.HybridEngine, "evaluate", hybrid_runtime.HybridEngine.evaluate)
-    monkeypatch.setattr(hybrid_runtime, "_engine", hybrid_runtime._engine)  # _init_worker dựng engine riêng
+    monkeypatch.setattr(hybrid_runtime, "_engine", hybrid_runtime._engine)
     try:
         run._init_worker()
     except RuntimeError as exc:
@@ -91,7 +84,7 @@ def test_one_variant_runs_through_the_real_pipeline_and_records_raw_evidence(poo
     assert last["malicious"] and last["success"] and last["action"] in ("alert", "step_up", "lock")
     assert any(h[0] == "success_after_failures" for h in last["hits"])
     assert {"ml", "ml_geo", "hits", "forced_by", "score"} <= set(last)
-    assert record["alerts"] == 1  # một sự cố
+    assert record["alerts"] == 1
     summary = run.summarize([record])
     assert summary["success_after_failures"]["detected"] == 1.0
 
@@ -101,7 +94,7 @@ def test_mr27_families_stay_in_the_region_or_pattern_they_claim(pools):
 
     for seed in range(10):
         local = build_variant("distributed_botnet_local", seed, pools)
-        assert {s.ip.pool for s in local.steps} <= set(VN_POOLS) and len({s.ip.ip for s in local.steps}) >= 5  # cùng khu vực, nhiều IP
+        assert {s.ip.pool for s in local.steps} <= set(VN_POOLS) and len({s.ip.ip for s in local.steps}) >= 5
         burst = build_variant("login_burst", seed, pools)
         assert all(s.success and s.malicious for s in burst.steps) and 5 <= len(burst.steps) <= 20
         relogin = build_variant("relogin", seed, pools)
@@ -113,10 +106,10 @@ def test_mr27_families_stay_in_the_region_or_pattern_they_claim(pools):
 def test_mr28_families_model_otp_rounds_preexisting_locks_and_shared_ips(pools):
     for seed in range(10):
         guess = build_variant("otp_guessing", seed, pools)
-        assert sum(s.kind == "otp_fail" for s in guess.steps) % 5 == 0 and guess.steps[-1].kind == "login"  # mỗi mã hết lượt sau 5 lần
+        assert sum(s.kind == "otp_fail" for s in guess.steps) % 5 == 0 and guess.steps[-1].kind == "login"
         hammer = build_variant("locked_hammering", seed, pools)
         (lock,) = hammer.locks
-        assert lock.kind == "username" and any(s.offset_s > lock.until_s for s in hammer.steps)  # còn thử sau khi khoá hết hạn
+        assert lock.kind == "username" and any(s.offset_s > lock.until_s for s in hammer.steps)
         owner = build_variant("locked_owner", seed, pools)
         assert owner.kind == "benign" and owner.steps[-1].offset_s > owner.locks[0].until_s and len(owner.steps) - 1 <= 8
         typo = build_variant("otp_typo", seed, pools)
@@ -126,9 +119,6 @@ def test_mr28_families_model_otp_rounds_preexisting_locks_and_shared_ips(pools):
 
 
 def test_the_corpus_runner_reproduces_the_login_door_for_locks_and_otp_failures(pools, monkeypatch):
-    """Lần thử vào tài khoản đang khoá bị cửa `/login` từ chối và được đếm; hết khoá thì `blocked_retry` chấm.
-    Lần gửi sai OTP được đếm như `POST /login/verify-otp`.
-    """
     import app.detection.pipeline as pipeline
     import app.detection.rate_counter as rate_counter
     from app.detection import hybrid_runtime
@@ -153,7 +143,7 @@ def test_the_corpus_runner_reproduces_the_login_door_for_locks_and_otp_failures(
     owner = run._run_variant(("locked_owner", 0))
     assert not any(h[0] == "blocked_retry" for s in owner["steps"] if run.scored(s) for h in s["hits"])
 
-    guess = run._run_variant(("otp_guessing", 1))  # 4 lượt × 5 mã sai
+    guess = run._run_variant(("otp_guessing", 1))
     assert sum(s["kind"] == "otp_fail" for s in guess["steps"]) == 20
     last = [s for s in guess["steps"] if run.scored(s)][-1]
     assert any(h[0] == "otp_guessing" for h in last["hits"]) and last["action"] == "lock"
@@ -165,7 +155,7 @@ def test_mr29_families_hide_behind_rented_or_vpn_infrastructure(pools):
 
     datacenter = CidrSet([line.strip() for line in (THREAT_INTEL_DIR / "datacenter_cidrs.txt").read_text(encoding="utf-8").splitlines()
                           if line.strip() and not line.startswith("#")])
-    assert all(info.country == "VN" and info.ip in datacenter for info in pools["datacenter_vn"])  # VPS đặt ở Việt Nam, đúng danh sách
+    assert all(info.country == "VN" and info.ip in datacenter for info in pools["datacenter_vn"])
     for seed in range(10):
         takeover = build_variant("vn_vps_takeover", seed, pools)
         assert {s.ip.pool for s in takeover.steps} == {"datacenter_vn"} and takeover.steps[-1].success
@@ -173,4 +163,3 @@ def test_mr29_families_hide_behind_rented_or_vpn_infrastructure(pools):
         assert typo.kind == "benign" and not typo.steps[0].success and {s.user_agent for s in typo.steps} <= {h.user_agent for h in typo.history}
         new_phone = build_variant("vpn_new_device", seed, pools)
         assert not {s.user_agent for s in new_phone.steps} & {h.user_agent for h in new_phone.history}
-

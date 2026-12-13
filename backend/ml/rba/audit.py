@@ -1,10 +1,3 @@
-"""Kiểm định dấu vân tay của kẻ tấn công mô phỏng: mô hình có tách được đăng nhập giả khỏi đăng nhập hợp lệ
-chỉ nhờ cách mô phỏng hay không.
-
-Đo AUC/recall của bộ phân loại theo từng nhóm đặc trưng; nhóm có AUC ≈ 0,5 là không để lại dấu vân tay.
-Kết quả kiểm định: docs/ml-evaluation-v2.md.
-"""
-
 from __future__ import annotations
 
 import sys
@@ -24,7 +17,6 @@ _PARAMS = {"objective": "binary", "learning_rate": 0.1, "num_leaves": 15, "min_d
 
 
 def separability(pos: pd.DataFrame, neg: pd.DataFrame, features: list[str], seed: int, rounds: int = 120, fpr: float = 0.01) -> dict:
-    """AUC, recall tại FPR `fpr` và 3 đặc trưng quan trọng nhất khi tách `pos` khỏi `neg`, chấm trên user giữ lại."""
     users = np.unique(np.r_[pos["user_id"].to_numpy(), neg["user_id"].to_numpy()])
     rng = np.random.default_rng(seed)
     train_users = set(rng.choice(users, int(0.7 * len(users)), replace=False))
@@ -44,13 +36,9 @@ def separability(pos: pd.DataFrame, neg: pd.DataFrame, features: list[str], seed
 
 
 def audit(df: pd.DataFrame, attackers: pd.DataFrame, partitions: tuple[str, ...], negatives: int = 150_000, seed: int = 0, condition: str | None = None) -> dict:
-    """Bảng AUC/recall theo kiểu kẻ tấn công × nhóm đặc trưng.
-
-    `condition`: tên cột 0/1, chỉ so các đăng nhập có cột đó = 1 ở cả hai phía.
-    """
     legit = df[
         df["partition"].isin(partitions) & ~df["in_warmup"] & (df["cur_success"] == 1) & ~df["is_attack_ip"] & ~df["is_ato"]
-        & (df["u_n_success"] >= 1)  # kẻ tấn công mô phỏng chỉ nhắm tài khoản đã có lịch sử
+        & (df["u_n_success"] >= 1)
     ]
     if condition:
         legit, attackers = legit[legit[condition] == 1], attackers[attackers[condition] == 1]
@@ -81,9 +69,6 @@ def top_markdown(top: dict) -> str:
 
 
 def main() -> int:
-    """`test`: bộ đánh giá. `trainval`: kiểm định riêng từng giai đoạn train, val; gộp chung sẽ làm lệch tỉ lệ
-    giai đoạn giữa dương và âm tính và tạo dấu vân tay giả. `conditional`: so riêng với đăng nhập hợp lệ dùng IP mới.
-    """
     which = "trainval" if "trainval" in sys.argv else "test"
     condition = "new_ip" if "conditional" in sys.argv else None
     df = eval_tasks.add_population_weights(eval_tasks.load_model_table())
@@ -94,8 +79,8 @@ def main() -> int:
         runs = [(period, both[both["period"] == period], (period,)) for period in ("train", "val")]
     for name, attackers, partitions in runs:
         result = audit(df, attackers, partitions, condition=condition)
-        note = " — CÓ ĐIỀU KIỆN: chỉ so với đăng nhập hợp lệ cũng dùng IP mới" if condition else ""
-        print(f"Kiểm định dấu vân tay — giai đoạn {name}{note} (tách đăng nhập giả khỏi đăng nhập thật, user chưa dùng khi học):\n")
+        note = ", CÓ ĐIỀU KIỆN: chỉ so với đăng nhập hợp lệ cũng dùng IP mới" if condition else ""
+        print(f"Kiểm định dấu vân tay, giai đoạn {name}{note} (tách đăng nhập giả khỏi đăng nhập thật, user chưa dùng khi học):\n")
         print("ROC-AUC (≈ 0,5 = không tách được):\n")
         print(to_markdown(result["auc"]))
         print("\nRecall khi báo nhầm 1% đăng nhập hợp lệ (≈ 1% = không tách được):\n")

@@ -1,5 +1,3 @@
-"""Đo chất lượng giải thích trên dữ liệu tổng hợp nhỏ."""
-
 import numpy as np
 import pandas as pd
 import pytest
@@ -17,7 +15,6 @@ PARAMS = {"num_threads": 2, "num_leaves": 15, "min_data_in_leaf": 20}
 
 
 def make_frame(n=14000, seed=0):
-    """IP tấn công (tín hiệu ở ip_distinct_users_24h, rare_asn) và 40 ATO ở giai đoạn test."""
     df = make_table(n, seed)
     rng = np.random.default_rng(seed + 1)
     df["ts"] = pd.Timestamp("2020-03-01") + pd.to_timedelta(rng.integers(0, 320 * 24 * 3600, n), unit="s")
@@ -34,7 +31,6 @@ def make_frame(n=14000, seed=0):
 
 
 def make_attackers(df, partitions, n, seed):
-    """Đăng nhập hợp lệ có lịch sử với IP mới rất lạ."""
     rng = np.random.default_rng(seed)
     base = df[df["partition"].isin(partitions) & (df["cur_success"] == 1) & ~df["is_attack_ip"] & ~df["is_ato"] & (df["u_n_success"] >= 1)]
     rows = base.sample(n, random_state=seed).copy()
@@ -68,18 +64,18 @@ def test_neutralize_resets_only_the_chosen_concepts_and_keeps_llr_sum_consistent
     df = make_table(200)
     reference = Ex.ExplainReference.fit(df)
     frame = df.head(4).copy()
-    frame.loc[frame.index[3], "llr_sum"] = np.nan  # tài khoản không tồn tại: đặc trưng theo user thiếu
+    frame.loc[frame.index[3], "llr_sum"] = np.nan
     out = Ev.neutralize(frame, [["quoc_gia"], [], ["nha_mang", "ip"], ["quoc_gia"]], reference)
 
     country = Ex.CONCEPTS["quoc_gia"]
     assert np.allclose(out.loc[frame.index[0], country], [reference.typical[f] for f in country])
-    assert (out.loc[frame.index[1], FEATURE_NAMES] == frame.loc[frame.index[1], FEATURE_NAMES]).all()  # tập rỗng: giữ nguyên, kể cả llr_sum
+    assert (out.loc[frame.index[1], FEATURE_NAMES] == frame.loc[frame.index[1], FEATURE_NAMES]).all()
     untouched = [f for f in FEATURE_NAMES if Ex.CONCEPT_OF[f] not in ("quoc_gia", "tong_the")]
-    assert (out.loc[frame.index[0], untouched] == frame.loc[frame.index[0], untouched]).all()  # yếu tố khác không đổi
+    assert (out.loc[frame.index[0], untouched] == frame.loc[frame.index[0], untouched]).all()
     parts = [f"llr_{a}" for a in ("ip", "country", "asn", "ua", "browser", "os", "device")]
-    assert out.loc[frame.index[0], "llr_sum"] == pytest.approx(out.loc[frame.index[0], parts].sum())  # llr_sum tính lại từ các llr_* đã xoá
-    assert np.isnan(out.loc[frame.index[3], "llr_sum"])  # thiếu thì vẫn thiếu
-    assert frame.loc[frame.index[0], "rare_country"] != out.loc[frame.index[0], "rare_country"]  # bảng gốc không bị sửa tại chỗ
+    assert out.loc[frame.index[0], "llr_sum"] == pytest.approx(out.loc[frame.index[0], parts].sum())
+    assert np.isnan(out.loc[frame.index[3], "llr_sum"])
+    assert frame.loc[frame.index[0], "rare_country"] != out.loc[frame.index[0], "rare_country"]
     assert out.loc[frame.index[2], "new_asn"] == reference.typical["new_asn"] and out.loc[frame.index[2], "new_ip"] == reference.typical["new_ip"]
 
 
@@ -96,10 +92,10 @@ def test_deleting_the_named_factors_removes_the_alert_and_keeping_only_them_pres
             for key in ("necessity_k", "necessity_1", "sufficiency_k", "retention_k"):
                 assert set(r[key]) == {"explanation", "random", "global"} and all(0.0 <= v <= 1.0 for v in r[key].values())
             assert r["necessity_k"]["explanation"] >= 0.9, (name, r["component"], r["necessity_k"])
-            assert r["necessity_k"]["explanation"] > r["necessity_k"]["random"]  # hơn xoá ngẫu nhiên
-            assert r["sufficiency_k"]["explanation"] > r["sufficiency_k"]["random"] + 0.2  # giữ lại đúng yếu tố nêu ra thì cảnh báo còn
+            assert r["necessity_k"]["explanation"] > r["necessity_k"]["random"]
+            assert r["sufficiency_k"]["explanation"] > r["sufficiency_k"]["random"] + 0.2
             assert r["drop_k"]["explanation"] > r["drop_k"]["random"] > 0
-            assert r["retention_k"]["explanation"] > r["retention_k"]["random"] and r["retention_k"]["explanation"] > 0.4  # chỉ giữ yếu tố nêu ra vẫn còn phần lớn điểm
+            assert r["retention_k"]["explanation"] > r["retention_k"]["random"] and r["retention_k"]["explanation"] > 0.4
             assert 0 < r["mean_factors"] <= Ex.TOP_N
 
 
@@ -110,7 +106,7 @@ def test_an_empty_explanation_changes_nothing_so_it_can_never_pass_the_test(worl
     for r in Ev.deletion_test(world.explainer, flagged, empty):
         assert r["empty"] == r["n"] and r["mean_factors"] == 0
         assert r["necessity_k"]["explanation"] == 0.0 and r["sufficiency_k"]["explanation"] == 0.0 and r["drop_k"]["explanation"] == pytest.approx(0.0)
-        assert r["retention_k"]["explanation"] < 0.7  # xoá hết: điểm tụt về mức của đăng nhập bình thường
+        assert r["retention_k"]["explanation"] < 0.7
 
 
 def test_component_score_ignores_the_gate_and_matches_the_hybrid_when_the_component_wins(world):
@@ -132,10 +128,10 @@ def test_global_shap_table_puts_the_planted_signal_first_and_shares_sum_to_one(w
     result = Ev.run_global(world, sample=2000)
     assert set(result) == {"ip_tan_cong", "chiem_tai_khoan"}
     ip_table = result["ip_tan_cong"]
-    assert ip_table[0]["concept"] in {"hoat_dong_ip", "nha_mang"}  # tín hiệu đã cài
+    assert ip_table[0]["concept"] in {"hoat_dong_ip", "nha_mang"}
     assert sum(r["share"] for r in ip_table) == pytest.approx(1.0)
     assert [r["mean_abs"] for r in ip_table] == sorted((r["mean_abs"] for r in ip_table), reverse=True)
-    assert result["chiem_tai_khoan"][0]["concept"] == "ip"  # kẻ tấn công mô phỏng có IP mới rất lạ
+    assert result["chiem_tai_khoan"][0]["concept"] == "ip"
     assert all(0.0 <= r["pushes_up"] <= 1.0 for table in result.values() for r in table)
 
 
@@ -158,7 +154,7 @@ def test_examples_carry_the_accounts_usual_values_when_context_exists(world, mon
     monkeypatch.setattr(Ev, "contexts_for", lambda frame: [None] * len(frame))
     plain = Ev.run_examples(world, per_set=2)
     assert not any(r["has_context"] for r in plain) and all(r["with_context"] == r["no_context"] for r in plain)
-    assert "| — |" in Ev.examples_markdown(plain)
+    assert "| - |" in Ev.examples_markdown(plain)
 
 
 def test_contexts_are_built_from_the_raw_history_and_skipped_for_huge_or_missing_users(tmp_path, monkeypatch):
@@ -166,10 +162,10 @@ def test_contexts_are_built_from_the_raw_history_and_skipped_for_huge_or_missing
         return dict(row_id=row_id, ts=pd.Timestamp("2020-06-01") + pd.Timedelta(days=day), user_id=user, ip="1.1.1.1", asn=asn, country=country, ua="ua",
                     browser=browser, os=os_, device_type=device, success=success)
 
-    events = [record(i, 1, i) for i in range(1, 7)]  # user 1: sáu lần thành công ở VN
-    events.append(record(100, 1, 10, country="RU", asn=200, browser="Firefox 80.0", os_="Linux", device="mobile"))  # lần đang xét
-    events += [record(200 + i, 2, i) for i in range(12)]  # 12 sự kiện, vượt giới hạn (8)
-    events += [record(300 + i, Ev.RBA_CATCHALL_USER_ID, i) for i in range(3)]  # "tài khoản không tồn tại"
+    events = [record(i, 1, i) for i in range(1, 7)]
+    events.append(record(100, 1, 10, country="RU", asn=200, browser="Firefox 80.0", os_="Linux", device="mobile"))
+    events += [record(200 + i, 2, i) for i in range(12)]
+    events += [record(300 + i, Ev.RBA_CATCHALL_USER_ID, i) for i in range(3)]
     path = tmp_path / "rba_full.parquet"
     pd.DataFrame(events).astype({"asn": "Int32"}).to_parquet(path)
     monkeypatch.setattr(Ev.etl, "FULL_PARQUET", path)
@@ -180,8 +176,8 @@ def test_contexts_are_built_from_the_raw_history_and_skipped_for_huge_or_missing
     assert contexts[0].pair("country") == ("VN", "RU") and contexts[0].pair("asn") == ("AS100", "AS200")
     assert contexts[0].usual["browser"] == "Chrome" and contexts[0].today["os"] == "Linux"
     assert contexts[0].usual_gap_secs == pytest.approx(86400.0)
-    assert contexts[1] is None and contexts[3] is None  # user quá lớn; dòng không có trong file
-    assert contexts[2].usual == {} and contexts[2].today["country"] == "VN"  # chỉ có giá trị lần này
+    assert contexts[1] is None and contexts[3] is None
+    assert contexts[2].usual == {} and contexts[2].today["country"] == "VN"
 
 
 def test_precision_follows_bayes_rule_and_collapses_as_attacks_get_rarer():
@@ -221,6 +217,6 @@ def test_latency_report_is_ordered_and_explanation_is_cheaper_than_rescoring(wor
     assert 0 < result["n"] <= 25
     for key in ("total_ms", "explain_ms"):
         assert 0 < result[key]["p50"] <= result[key]["p95"] <= result[key]["p99"]
-    assert result["explain_ms"]["p50"] < result["total_ms"]["p50"] * 1.5  # giải thích không đắt hơn chấm lại ba thành phần
+    assert result["explain_ms"]["p50"] < result["total_ms"]["p50"] * 1.5
     text = Ev.latency_markdown(result)
     assert "| p50 | p95 | p99 |" in text and "toàn bộ" in text and "chỉ phần giải thích" in text

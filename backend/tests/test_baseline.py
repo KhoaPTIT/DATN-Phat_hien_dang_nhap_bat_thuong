@@ -1,5 +1,3 @@
-"""Baseline hành vi tài khoản và chế độ học."""
-
 from datetime import datetime, timedelta, timezone
 
 from app.detection.baseline import (
@@ -59,7 +57,6 @@ def test_update_baseline_computes_avg_and_stddev(db_session):
     user = _make_user(db_session)
     now = datetime.now(timezone.utc)
 
-    # 9h, 9h30, 10h -> mean ~9.5h, stddev nhỏ
     for i, hour in enumerate([9.0, 9.5, 10.0]):
         ts = now.replace(hour=int(hour), minute=int((hour % 1) * 60), second=0, microsecond=0) - timedelta(days=i)
         event = LoginEvent(
@@ -85,24 +82,21 @@ def test_update_baseline_computes_avg_and_stddev(db_session):
 
 
 def test_update_baseline_survives_a_concurrent_first_login(db_session, monkeypatch):
-    """Hai lần thành công đầu tiên của cùng tài khoản đến đồng thời: không được lỗi trùng khoá chính
-    mà phải dùng lại và cộng tiếp dòng đã có.
-    """
     from sqlalchemy import false
 
     user_id = _make_user(db_session).id
     first_login = datetime.now(timezone.utc) - timedelta(minutes=5)
-    db_session.add(UserBaseline(user_id=user_id, successful_login_count=1, first_login_at=first_login))  # dòng của request kia
+    db_session.add(UserBaseline(user_id=user_id, successful_login_count=1, first_login_at=first_login))
     db_session.commit()
-    db_session.expunge_all()  # phiên của request này chưa từng thấy dòng đó
+    db_session.expunge_all()
 
     real_query, lookups = db_session.query, []
 
     def first_lookup_misses(*entities):
         query = real_query(*entities)
-        if len(entities) == 1 and entities[0] is UserBaseline and not lookups:  # `is` vì `==` trên cột SQLAlchemy dựng biểu thức SQL
+        if len(entities) == 1 and entities[0] is UserBaseline and not lookups:
             lookups.append(1)
-            return query.filter(false())  # lần đọc đầu chưa thấy dòng vừa được ghi
+            return query.filter(false())
         return query
 
     monkeypatch.setattr(db_session, "query", first_lookup_misses)
@@ -114,21 +108,21 @@ def test_update_baseline_survives_a_concurrent_first_login(db_session, monkeypat
     baseline = update_baseline_after_successful_login(db_session, user, event)
     db_session.commit()
     assert lookups == [1]
-    assert baseline.successful_login_count == 2  # dùng lại dòng cũ, không tạo trùng
+    assert baseline.successful_login_count == 2
     assert db_session.query(UserBaseline).count() == 1
 
 
 def test_known_device_and_location_round_trip(db_session):
     user = _make_user(db_session)
 
-    assert is_known_device(db_session, user.id, "fp-abc") is False  # chưa từng ghi nhận
-    assert is_known_device(db_session, user.id, None) is True  # thiếu fingerprint thì coi như không lạ
+    assert is_known_device(db_session, user.id, "fp-abc") is False
+    assert is_known_device(db_session, user.id, None) is True
 
     record_known_device_if_new(db_session, user, "fp-abc", "UA-test")
     db_session.commit()
-    assert is_known_device(db_session, user.id, "fp-abc") is True  # đã ghi nhận -> giờ là thiết bị quen
+    assert is_known_device(db_session, user.id, "fp-abc") is True
 
-    assert is_known_location(db_session, user.id, "VN", "Hanoi") is False  # chưa từng ghi nhận
+    assert is_known_location(db_session, user.id, "VN", "Hanoi") is False
     record_known_location_if_new(db_session, user, "VN", "Hanoi")
     db_session.commit()
     assert is_known_location(db_session, user.id, "VN", "Hanoi") is True

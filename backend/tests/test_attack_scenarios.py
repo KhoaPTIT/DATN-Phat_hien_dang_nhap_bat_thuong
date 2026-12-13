@@ -1,5 +1,3 @@
-"""Mỗi ScenarioSpec phải vượt đúng ngưỡng luật nó nhắm tới, đối chiếu trực tiếp với REGISTRY."""
-
 import random
 
 import pytest
@@ -35,14 +33,12 @@ def test_slow_password_spray_beats_its_own_rule_but_not_credential_stuffing(spec
     attempts = s.attack_attempts
     distinct_users = {a.username for a in attempts}
     ips = {a.ip for a in attempts}
-    assert len(ips) == 1  # 1 IP: rải mật khẩu, không phải botnet
+    assert len(ips) == 1
     assert len(distinct_users) >= _param("password_spray_slow", "min_users")
     span = max(a.offset_s for a in attempts) - min(a.offset_s for a in attempts)
     assert span <= _param("password_spray_slow", "window_s")
     fails_per_user = sum(1 for a in attempts if not a.success) / len(distinct_users)
     assert fails_per_user <= _param("password_spray_slow", "max_fails_per_user")
-    # Không chạm ngưỡng credential_stuffing: các lần thử cách nhau > 300 giây
-    # nên mỗi cửa sổ chỉ chứa tối đa 1 lần.
     min_gap = min(b.offset_s - a.offset_s for a, b in zip(attempts, attempts[1:]))
     assert min_gap > _param("credential_stuffing", "window_s")
 
@@ -69,7 +65,7 @@ def test_same_country_proxy_uses_a_different_ip_and_asn_but_the_same_country_as_
     home_geo, proxy_geo = lookup_ip(baseline_ip), lookup_ip(attack_ip)
     home_asn, proxy_asn = lookup_asn(baseline_ip), lookup_asn(attack_ip)
     assert home_geo.country == proxy_geo.country
-    assert home_asn.asn != proxy_asn.asn  # khác nhà mạng, mới với lịch sử
+    assert home_asn.asn != proxy_asn.asn
 
 
 def test_ua_rotation_beats_its_own_rule(specs):
@@ -106,7 +102,7 @@ def test_account_enumeration_beats_its_own_rule_with_nonexistent_usernames_only(
     attempts = s.attack_attempts
     distinct = {a.username for a in attempts}
     assert len(distinct) >= _param("username_enumeration", "min_usernames")
-    assert distinct.isdisjoint(s.victim_usernames)  # không trùng tài khoản có thật nào
+    assert distinct.isdisjoint(s.victim_usernames)
     assert all(not a.success for a in attempts)
     span = max(a.offset_s for a in attempts) - min(a.offset_s for a in attempts)
     assert span <= _param("username_enumeration", "window_s")
@@ -119,7 +115,7 @@ def test_large_scale_credential_stuffing_beats_its_own_rule(specs):
     assert sum(1 for a in attempts if not a.success) >= _param("credential_stuffing", "min_fails")
     span = max(a.offset_s for a in attempts) - min(a.offset_s for a in attempts)
     assert span <= _param("credential_stuffing", "window_s")
-    assert all(a.username in s.victim_usernames for a in attempts)  # nhắm tài khoản có thật (khác account_enumeration)
+    assert all(a.username in s.victim_usernames for a in attempts)
 
 
 def test_impossible_travel_two_real_distant_ips_within_a_short_window(specs):

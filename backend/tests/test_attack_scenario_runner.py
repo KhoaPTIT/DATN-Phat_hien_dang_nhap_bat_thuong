@@ -1,5 +1,3 @@
-"""Kiểm tra phần tổng hợp số đo và viết báo cáo của scripts/attack_scenario_runner.py bằng ScenarioOutcome tự dựng."""
-
 from scripts.attack_scenario_runner import ScenarioOutcome, build_payload, render
 
 
@@ -14,13 +12,13 @@ def test_summary_counts_only_expected_detectable_scenarios():
     outcomes = [
         _o("a", detected=True, first_step=1, alerts=2, mechanisms=["brute_force"]),
         _o("b", detected=False),
-        _o("c", expect_detectable=False, detected=False),  # cố ý khó, không tính vào mẫu số
+        _o("c", expect_detectable=False, detected=False),
     ]
     payload = build_payload(outcomes)
     report = render(payload)
 
-    assert "1/2" in report  # 1/2 kịch bản kỳ vọng phát hiện có alert; c không tính
-    assert "kịch bản b" in report  # bị liệt kê là bỏ sót ngoài dự kiến
+    assert "1/2" in report
+    assert "kịch bản b" in report
 
 
 def test_no_unexpected_misses_renders_a_reassuring_line_not_a_warning():
@@ -28,7 +26,7 @@ def test_no_unexpected_misses_renders_a_reassuring_line_not_a_warning():
     report = render(build_payload(outcomes))
 
     assert "Không có kịch bản nào bị bỏ sót NGOÀI dự kiến" in report
-    assert "⚠️" not in report.split("## Scorecard")[0]  # không có cảnh báo giả trong phần "Kết quả chính"
+    assert "Bỏ sót NGOÀI dự kiến**" not in report.split("## Scorecard")[0]
 
 
 def test_scorecard_table_marks_detected_missed_and_intentionally_hard_differently():
@@ -39,6 +37,6 @@ def test_scorecard_table_marks_detected_missed_and_intentionally_hard_differentl
     ]
     report = render(build_payload(outcomes))
 
-    assert "| kịch bản caught | `some_rule` | ✅ | 3/10 | 4 | brute_force |" in report  # mechanisms trùng -> gộp (set)
-    assert "| kịch bản missed | `some_rule` | ❌ | — | 0 | — |" in report
-    assert "| kịch bản hard | `some_rule` | ➖ (cố ý khó) | — | 0 | — |" in report
+    assert "| kịch bản caught | `some_rule` | Có | 3/10 | 4 | brute_force |" in report
+    assert "| kịch bản missed | `some_rule` | Không | - | 0 | - |" in report
+    assert "| kịch bản hard | `some_rule` | Không (cố ý khó) | - | 0 | - |" in report

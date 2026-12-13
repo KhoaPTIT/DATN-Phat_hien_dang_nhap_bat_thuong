@@ -1,5 +1,3 @@
-"""Bộ gộp hybrid risk engine: noisy-OR, hành động tối thiểu của luật, nhóm ML và chính sách theo mật khẩu."""
-
 import math
 
 import pytest
@@ -21,7 +19,6 @@ def weights(entries: dict[str, float], default=0.05) -> RuleWeights:
 
 
 def spec(rule_id: str, min_action: str | None, category: str = "Đoán và dò mật khẩu") -> RuleSpec:
-    """Luật giả trong sổ đăng ký riêng để kiểm `min_action` mà không phụ thuộc luật thật."""
     return RuleSpec(
         id=rule_id, title=f"luật {rule_id}", category=category, severity="high", techniques=(), description="", params=(), needs=(),
         default_mode="enforce", evaluate=lambda ctx: None, min_action=min_action,
@@ -32,15 +29,14 @@ CUSTOM = {s.id: s for s in (spec("evidence_only", None), spec("forces_alert", "a
 
 
 def test_noisy_or_matches_the_hand_computed_formula():
-    assert noisy_or([0.5, 0.5]) == pytest.approx(0.75)  # 1 - 0.5*0.5
+    assert noisy_or([0.5, 0.5]) == pytest.approx(0.75)
     assert noisy_or([0.1, 0.2, 0.3]) == pytest.approx(1 - 0.9 * 0.8 * 0.7)
     assert noisy_or([]) == 0.0 and noisy_or([None, None]) == 0.0
-    assert noisy_or([None, 0.4]) == pytest.approx(0.4)  # None bị bỏ qua, khác 0.0
+    assert noisy_or([None, 0.4]) == pytest.approx(0.4)
     assert noisy_or([1.0, 0.9]) == pytest.approx(1.0)
 
 
 def test_noisy_or_decomposes_additively_in_log_space_regardless_of_order():
-    """log(1 - P) = Σ log(1 - p_i), không phụ thuộc thứ tự."""
     probs = [0.1, 0.37, 0.02, 0.6]
     total = noisy_or(probs)
     assert math.log(1 - total) == pytest.approx(sum(math.log(1 - p) for p in probs))
@@ -69,7 +65,6 @@ def test_rules_and_ml_combine_via_noisy_or_and_action_follows_the_score():
 
 
 def test_the_two_models_combine_by_max_not_noisy_or():
-    """Hai mô hình cùng thấy thiết bị/vị trí mới nên nhóm ML lấy max; mô hình thua vẫn được liệt kê."""
     result = combine_risk(ml_probability=0.3, hits=[], weights=weights({}), bands=BANDS, ml_geo_probability=0.2)
     assert result.probability == pytest.approx(0.3) and result.ml_probability == 0.3 and result.ml_geo_probability == 0.2
     assert [c.source for c in result.contributions] == ["ml", "ml_geo"] and {c.group for c in result.contributions} == {"ml"}
@@ -111,30 +106,28 @@ def test_reputation_and_other_rules_are_combined_separately_then_merged():
 
 
 def test_reputation_rules_describe_one_ip_so_the_group_takes_the_max_not_noisy_or():
-    """VPN thuê máy chủ ở trung tâm dữ liệu khớp cả `vpn_ip` lẫn `datacenter_ip`: một sự thật về IP, không phải hai."""
     result = combine_risk(ml_probability=None, hits=[hit("vpn_ip"), hit("datacenter_ip")], weights=weights({"vpn_ip": 0.2, "datacenter_ip": 0.3}), bands=BANDS)
     assert result.reputation_probability == pytest.approx(0.3) and result.score == 30
-    assert {c.source for c in result.contributions} == {"vpn_ip", "datacenter_ip"}  # bên thua vẫn được liệt kê để giải thích
+    assert {c.source for c in result.contributions} == {"vpn_ip", "datacenter_ip"}
 
 
 def test_reputation_category_constant_is_a_real_registry_category():
     assert REPUTATION_CATEGORY in CATEGORIES
     assert {rid for rid, spec in REGISTRY.items() if spec.category == REPUTATION_CATEGORY} == {
-        "tor_exit", "datacenter_ip", "vpn_ip", "blocklist_hit", "anonymizer_new_device",  # luật cùng nhóm gộp bằng max
+        "tor_exit", "datacenter_ip", "vpn_ip", "blocklist_hit", "anonymizer_new_device",
     }
 
 
 def test_two_rules_in_the_same_group_combine_via_noisy_or_not_just_the_max():
     result = combine_risk(ml_probability=None, hits=[hit("brute_force"), hit("credential_stuffing")], weights=weights({"brute_force": 0.3, "credential_stuffing": 0.3}), bands=BANDS)
-    assert result.rule_probability == pytest.approx(1 - 0.7 * 0.7) and result.rule_probability > 0.3  # nhiều hơn từng luật riêng lẻ
+    assert result.rule_probability == pytest.approx(1 - 0.7 * 0.7) and result.rule_probability > 0.3
 
 
 def test_a_rule_with_a_min_action_forces_that_action_whatever_its_weight():
-    """Trọng số 1% chỉ cho điểm 1, nhưng luật xác định vẫn phải tự cảnh báo được."""
     result = combine_risk(ml_probability=None, hits=[hit("forces_alert")], weights=weights({"forces_alert": 0.01}), bands=BANDS, registry=CUSTOM)
     assert result.action == "alert" and result.overridden_by == "forces_alert"
-    assert result.probability == pytest.approx(0.01)  # chỉ điểm hiển thị bị nâng, xác suất giữ nguyên
-    assert result.score == BANDS.alert_at  # để điểm và hành động không mâu thuẫn
+    assert result.probability == pytest.approx(0.01)
+    assert result.score == BANDS.alert_at
 
 
 def test_lock_as_a_min_action_replaces_the_old_blocklist_override():
@@ -144,7 +137,7 @@ def test_lock_as_a_min_action_replaces_the_old_blocklist_override():
 
 def test_a_min_action_never_lowers_what_the_score_already_reached():
     result = combine_risk(ml_probability=0.9, hits=[hit("forces_alert")], weights=weights({"forces_alert": 0.1}), bands=BANDS, registry=CUSTOM)
-    assert result.action == "lock" and result.overridden_by is None  # điểm 91 tự đạt lock, không do luật
+    assert result.action == "lock" and result.overridden_by is None
     assert result.score == round(100 * (1 - 0.1 * 0.9))
 
 
@@ -155,7 +148,6 @@ def test_the_heaviest_min_action_wins_when_several_rules_force():
 
 
 def test_shadow_hits_count_as_evidence_but_never_force_an_action():
-    """Shadow vẫn là bằng chứng có trọng số nhưng không ép hành động."""
     shadow = combine_risk(ml_probability=None, hits=[hit("forces_lock", mode="shadow")], weights=weights({"forces_lock": 0.3}), bands=BANDS, registry=CUSTOM)
     assert shadow.reputation_probability == pytest.approx(0.3) and shadow.score == 30 and shadow.action == "alert"
     assert shadow.overridden_by is None
@@ -167,19 +159,17 @@ def test_rules_without_a_min_action_only_ever_contribute_their_weight():
 
 
 def test_the_real_registry_ships_the_min_actions_settled_by_mr25():
-    """Mức tối thiểu của các luật thật, chốt bằng số đo báo nhầm (docs/rule-recalibration.md). Đổi mức thì sửa test này."""
     forcing = {rule_id: s.min_action for rule_id, s in REGISTRY.items() if s.min_action is not None}
     assert forcing == {
         "brute_force": "alert", "credential_stuffing": "alert", "impossible_travel": "alert",
         "success_after_failures": "step_up", "blocklist_hit": "lock",
-        "password_spray_slow": "alert",  # chỉ phạm vi IP, kèm điều kiện tỉ lệ thành công
+        "password_spray_slow": "alert",
         "otp_guessing": "lock", "blocked_retry": "step_up",
         "anonymizer_new_device": "step_up",
     }
 
 
 def test_a_hit_that_may_not_force_is_still_weighted_evidence():
-    """Lần khớp `forces=False` (phạm vi ASN) vẫn có trọng số nhưng không ép hành động."""
     wide = RuleHit("credential_stuffing", "high", "", {"scope": "asn"}, "enforce", (), False)
     narrow = RuleHit("credential_stuffing", "high", "", {"scope": "ip"}, "enforce", (), True)
     w = weights({"credential_stuffing": 0.1})
@@ -200,7 +190,6 @@ def test_a_duplicated_hit_for_the_same_rule_is_only_counted_once():
 
 
 def test_shadow_mode_hits_still_count_as_evidence():
-    """Shadow vẫn là bằng chứng có trọng số."""
     enforce = combine_risk(ml_probability=None, hits=[hit("country_hop", mode="enforce")], weights=weights({"country_hop": 0.3}), bands=BANDS)
     shadow = combine_risk(ml_probability=None, hits=[hit("country_hop", mode="shadow")], weights=weights({"country_hop": 0.3}), bands=BANDS)
     assert enforce.score == shadow.score == 30
@@ -220,14 +209,13 @@ def test_a_custom_registry_can_be_passed_in_for_rules_outside_the_default_one():
 
 
 def test_a_correct_password_is_challenged_with_an_otp_instead_of_locked_when_only_the_score_says_lock():
-    """Mật khẩu đúng mà điểm cao nhưng không có bằng chứng mạnh thì chỉ hỏi OTP."""
     locked = combine_risk(ml_probability=0.9, hits=[], weights=weights({}), bands=BANDS)
     challenged = combine_risk(ml_probability=0.9, hits=[], weights=weights({}), bands=BANDS, password_ok=True)
 
     assert locked.action == "lock" and locked.downgraded_from is None
     assert challenged.action == "step_up" and challenged.downgraded_from == "lock"
-    assert challenged.score == BANDS.lock_at - 1  # điểm hiển thị nằm trong vùng của hành động, không mâu thuẫn
-    assert challenged.probability == pytest.approx(locked.probability)  # xác suất của bằng chứng không đổi
+    assert challenged.score == BANDS.lock_at - 1
+    assert challenged.probability == pytest.approx(locked.probability)
 
 
 def test_a_correct_password_below_the_lock_band_is_left_as_it_is():
@@ -251,7 +239,6 @@ def test_a_shadow_strong_rule_does_not_keep_the_lock():
 
 
 def test_the_real_rules_that_force_a_lock_are_the_strong_evidence():
-    """Chỉ hai luật thật được ép khoá: đoán OTP liên tục và nguồn trong danh sách chặn."""
     assert sorted(rid for rid, s in REGISTRY.items() if s.min_action == "lock") == ["blocklist_hit", "otp_guessing"]
 
 
@@ -261,7 +248,6 @@ def test_a_wrong_password_scored_at_step_up_is_locked_because_there_is_no_otp_to
 
 
 def test_without_the_password_flag_no_response_policy_is_applied():
-    """Không truyền cờ mật khẩu (đo ngoại tuyến) thì giữ nguyên mức rủi ro thuần."""
     assert combine_risk(ml_probability=0.6, hits=[], weights=weights({}), bands=BANDS).action == "step_up"
     assert combine_risk(ml_probability=0.9, hits=[], weights=weights({}), bands=BANDS).action == "lock"
 

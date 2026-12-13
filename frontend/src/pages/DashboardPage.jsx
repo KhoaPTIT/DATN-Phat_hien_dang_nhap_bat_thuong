@@ -15,7 +15,7 @@ import { alertTitle } from "../services/risk";
 import { useAlertsSocket } from "../services/useAlertsSocket";
 
 const TOAST_DURATION_MS = 6000;
-// WebSocket chỉ đẩy cảnh báo, nên số liệu tổng quan được tải lại định kỳ.
+// WebSocket chỉ đẩy cảnh báo nên số liệu tổng quan được tải lại định kỳ.
 const OVERVIEW_POLL_MS = 5000;
 const WINDOWS = [
   { minutes: 15, label: "15 phút" },
@@ -24,8 +24,6 @@ const WINDOWS = [
   { minutes: 10080, label: "7 ngày" },
 ];
 
-// Dashboard quản trị. Thẻ số, biểu đồ và bản đồ dùng chung dữ liệu GET /dashboard/overview
-// theo khoảng thời gian đang chọn; khi có cảnh báo mới thì log và danh sách cảnh báo tự cập nhật.
 export default function DashboardPage() {
   const [refreshKey, setRefreshKey] = useState(0);
   const [latestAlert, setLatestAlert] = useState(null);
@@ -50,7 +48,7 @@ export default function DashboardPage() {
 
   useEffect(() => {
     let cancelled = false;
-    // Lần tải định kỳ có thể về không theo thứ tự gửi: chỉ nhận kết quả mới hơn kết quả đã hiển thị.
+    // Kết quả có thể về không theo thứ tự gửi nên chỉ nhận kết quả mới hơn.
     let sent = 0;
     let shown = 0;
     const load = () => {

@@ -1,12 +1,10 @@
-"""Vẽ phân bố giờ đăng nhập theo tài khoản để kiểm tra dữ liệu giả lập; lưu ảnh vào docs/figures/."""
-
 from __future__ import annotations
 
 import os
 
 import matplotlib
 
-matplotlib.use("Agg")  # headless, không cần màn hình
+matplotlib.use("Agg")  # Không cần màn hình
 import matplotlib.pyplot as plt
 
 from app.database import SessionLocal
@@ -31,7 +29,6 @@ def main() -> None:
         hour = created_at.hour + created_at.minute / 60
         by_user.setdefault(username, []).append(hour)
 
-    # Chỉ vẽ 6 user để biểu đồ không rối.
     sample_users = sorted(by_user.keys())[:6]
 
     fig, axes = plt.subplots(2, 3, figsize=(12, 6), sharex=True, sharey=True)
@@ -41,7 +38,7 @@ def main() -> None:
         ax.set_xlim(0, 24)
         ax.set_xticks([0, 6, 12, 18, 24])
 
-    fig.suptitle("Phân bố giờ đăng nhập theo user (dữ liệu giả lập) — mỗi user tập trung quanh 1 khung giờ riêng")
+    fig.suptitle("Phân bố giờ đăng nhập theo user (dữ liệu giả lập), mỗi user tập trung quanh 1 khung giờ riêng")
     fig.supxlabel("Giờ trong ngày")
     fig.supylabel("Số lần đăng nhập")
     fig.tight_layout()
@@ -50,7 +47,6 @@ def main() -> None:
     fig.savefig(OUTPUT_PATH, dpi=120)
     print(f"Đã lưu biểu đồ: {os.path.abspath(OUTPUT_PATH)}")
 
-    # Độ lệch chuẩn mỗi tài khoản phải nhỏ hơn nhiều so với phân bố đều trên [0, 24) (~6.93h).
     print("\nĐộ lệch chuẩn giờ đăng nhập theo user (càng nhỏ càng 'có thói quen'):")
     for username in sample_users:
         hours = by_user[username]

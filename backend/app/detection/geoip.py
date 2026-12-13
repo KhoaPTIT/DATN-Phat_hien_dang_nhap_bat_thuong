@@ -1,8 +1,3 @@
-"""Tra cứu GeoIP và ASN; mọi lỗi trả None thay vì raise.
-
-Thiếu GeoLite2-City.mmdb (docs/geoip-setup.md) thì chạy chế độ mock, chỉ nhận IP private và vài IP mẫu.
-"""
-
 from __future__ import annotations
 
 import ipaddress
@@ -21,7 +16,7 @@ _LOG_DIR = os.path.join(os.path.dirname(__file__), "..", "..", "logs")
 os.makedirs(_LOG_DIR, exist_ok=True)
 
 logger = logging.getLogger("geoip")
-if not logger.handlers:  # tránh add handler trùng khi module bị reload
+if not logger.handlers:  # Tránh thêm handler trùng khi module bị reload
     handler = logging.FileHandler(os.path.join(_LOG_DIR, "geoip_lookup_failures.log"), encoding="utf-8")
     handler.setFormatter(logging.Formatter("%(asctime)s %(message)s"))
     logger.addHandler(handler)
@@ -39,11 +34,10 @@ class GeoResult:
     longitude: float | None
 
 
-# Vài IP public mẫu để test khi chưa có file .mmdb thật.
 _MOCK_LOCATIONS: dict[str, GeoResult] = {
     "8.8.8.8": GeoResult("US", "Mountain View", 37.386, -122.0838),
     "1.1.1.1": GeoResult("AU", "Sydney", -33.8688, 151.2093),
-    "203.0.113.10": GeoResult("VN", "Hanoi", 21.03, 105.85),  # TEST-NET-3, dùng làm IP mẫu VN
+    "203.0.113.10": GeoResult("VN", "Hanoi", 21.03, 105.85),
 }
 
 _reader: Optional["geoip2.database.Reader"] = None
@@ -61,12 +55,12 @@ def _get_reader():
         try:
             _reader = geoip2.database.Reader(db_path)
             logger.info(f"Đã tải GeoLite2 database thật từ {db_path}")
-        except Exception as exc:  # noqa: BLE001 - file hỏng/không đọc được, coi như không có
+        except Exception as exc:  # noqa: BLE001
             logger.warning(f"Không mở được file GeoLite2 tại {db_path}: {exc}")
             _reader = None
     else:
         logger.warning(
-            f"Không tìm thấy file GeoLite2 tại {db_path} — dùng chế độ mock (xem docs/geoip-setup.md)"
+            f"Không tìm thấy file GeoLite2 tại {db_path}, dùng chế độ mock (xem docs/geoip-setup.md)"
         )
         _reader = None
     return _reader
@@ -78,9 +72,8 @@ def _record_failure(ip: str, reason: str) -> None:
     logger.warning(f"lookup thất bại ip={ip} reason={reason}")
 
 
-# Cache ngắn hạn cho IP lặp lại liên tiếp (vd brute force từ một địa chỉ).
 _CACHE_TTL_SECONDS = 300
-# Giới hạn số mục để kẻ xoay vòng nhiều IP không làm bộ nhớ tăng mãi.
+# Giới hạn số mục để kẻ xoay vòng IP không làm bộ nhớ tăng mãi.
 _CACHE_MAX_ENTRIES = 50_000
 
 
@@ -96,7 +89,6 @@ _lookup_cache: dict[str, tuple[float, Optional[GeoResult]]] = {}
 
 
 def lookup_ip(ip: str) -> Optional[GeoResult]:
-    """Tra vị trí theo IP (có cache TTL); lỗi trả None."""
     cached = _lookup_cache.get(ip)
     if cached is not None:
         cached_at, cached_result = cached
@@ -132,7 +124,7 @@ def _lookup_ip_uncached(ip: str) -> Optional[GeoResult]:
         except geoip2.errors.AddressNotFoundError:
             _record_failure(ip, "not found in GeoLite2 db")
             return None
-        except Exception as exc:  # noqa: BLE001 - bất kỳ lỗi thư viện nào cũng không được sập luồng login
+        except Exception as exc:  # noqa: BLE001 - lỗi thư viện không được làm sập luồng đăng nhập
             _record_failure(ip, f"geoip2 error: {exc}")
             return None
 
@@ -141,9 +133,6 @@ def _lookup_ip_uncached(ip: str) -> Optional[GeoResult]:
 
     _record_failure(ip, "mock mode: ip khong nam trong tap mau")
     return None
-
-
-# GeoLite2-ASN.mmdb là file riêng; thiếu file thì lookup_asn() trả None.
 
 
 @dataclass
@@ -177,13 +166,12 @@ def _get_asn_reader():
             logger.warning(f"Không mở được file GeoLite2-ASN tại {db_path}: {exc}")
             _asn_reader = None
     else:
-        logger.warning(f"Không tìm thấy file GeoLite2-ASN tại {db_path} — lookup_asn() dùng chế độ mock")
+        logger.warning(f"Không tìm thấy file GeoLite2-ASN tại {db_path}, lookup_asn() dùng chế độ mock")
         _asn_reader = None
     return _asn_reader
 
 
 def lookup_asn(ip: str) -> Optional[AsnResult]:
-    """Tra ASN theo IP (có cache TTL); lỗi trả None."""
     cached = _asn_cache.get(ip)
     if cached is not None:
         cached_at, cached_result = cached

@@ -9,13 +9,11 @@ const PAGE_SIZE = 15;
 
 const EMPTY_FILTERS = { username: "", success: "", action: "", is_synthetic: "" };
 
-// Tô màu dòng theo hành động đã quyết định cho lần thử.
 function rowClassName(action) {
   const level = actionLevel(action);
   return level ? `risk-row--${level}` : "";
 }
 
-// Bộ lọc trên giao diện -> query param (chuỗi rỗng = tất cả).
 function buildParams(page, filters) {
   const params = { page, page_size: PAGE_SIZE };
   if (filters.username.trim()) params.username = filters.username.trim();
@@ -25,12 +23,10 @@ function buildParams(page, filters) {
   return params;
 }
 
-// Bảng log đăng nhập (GET /login-events) có phân trang và bộ lọc.
-// `refreshKey` tăng khi có cảnh báo mới để bảng tự tải lại.
 export default function LogTablePanel({ refreshKey = 0 }) {
   const [page, setPage] = useState(1);
   const [filters, setFilters] = useState(EMPTY_FILTERS);
-  const [usernameInput, setUsernameInput] = useState(""); // chữ đang gõ, áp vào bộ lọc sau khi ngừng gõ
+  const [usernameInput, setUsernameInput] = useState("");
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -45,7 +41,7 @@ export default function LogTablePanel({ refreshKey = 0 }) {
 
   useEffect(() => {
     let cancelled = false;
-    // Chỉ hiện spinner ở lần tải đầu; các lần sau giữ bảng cũ cho tới khi có dữ liệu mới.
+    // Chỉ hiện spinner ở lần tải đầu, các lần sau giữ bảng cũ cho tới khi có dữ liệu mới.
     if (data === null) setLoading(true);
     setError(null);
 

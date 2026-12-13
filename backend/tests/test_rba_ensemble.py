@@ -1,5 +1,3 @@
-"""Hiệu chỉnh xác suất, hybrid và chọn/chuyển ngưỡng."""
-
 import numpy as np
 import pandas as pd
 import pytest
@@ -15,7 +13,7 @@ def test_ecdf_tail_is_the_weighted_share_of_legit_logins_scoring_at_least_as_hig
     probe = np.array([-3.0, -0.5, 0.0, 0.7, 2.0, 9.0])
     expected = [max(weights[scores >= s].sum() / weights.sum(), En.TAIL_FLOOR) for s in probe]
     assert np.allclose(calibrator.tail(probe), expected)
-    assert calibrator.tail(np.array([1e9]))[0] == En.TAIL_FLOOR  # cao hơn mọi đăng nhập hợp lệ -> chạm sàn
+    assert calibrator.tail(np.array([1e9]))[0] == En.TAIL_FLOOR
 
 
 def _component(name, scorer, reference, gate=None):
@@ -30,7 +28,7 @@ def test_hybrid_flags_when_any_detector_is_alarmed_and_names_the_trigger():
     hybrid = En.HybridMinTail([a, b])
     frame = pd.DataFrame({"a": [0.0, 4.5, 0.0], "b": [0.0, 0.0, 4.5]})
     scores = hybrid(frame)
-    assert scores[0] < 1 and scores[1] > 3 and scores[2] > 3  # chỉ dòng có bộ phát hiện báo động mới có điểm cao
+    assert scores[0] < 1 and scores[1] > 3 and scores[2] > 3
     assert list(hybrid.triggered_by(frame))[1:] == ["chi_a", "chi_b"]
 
 
@@ -40,7 +38,7 @@ def test_a_gated_detector_is_silent_for_rows_outside_its_gate():
     hybrid = En.HybridMinTail([gated])
     frame = pd.DataFrame({"s": [6.0, 6.0], "ok": [True, False]})
     scores = hybrid(frame)
-    assert scores[0] > 5 and scores[1] == pytest.approx(0.0)  # -log10(1) = 0
+    assert scores[0] > 5 and scores[1] == pytest.approx(0.0)
 
 
 def test_hybrid_score_grows_with_rarity_so_thresholds_transfer_across_scales():
@@ -48,7 +46,6 @@ def test_hybrid_score_grows_with_rarity_so_thresholds_transfer_across_scales():
     small_scale = _component("s", lambda f: f["x"].to_numpy(), rng.normal(0, 1, 20000))
     big_scale = _component("b", lambda f: 1000 * f["x"].to_numpy() + 50, rng.normal(0, 1, 20000) * 1000 + 50)
     frame = pd.DataFrame({"x": np.linspace(-2.5, 2.5, 50)})
-    # hai tập tham chiếu độc lập nên đuôi dao động do lấy mẫu; cùng hình dạng thì điểm phải gần nhau
     assert np.allclose(En.HybridMinTail([small_scale])(frame), En.HybridMinTail([big_scale])(frame), atol=0.3)
 
 
@@ -83,6 +80,6 @@ def test_realized_false_alert_rate_reveals_distribution_shift():
     rng = np.random.default_rng(6)
     val_neg = rng.normal(0, 1, 100_000)
     threshold = En.threshold_for_fpr(val_neg, np.ones(len(val_neg)), 0.01)
-    drifted = rng.normal(0.5, 1, 100_000)  # phân phối trôi: người hợp lệ điểm cao hơn
+    drifted = rng.normal(0.5, 1, 100_000)
     rates = En.realized_rates(drifted, np.zeros(len(drifted), dtype=bool), np.ones(len(drifted)), threshold)
     assert rates["fpr"] > 0.03 and rates["recall"] is None

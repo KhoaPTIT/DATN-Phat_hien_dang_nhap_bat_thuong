@@ -1,5 +1,3 @@
-"""Bảng log đăng nhập có phân trang và bộ lọc cho dashboard."""
-
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 
@@ -29,7 +27,7 @@ def list_login_events(
     query = db.query(LoginEvent)
 
     if username:
-        # Thoát "%" và "_" để tìm chuỗi con đúng nghĩa trong LIKE.
+        # Thoát % và _ để LIKE tìm đúng chuỗi con.
         escaped = username.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
         query = query.filter(LoginEvent.attempted_username.ilike(f"%{escaped}%", escape="\\"))
     if success is not None:
@@ -37,10 +35,9 @@ def list_login_events(
     if is_synthetic is not None:
         query = query.filter(LoginEvent.is_synthetic.is_(is_synthetic))
     if action is not None:
-        # Lọc theo hành động đã lưu vì hành động còn phụ thuộc ngưỡng riêng và luật ép.
         query = query.filter(LoginEvent.hybrid_action == action)
 
-    query = query.order_by(LoginEvent.created_at.desc(), LoginEvent.id.desc())  # id giữ thứ tự ổn định giữa các trang khi trùng thời điểm
+    query = query.order_by(LoginEvent.created_at.desc(), LoginEvent.id.desc())  # id giữ thứ tự ổn định giữa các trang
     total = query.count()
     items = query.offset((page - 1) * page_size).limit(page_size).all()
     bands = hybrid_runtime.get_engine().profile.bands

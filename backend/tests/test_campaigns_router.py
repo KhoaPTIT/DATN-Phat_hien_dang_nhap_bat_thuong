@@ -1,5 +1,3 @@
-"""Hợp đồng API của GET /campaigns và GET /campaigns/{id}, dữ liệu dựng thẳng trong DB."""
-
 from datetime import datetime, timedelta, timezone
 
 from app.models import Admin, Alert, Campaign, LoginEvent, User
@@ -58,7 +56,7 @@ def test_list_campaigns_returns_the_campaign_with_computed_targeted_accounts(db_
     item = body["items"][0]
     assert item["label"] == "Chiến dịch qua ASN 999" and item["attack_family"] == "Danh tiếng hạ tầng"
     assert item["alert_count"] == 3
-    assert item["targeted_accounts"] == 3  # alice + bob + 1 mục gộp cho tên đăng nhập không tồn tại
+    assert item["targeted_accounts"] == 3
 
 
 def test_campaign_detail_has_a_timeline_targeted_usernames_and_a_user_ip_asn_device_graph(db_session, client):

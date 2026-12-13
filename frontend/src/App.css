@@ -26,7 +26,7 @@
   font-weight: 500;
   padding: 0.35rem 0.6rem;
   border-radius: 6px;
-  white-space: nowrap; /* mỗi link tự xuống dòng nguyên cụm khi hẹp, không vỡ chữ giữa từ */
+  white-space: nowrap;
 }
 
 @media (max-width: 480px) {
@@ -36,7 +36,7 @@
 
   .app-nav__brand {
     font-size: 0.9rem;
-    flex-basis: 100%; /* thương hiệu chiếm trọn dòng đầu, các link xuống dòng dưới */
+    flex-basis: 100%;
   }
 }
 
@@ -72,7 +72,6 @@
   flex-direction: column;
 }
 
-/* Header của web app mẫu: chỉ có tên site và một link nhỏ vào khu quản trị. */
 .site-header {
   display: flex;
   align-items: center;

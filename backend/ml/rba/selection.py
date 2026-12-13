@@ -1,8 +1,3 @@
-"""Lựa chọn đặc trưng và mô hình trên bộ RBA.
-
-Phương pháp lựa chọn (loại trừ lùi theo nhóm, bootstrap ghép cặp, phủ quyết theo `late`): docs/ml-model-selection.md.
-"""
-
 from __future__ import annotations
 
 import json
@@ -29,7 +24,7 @@ ALL_GROUPS = tuple(FEATURE_GROUPS)
 ALPHA = 0.05
 MAX_ROUNDS = 2
 N_BOOT = 300
-FOREST_KWARGS = dict(n_estimators=100, max_samples=1024, sample_rows=200_000)  # như ablation, nhẹ để thử nhiều cấu hình
+FOREST_KWARGS = dict(n_estimators=100, max_samples=1024, sample_rows=200_000)
 
 METRICS: dict[str, Callable] = {
     "roc_auc": M.roc_auc,
@@ -39,7 +34,6 @@ METRICS: dict[str, Callable] = {
 
 
 def groups_features(groups: Sequence[str]) -> list[str]:
-    """Đặc trưng của các nhóm, giữ thứ tự FEATURE_NAMES."""
     wanted = {f for g in groups for f in FEATURE_GROUPS[g]}
     return [f for f in FEATURE_NAMES if f in wanted]
 
@@ -48,7 +42,7 @@ USER_RELATIVE_FEATURES = groups_features(USER_RELATIVE_GROUPS)
 
 
 def _n_features(groups: Sequence[str]) -> int:
-    return sum(len(FEATURE_GROUPS.get(g, ())) for g in groups)  # cho phép tên nhóm lạ khi thử bằng dữ liệu tổng hợp
+    return sum(len(FEATURE_GROUPS.get(g, ())) for g in groups)
 
 
 def _metric_value(metric: str, scores: np.ndarray, y: np.ndarray, weight: np.ndarray) -> float:
@@ -59,10 +53,6 @@ def _metric_value(metric: str, scores: np.ndarray, y: np.ndarray, weight: np.nda
 def paired_bootstrap(
     y: np.ndarray, score_a: np.ndarray, score_b: np.ndarray, weight: np.ndarray, cluster: np.ndarray, metric: str, n_boot: int = N_BOOT, seed: int = 0
 ) -> np.ndarray:
-    """Hiệu số `metric(b) − metric(a)` qua `n_boot` lần lấy lại cùng các cụm dương tính cho cả hai mô hình.
-
-    Ghép cặp nên hiệu số ổn định hơn so với hai khoảng tin cậy riêng; âm tính cố định.
-    """
     y = np.asarray(y, dtype=bool)
     weight = np.asarray(weight, dtype=float)
     ref_a = M.NegativeReference.build(score_a[~y], weight[~y])
@@ -93,10 +83,6 @@ def backward_select(
     n_boot: int = N_BOOT,
     log=print,
 ) -> dict:
-    """Loại trừ lùi theo nhóm. `score_fn(nhóm_giữ_lại)` huấn luyện và chấm từng dòng của task.frame.
-
-    Trả mọi ứng viên đã thử ở mỗi vòng (giá trị, hiệu số, cận dưới một phía) và các nhóm được giữ.
-    """
     frame = task.frame
     y, weight, cluster = frame["y"].to_numpy(), frame["pop_weight"].to_numpy(dtype=float), frame["cluster"].to_numpy()
     cache: dict[tuple[str, ...], np.ndarray] = {}
@@ -141,7 +127,6 @@ def backward_select(
 
 
 def past_ato_task(df: pd.DataFrame) -> Task:
-    """Tập chọn cho Isolation Forest: ATO quá khứ (trước `VAL_END`) so với đăng nhập hợp lệ thành công của val."""
     frame = df[~df["in_warmup"]]
     ato = frame[frame["is_ato"] & (frame["ts"] < splits.VAL_END)]
     legit = frame[(frame["partition"] == "val") & eval_tasks._legit_success(frame)]
@@ -154,7 +139,7 @@ def past_ato_task(df: pd.DataFrame) -> Task:
 
 def select_forest_groups(df: pd.DataFrame, log=print, n_boot: int = N_BOOT, max_rounds: int = MAX_ROUNDS, **kwargs) -> dict:
     task = past_ato_task(df)
-    log(f"Isolation Forest — chọn nhóm đặc trưng trên {int(task.frame['y'].sum())} ca ATO quá khứ ({len(task.frame):,} dòng)")
+    log(f"Isolation Forest, chọn nhóm đặc trưng trên {int(task.frame['y'].sum())} ca ATO quá khứ ({len(task.frame):,} dòng)")
 
     def score_fn(kept: tuple[str, ...]) -> np.ndarray:
         forest = baselines.IsolationForestScorer(features=groups_features(kept), **{**FOREST_KWARGS, **kwargs}).fit(df)
@@ -166,7 +151,7 @@ def select_forest_groups(df: pd.DataFrame, log=print, n_boot: int = N_BOOT, max_
 def select_attack_ip_groups(df: pd.DataFrame, log=print, n_boot: int = N_BOOT, rounds: int = 1500, max_rounds: int = MAX_ROUNDS) -> dict:
     task = eval_tasks.build_tasks(df)["attack_ip/val"]
     train_set, val_set = models.attack_ip_sets(df)
-    log(f"gbm_attack_ip — chọn nhóm đặc trưng bằng PR-AUC trên val ({int(task.frame['y'].sum()):,} dòng IP tấn công, {len(task.frame):,} dòng)")
+    log(f"gbm_attack_ip, chọn nhóm đặc trưng bằng PR-AUC trên val ({int(task.frame['y'].sum()):,} dòng IP tấn công, {len(task.frame):,} dòng)")
 
     def score_fn(kept: tuple[str, ...]) -> np.ndarray:
         model = models.train_gbm("sel_attack_ip", groups_features(kept), train_set, val_set, rounds=rounds)
@@ -176,10 +161,6 @@ def select_attack_ip_groups(df: pd.DataFrame, log=print, n_boot: int = N_BOOT, r
 
 
 def late_guard(df: pd.DataFrame, old_scorer, new_scorer, n_boot: int = N_BOOT, alpha: float = ALPHA) -> dict:
-    """Phủ quyết theo `late`: so recall@FPR 1% của mô hình mới và cũ ở `attack_ip/late`, bootstrap ghép cặp theo IP.
-
-    `veto` khi cận trên một phía 1 − alpha của hiệu số mới − cũ < 0.
-    """
     frame = eval_tasks.build_tasks(df)["attack_ip/late"].frame
     y, weight, cluster = frame["y"].to_numpy(), frame["pop_weight"].to_numpy(dtype=float), frame["cluster"].to_numpy()
     old, new = np.asarray(old_scorer(frame), dtype=float), np.asarray(new_scorer(frame), dtype=float)
@@ -192,17 +173,16 @@ def late_guard(df: pd.DataFrame, old_scorer, new_scorer, n_boot: int = N_BOOT, a
 
 
 def train_final(df: pd.DataFrame, trainval: pd.DataFrame, forest_groups: Sequence[str], attack_ip_groups: Sequence[str], log=print, rounds: int = 1500, forest_kwargs: dict | None = None) -> dict:
-    """Huấn luyện ba thành phần với đặc trưng đã chốt, dựng hybrid và lưu với hậu tố `_cp2`."""
     out = models.ARTIFACT_DIR
     out.mkdir(parents=True, exist_ok=True)
     started = time.time()
 
     ip_features = groups_features(attack_ip_groups)
-    baseline_ip = models.GbmScorer.load("gbm_attack_ip")  # bản 50 đặc trưng từ ml.rba.train
+    baseline_ip = models.GbmScorer.load("gbm_attack_ip")
     guard = None
     if ip_features == list(FEATURE_NAMES):
-        gbm_ip = baseline_ip  # không bỏ nhóm nào thì giữ nguyên bản trước
-        log(f"  [{time.time() - started:4.0f}s] gbm_attack_ip: giữ bản MR6 (không bỏ nhóm nào)")
+        gbm_ip = baseline_ip
+        log(f"  [{time.time() - started:4.0f}s] gbm_attack_ip: giữ bản trước (không bỏ nhóm nào)")
     else:
         ip_train, ip_val = models.attack_ip_sets(df)
         candidate = models.train_gbm(f"gbm_attack_ip{SUFFIX}", ip_features, ip_train, ip_val, rounds=rounds)
@@ -211,7 +191,7 @@ def train_final(df: pd.DataFrame, trainval: pd.DataFrame, forest_groups: Sequenc
         gbm_ip = baseline_ip if guard["veto"] else candidate
         log(
             f"  [{time.time() - started:4.0f}s] ứng viên gbm_attack_ip{SUFFIX}: {len(ip_features)} đặc trưng, AP val {candidate.meta['val_average_precision']:.4f}; recall@1% ở late "
-            f"{guard['old']:.1%} → {guard['new']:.1%} (cận trên hiệu số {guard['upper']:+.3f}) => " + ("PHỦ QUYẾT, giữ bản MR6" if guard["veto"] else "chấp nhận")
+            f"{guard['old']:.1%} → {guard['new']:.1%} (cận trên hiệu số {guard['upper']:+.3f}) => " + ("PHỦ QUYẾT, giữ bản trước" if guard["veto"] else "chấp nhận")
         )
 
     sim_train, sim_val = models.simulated_attacker_sets(df, trainval)
@@ -238,13 +218,12 @@ def train_final(df: pd.DataFrame, trainval: pd.DataFrame, forest_groups: Sequenc
 
 
 def selection_markdown(result: dict, title: str) -> str:
-    """Bảng vòng đầu và các vòng tiếp theo nếu có."""
     metric = result["metric"]
-    lines = [f"**{title}** — {result['n_pos']:,} ca dương, {result['n_neg']:,} âm; chỉ số chọn: `{metric}`; nhận nhóm khi cận dưới một phía {1 - result['alpha']:.0%} của hiệu số ghép cặp > 0", ""]
+    lines = [f"**{title}**, {result['n_pos']:,} ca dương, {result['n_neg']:,} âm; chỉ số chọn: `{metric}`; nhận nhóm khi cận dưới một phía {1 - result['alpha']:.0%} của hiệu số ghép cặp > 0", ""]
     for i, r in enumerate(result["rounds"], 1):
         control = r["control"]
         lines += [
-            f"Vòng {i}: cấu hình hiện tại {len(r['groups'])} nhóm ({r['n_features']} đặc trưng) — `{metric}` {control[metric]:.4f}, ROC-AUC {control['roc_auc']:.4f}, PR-AUC {control['pr_auc']:.4f}, recall@1% {control['recall@fpr=0.01']:.1%}",
+            f"Vòng {i}: cấu hình hiện tại {len(r['groups'])} nhóm ({r['n_features']} đặc trưng), `{metric}` {control[metric]:.4f}, ROC-AUC {control['roc_auc']:.4f}, PR-AUC {control['pr_auc']:.4f}, recall@1% {control['recall@fpr=0.01']:.1%}",
             "",
             "| Bỏ nhóm | Số đặc trưng còn | " + f"`{metric}`" + " | Hiệu số | Cận dưới | ROC-AUC | PR-AUC | Recall@1% | Nhận |",
             "|---|---|---|---|---|---|---|---|---|",

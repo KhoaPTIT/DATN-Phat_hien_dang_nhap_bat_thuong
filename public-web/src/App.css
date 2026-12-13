@@ -4,7 +4,6 @@
   flex-direction: column;
 }
 
-/* Header của web người dùng: chỉ có tên site. */
 .site-header {
   display: flex;
   align-items: center;

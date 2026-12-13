@@ -1,5 +1,3 @@
-"""ETL RBA: ép kiểu, cờ artifact và thống kê toàn vẹn."""
-
 import zipfile
 
 import pandas as pd
@@ -39,7 +37,7 @@ def test_types_flags_and_namibia_country_code_survive(tmp_path):
 
     df = pq.read_table(out).to_pandas()
     assert list(df["row_id"]) == [0, 1, 2]
-    assert list(df["country"]) == ["NO", "NA", "US"]  # "NA" (Namibia) không bị coi là giá trị thiếu
+    assert list(df["country"]) == ["NO", "NA", "US"]
     assert list(df["is_private_ip"]) == [True, False, False]
     assert list(df["is_fake_asn"]) == [False, True, False]
     assert list(df["ua_parse_failed"]) == [False, True, False]
@@ -58,14 +56,14 @@ def test_stats_detect_row_id_gap_across_chunks_and_time_going_backwards(tmp_path
     rows = [
         _row(0, "2020-02-03 12:00:10.000", 1, "8.8.8.8", "US", 1, "mobile"),
         _row(1, "2020-02-03 12:00:20.000", 1, "8.8.8.8", "US", 1, "mobile"),
-        _row(3, "2020-02-03 12:00:15.000", 1, "8.8.8.8", "US", 1, "mobile"),  # mất index 2, ts lùi 5 giây
+        _row(3, "2020-02-03 12:00:15.000", 1, "8.8.8.8", "US", 1, "mobile"),
         _row(4, "2020-02-03 12:00:40.000", 1, "8.8.8.8", "US", 1, "mobile"),
     ]
     stats = etl.convert_zip_to_parquet(_make_zip(tmp_path, rows), tmp_path / "o.parquet", chunk_rows=2)
     summary = stats.to_dict()
 
     assert summary["row_id_gaps"] == 1
-    assert summary["row_id_first_gaps"] == [[1, 3]]  # khoảng trống rơi đúng ranh giới giữa 2 chunk
+    assert summary["row_id_first_gaps"] == [[1, 3]]
     assert summary["row_id_contiguous"] is False
     assert summary["ts_backward_steps"] == 1
     assert summary["ts_max_backward_seconds"] == 5.0

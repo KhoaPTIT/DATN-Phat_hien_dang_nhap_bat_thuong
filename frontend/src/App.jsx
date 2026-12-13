@@ -10,7 +10,7 @@ import RulesPage from "./pages/RulesPage";
 import UserProfilePage from "./pages/UserProfilePage";
 import { clearAdminToken, getAdminToken } from "./services/auth";
 
-// Chưa có token thì chuyển về trang đăng nhập quản trị. Chữ ký JWT do backend kiểm tra.
+// Chỉ kiểm có token, chữ ký JWT do backend kiểm tra.
 function RequireAdmin({ children }) {
   const token = getAdminToken();
   if (!token) {
@@ -23,7 +23,6 @@ function navLinkClass({ isActive }) {
   return isActive ? "active" : undefined;
 }
 
-// Header của web app mẫu (trang khách hàng), tách riêng khỏi menu quản trị.
 function SiteHeader() {
   return (
     <header className="site-header">
@@ -53,7 +52,6 @@ function AdminNav() {
   return (
     <nav className="app-nav">
       <span className="app-nav__brand">Anomaly Login Detection</span>
-      {/* Đã đăng nhập thì không cần mục này; route /admin/login giữ nguyên. */}
       {!getAdminToken() && (
         <NavLink to="/admin/login" className={navLinkClass}>
           Đăng nhập quản trị

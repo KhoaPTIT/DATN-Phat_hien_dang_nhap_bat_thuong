@@ -1,5 +1,3 @@
-"""Độ lệch miền của `hybrid_cp2`: Δ = phân vị lưu lượng hợp lệ của hệ thống − phân vị của RBA, không âm."""
-
 import numpy as np
 import pytest
 
@@ -24,9 +22,9 @@ def test_weighted_quantile_respects_weights():
 def test_the_shift_uses_only_legit_traffic_and_is_never_negative():
     rng = np.random.default_rng(0)
     legit = [_variant("benign", [_step(float(x)) for x in rng.normal(3.0, 0.3, 5)] + [_step(0.2, success=False)]) for _ in range(60)]
-    attacks = [_variant("attack", [_step(9.0, malicious=True)] * 5) for _ in range(60)]  # điểm tấn công không được kéo Δ
+    attacks = [_variant("attack", [_step(9.0, malicious=True)] * 5) for _ in range(60)]
     shift = cm.estimate_shift(legit + attacks, {"success": 1.0, "failure": 2.0}, quantile=0.5, n_boot=50)
-    assert shift.success == pytest.approx(2.0, abs=0.1) and shift.failure == 0.0  # lần thất bại hợp lệ thấp hơn RBA -> chặn 0
+    assert shift.success == pytest.approx(2.0, abs=0.1) and shift.failure == 0.0
     assert shift.ci95_success[0] <= shift.success <= shift.ci95_success[1]
     assert shift.source == "corpus_mr24" and shift.n_reference == 300
 
@@ -36,7 +34,7 @@ def test_replay_uses_the_profile_shift_and_can_isolate_the_model():
     record = [_variant("benign", [_step(2.0, hits=("tor_exit",)), _step(2.0, success=False)])]
     shifted = HybridProfile(profile.weights, profile.bands, profile.ml_calibration, MlDomainShift(success=2.0))
     assert cm.replay(record, profile, with_rules=False) == [["alert", "alert"]]
-    assert cm.replay(record, shifted, with_rules=False) == [["allow", "alert"]]  # chỉ lần thành công được trừ Δ
+    assert cm.replay(record, shifted, with_rules=False) == [["allow", "alert"]]
 
 
 def test_the_geo_option_caps_the_geo_source_only_in_the_comparison():
@@ -55,7 +53,6 @@ def test_the_shipped_profile_carries_a_measured_domain_shift():
 
 
 def test_rerunning_the_rba_calibration_keeps_the_domain_shift(tmp_path, monkeypatch):
-    """Chạy lại `ml.rba.hybrid_calibrate` không được xoá độ lệch miền và trọng số."""
     import json
 
     from ml.rba import hybrid_calibrate

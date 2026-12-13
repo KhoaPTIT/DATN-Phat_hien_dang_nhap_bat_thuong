@@ -1,12 +1,4 @@
-"""Proxy công khai đặt trước backend khi mở web người dùng ra Internet qua Cloudflare Tunnel.
-
-Chỉ chuyển tiếp API trong `ALLOWED_ROUTES`, đường dẫn khác trả 404. `CF-Connecting-IP` chỉ được tin khi kết nối đến
-từ `GATEWAY_TRUSTED_PEERS`; header IP do client tự gửi bị bỏ.
-
-Biến môi trường: GATEWAY_BACKEND_URL, GATEWAY_ALLOWED_ORIGINS (origin được gọi API, hỗ trợ `https://*.domain`),
-GATEWAY_TRUSTED_PEERS (mặc định 127.0.0.1,::1), GATEWAY_DEMO_OTP_USERS (tài khoản được nhận mã OTP demo,
-mặc định trống nên mã OTP không ra Internet).
-"""
+"""Proxy công khai chỉ chuyển tiếp API trong ALLOWED_ROUTES, đường dẫn khác trả 404."""
 
 from __future__ import annotations
 
@@ -25,19 +17,20 @@ from starlette.routing import Route
 
 logger = logging.getLogger("public_gateway")
 
-# Web người dùng chỉ gọi các API này.
 ALLOWED_ROUTES: dict[str, frozenset[str]] = {
     "/login": frozenset({"POST"}),
     "/login/verify-otp": frozenset({"POST"}),
     "/login/resend-otp": frozenset({"POST"}),
+    "/login/session": frozenset({"POST"}),
+    "/logout": frozenset({"POST"}),
 }
-# Response có thể chứa mã OTP demo khi backend chạy chế độ `mock`.
+# Response có thể chứa mã OTP demo khi backend chạy chế độ mock.
 OTP_ISSUING_ROUTES = frozenset({"/login", "/login/resend-otp"})
-# Không chuyển Cookie/Authorization.
+# Không chuyển Cookie và Authorization.
 FORWARDED_REQUEST_HEADERS = ("content-type", "user-agent", "accept", "accept-language")
-ALLOWED_REQUEST_HEADERS = frozenset({"content-type"})  # header trình duyệt được phép gửi kèm (CORS)
-MAX_BODY_BYTES = 4096  # body đăng nhập/OTP chỉ vài chục byte
-UPSTREAM_TIMEOUT = httpx.Timeout(30.0, connect=5.0)  # nhánh đúng mật khẩu chờ pipeline chấm điểm xong
+ALLOWED_REQUEST_HEADERS = frozenset({"content-type"})
+MAX_BODY_BYTES = 4096
+UPSTREAM_TIMEOUT = httpx.Timeout(30.0, connect=5.0)
 PREFLIGHT_MAX_AGE = "600"
 OTP_SENT_MESSAGE = "Cần xác thực thêm, mã đã gửi tới kênh đã đăng ký."
 
@@ -63,7 +56,6 @@ class GatewaySettings:
         )
 
     def origin_allowed(self, origin: str | None) -> bool:
-        """So khớp chính xác; `https://*.domain` khớp đúng một nhãn con."""
         if not origin:
             return False
         for allowed in self.allowed_origins:
@@ -89,7 +81,7 @@ def _valid_ip(value: str | None) -> str | None:
 
 
 def client_ip(request: Request, settings: GatewaySettings) -> str | None:
-    """`CF-Connecting-IP` nếu kết nối đến từ cloudflared trên máy này, ngược lại là IP TCP."""
+    """Chỉ tin CF-Connecting-IP khi kết nối đến từ cloudflared trên máy này."""
     peer = request.client.host if request.client else None
     if peer in settings.trusted_peers:
         cf_ip = _valid_ip(request.headers.get("cf-connecting-ip"))
@@ -99,7 +91,7 @@ def client_ip(request: Request, settings: GatewaySettings) -> str | None:
 
 
 def _without_demo_otp(path: str, request_body: bytes, content: bytes, settings: GatewaySettings) -> bytes:
-    """Gỡ mã OTP demo khỏi response, trừ tài khoản thử nghiệm (chỉ biết tên ở `/login` nên gửi lại luôn bị gỡ)."""
+    """Gỡ mã OTP demo khỏi response, trừ tài khoản thử nghiệm."""
     if path not in OTP_ISSUING_ROUTES:
         return content
     try:
@@ -140,7 +132,7 @@ def create_app(settings: GatewaySettings | None = None, transport: httpx.AsyncBa
     async def handle(request: Request) -> Response:
         raw_path = request.scope.get("raw_path", b"").decode("latin-1")
         path = request.url.path
-        # Chỉ nhận đường dẫn dạng chuẩn (không %, "//", "..") và khớp chính xác.
+        # Chỉ nhận đường dẫn dạng chuẩn và khớp chính xác.
         if raw_path != path or "//" in path or ".." in path or path not in ALLOWED_ROUTES:
             return _secure(JSONResponse({"detail": "Not Found"}, status_code=404))
         allowed_methods = ALLOWED_ROUTES[path]
@@ -159,7 +151,7 @@ def create_app(settings: GatewaySettings | None = None, transport: httpx.AsyncBa
 
         if request.method not in allowed_methods:
             return _secure(JSONResponse({"detail": "Method Not Allowed"}, status_code=405))
-        # Request khác nguồn luôn có Origin; origin lạ bị từ chối.
+        # Request khác nguồn luôn có Origin, origin lạ bị từ chối.
         if origin is not None and not settings.origin_allowed(origin):
             return _secure(JSONResponse({"detail": "Origin not allowed"}, status_code=403))
         if not request.headers.get("content-type", "").lower().startswith("application/json"):

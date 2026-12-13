@@ -1,7 +1,4 @@
-"""Phương pháp đối chứng tầng 2 (luật cộng điểm tay), chỉ dùng để tái lập phép so sánh với ML ở `ml/evaluate.py`.
-
-Công thức này không còn chạy trên luồng đăng nhập.
-"""
+"""Phương pháp đối chứng tầng 2, chỉ dùng để tái lập phép so sánh với ML, không còn chạy trên luồng đăng nhập."""
 
 from __future__ import annotations
 
@@ -14,12 +11,11 @@ UNKNOWN_LOCATION_WEIGHT = 30
 CONSECUTIVE_FAIL_WEIGHT = 40
 SUCCESS_AFTER_FAIL_STREAK_WEIGHT = 50
 
-LOW_RISK_MAX = 40  # < 40: bình thường
-MEDIUM_RISK_MAX = 70  # 40-70: trung bình, > 70: cao
+LOW_RISK_MAX = 40
+MEDIUM_RISK_MAX = 70
 
-# Giả định, xem docs/api-contract.md 
 UNUSUAL_HOUR_STDDEV_MULTIPLIER = 2.5
-MIN_STDDEV_HOURS = 0.5  # tránh stddev quá nhỏ làm mọi lệch nhỏ đều thành bất thường
+MIN_STDDEV_HOURS = 0.5  # Tránh stddev quá nhỏ làm mọi lệch nhỏ thành bất thường
 
 
 @dataclass
@@ -43,12 +39,11 @@ class RiskFactors:
 
 
 def is_unusual_hour(baseline, login_hour: float) -> bool:
-    """False khi đang ở chế độ học hoặc thiếu baseline."""
     if baseline is None or is_in_learning_mode(baseline) or baseline.avg_login_hour is None:
         return False
 
     stddev = max(baseline.stddev_login_hour or 0.0, MIN_STDDEV_HOURS)
-    # Khoảng cách trên vòng 24h (23h và 1h cách nhau 2h).
+    # Khoảng cách trên vòng 24 giờ.
     diff = abs(login_hour - baseline.avg_login_hour)
     diff = min(diff, 24 - diff)
     return diff > UNUSUAL_HOUR_STDDEV_MULTIPLIER * stddev
@@ -66,7 +61,6 @@ def compute_risk_score(
 
     factors = RiskFactors(
         unusual_hour=is_unusual_hour(baseline, login_hour),
-        # Chế độ học: chưa biết vị trí quen thuộc nên không tính lạ.
         unknown_location=is_new_location and not in_learning_mode,
         consecutive_fail=consecutive_fail,
         success_after_fail_streak=success_after_fail_streak,

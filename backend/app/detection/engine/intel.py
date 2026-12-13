@@ -1,9 +1,3 @@
-"""Nguồn danh tiếng cho luật hạ tầng: danh sách Tor/datacenter/VPN công khai và blocklist của quản trị viên.
-
-Danh sách tải bằng `python -m scripts.update_threat_feeds`; thiếu file thì luật tương ứng bị bỏ qua, không báo
-động sai. Danh sách công khai không đầy đủ và có thể báo nhầm nên chỉ dùng làm bằng chứng.
-"""
-
 from __future__ import annotations
 
 import ipaddress
@@ -18,14 +12,11 @@ from app.detection.engine.types import LoginAttempt
 
 DEFAULT_DIR = Path(__file__).resolve().parents[3] / "threat_intel"
 TOR_FILE, DATACENTER_FILE, VPN_FILE = "tor_exit_ips.txt", "datacenter_cidrs.txt", "vpn_cidrs.txt"
-# ASN của nhà cung cấp hosting/đám mây (X4BNet lists_vpn, input/datacenter/ASN.txt).
-# Dải CIDR không đầy đủ (cùng ASN 21859 nhưng chỉ một phần IP có trong dải), nên IP thuộc ASN
-# hosting cũng được coi là datacenter.
+# IP thuộc ASN hosting cũng coi là datacenter vì dải CIDR không đầy đủ.
 DATACENTER_ASN_FILE = "datacenter_asns.txt"
 
 
 def parse_asn(value: str) -> int | None:
-    """'AS21859 # ghi chú' / '21859' -> 21859; dòng không hợp lệ -> None."""
     token = value.split("#", 1)[0].strip().upper()
     if token.startswith("AS"):
         token = token[2:]
@@ -33,7 +24,7 @@ def parse_asn(value: str) -> int | None:
 
 
 class CidrSet:
-    """Tập mạng IPv4 tra cứu O(log n): gộp dải giao nhau thành khoảng rồi tìm nhị phân. Không hỗ trợ IPv6."""
+    """Gộp dải giao nhau rồi tìm nhị phân, chưa hỗ trợ IPv6."""
 
     def __init__(self, cidrs: Iterable[str] = ()):
         networks = [ipaddress.ip_network(c, strict=False) for c in cidrs]
@@ -74,7 +65,7 @@ class ThreatIntel:
     datacenter: CidrSet = field(default_factory=CidrSet)
     vpn: CidrSet = field(default_factory=CidrSet)
     loaded: dict[str, bool] = field(default_factory=lambda: {"tor": False, "datacenter": False, "vpn": False})
-    fetched_at: datetime | None = None  # thời điểm tải bản mới nhất (sources.json)
+    fetched_at: datetime | None = None
     datacenter_asns: frozenset[int] = frozenset()
 
     @classmethod
@@ -104,7 +95,6 @@ class ThreatIntel:
         return ip in self.tor
 
     def in_datacenter(self, ip: str, asn: int | None = None) -> bool:
-        """IP thuộc dải CIDR datacenter, hoặc thuộc ASN hosting/đám mây khi biết ASN."""
         return ip in self.datacenter or (asn is not None and asn in self.datacenter_asns)
 
     def in_vpn(self, ip: str) -> bool:
@@ -123,10 +113,10 @@ BLOCK_KINDS = ("ip", "cidr", "asn", "username")
 
 @dataclass(frozen=True)
 class BlockEntry:
-    kind: str  # ip | cidr | asn | username
+    kind: str
     value: str
     reason: str = ""
-    expires_at: float | None = None  # epoch giây; None = vĩnh viễn
+    expires_at: float | None = None
     added_by: str = "admin"
 
     def active_at(self, ts: float) -> bool:
@@ -134,10 +124,7 @@ class BlockEntry:
 
 
 class Blocklist:
-    """Danh sách chặn trong bộ nhớ (IP, CIDR, ASN, tên đăng nhập), bản lưu ở bảng `blocklist`.
-
-    Hạn dùng so với thời gian của sự kiện để replay cho cùng kết quả.
-    """
+    """Hạn dùng so với thời gian sự kiện để replay cho cùng kết quả."""
 
     def __init__(self) -> None:
         self._entries: dict[tuple[str, str], BlockEntry] = {}
@@ -167,14 +154,13 @@ class Blocklist:
         return self._entries.pop((kind, self._normalize(kind, value)), None) is not None
 
     def add_entry(self, entry: BlockEntry) -> None:
-        """Ghi `BlockEntry` dựng từ DB, giữ nguyên `expires_at` tuyệt đối."""
         self._entries[(entry.kind, entry.value)] = entry
 
     def entries(self, ts: float | None = None) -> list[BlockEntry]:
         return [e for e in self._entries.values() if ts is None or e.active_at(ts)]
 
     def match(self, attempt: LoginAttempt) -> BlockEntry | None:
-        """Mục chặn còn hiệu lực khớp lần thử (ưu tiên IP > CIDR > ASN > tên đăng nhập), hoặc None."""
+        """Ưu tiên IP, rồi CIDR, ASN và tên đăng nhập."""
         ts = attempt.ts
 
         def live(kind: str, value: str) -> BlockEntry | None:

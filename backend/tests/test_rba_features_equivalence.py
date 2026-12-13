@@ -1,8 +1,3 @@
-"""Đường SQL (DuckDB) phải cho cùng kết quả với đặc tả Python và không rò rỉ thông tin tương lai.
-
-Dữ liệu ngẫu nhiên cố ý có sự kiện trùng micro-giây và sự kiện sát biên cửa sổ.
-"""
-
 import math
 
 import duckdb
@@ -23,13 +18,13 @@ _ASNS = [None, 100, 200, 300, 400]
 
 def make_events(n_bursts=14, per_burst=48, seed=0):
     rng = np.random.default_rng(seed)
-    users = [None] * 3 + list(range(1, 21))  # None lặp lại để có nhiều lần thử vào tài khoản không tồn tại
+    users = [None] * 3 + list(range(1, 21))
     ips = [f"10.0.{i // 8}.{i % 8}" for i in range(30)]
     uas = [f"ua{i}" for i in range(10)] + [None]
 
     def random_event(t, base=None):
         pick = lambda seq: seq[int(rng.integers(len(seq)))]
-        if base is not None and rng.random() < 0.85:  # phần lớn bản sao giữ nguyên user/IP/ASN để chạm cửa sổ
+        if base is not None and rng.random() < 0.85:
             return EventRecord(t, base.user_id, base.ip, base.asn, pick(_COUNTRIES), pick(uas), pick(_BROWSERS), pick(_OSES), pick(_DEVICES), bool(rng.random() < 0.6))
         return EventRecord(t, pick(users), pick(ips), pick(_ASNS), pick(_COUNTRIES), pick(uas), pick(_BROWSERS), pick(_OSES), pick(_DEVICES), bool(rng.random() < 0.55))
 
@@ -41,9 +36,9 @@ def make_events(n_bursts=14, per_burst=48, seed=0):
     anchors = [events[int(i)] for i in rng.integers(0, len(events), 60)]
     for anchor in anchors:
         for window in (W_1H, W_24H, W_7D):
-            for delta in (-1, 0, 1):  # sát biên: cách đúng W-1, W, W+1 micro-giây
+            for delta in (-1, 0, 1):
                 events.append(random_event(anchor.ts_us - window - delta, base=anchor))
-        events.append(random_event(anchor.ts_us, base=anchor))  # trùng micro-giây
+        events.append(random_event(anchor.ts_us, base=anchor))
 
     events.sort(key=lambda e: e.ts_us)
     return events
@@ -86,9 +81,9 @@ def events():
 
 def test_generated_data_really_exercises_ties_and_boundaries(events):
     times = [e.ts_us for e in events]
-    assert len(times) != len(set(times))  # có sự kiện trùng micro-giây
+    assert len(times) != len(set(times))
     pairs = {(a, b) for a in times for b in times if a - b in (W_1H, W_24H, W_7D)}
-    assert len(pairs) > 30  # có nhiều cặp cách đúng 1h/24h/7d
+    assert len(pairs) > 30
     assert any(e.user_id is None for e in events) and any(e.asn is None for e in events)
 
 
@@ -128,7 +123,7 @@ def test_infra_stage_chunked_by_time_gives_identical_features(events, chunk_rows
 def test_future_events_never_change_the_features_of_earlier_events(events):
     cut = len(events) * 2 // 3
     boundary_t = events[cut].ts_us
-    while cut > 0 and events[cut - 1].ts_us == boundary_t:  # không cắt giữa các sự kiện trùng giờ
+    while cut > 0 and events[cut - 1].ts_us == boundary_t:
         cut -= 1
 
     truncated = sql_features(events[:cut])
@@ -143,7 +138,7 @@ def test_spec_ignores_events_at_or_after_the_current_time(events):
     target_index = len(events) // 2
     target = events[target_index]
     only_past = [e for e in events if e.ts_us < target.ts_us]
-    with_future = events  # có cả sự kiện trùng giờ và sự kiện tương lai
+    with_future = events
     a = F.compute_features_spec(target, only_past)
     b = F.compute_features_spec(target, with_future)
     for name in F.FEATURE_NAMES:

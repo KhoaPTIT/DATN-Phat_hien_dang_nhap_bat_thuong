@@ -1,22 +1,24 @@
 import { useEffect, useState } from "react";
 
 import { apiClient } from "../services/api";
+import { clearUserSession, fetchSessionUser, loadUserSession, revokeUserSession, saveUserSession } from "../services/userSession";
 import "./AuthForm.css";
 
-// Đăng nhập của web app mẫu: POST /login, rồi POST /login/verify-otp khi backend yêu cầu xác thực thêm.
-// Web app mẫu không có phiên phía máy chủ; "Đăng xuất" đưa giao diện về form đăng nhập.
 export default function LoginPage() {
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
-  const [signedIn, setSignedIn] = useState(null); // tên tài khoản sau khi đăng nhập thành công
+  const [notice, setNotice] = useState(null);
+  const [signedIn, setSignedIn] = useState(null);
+  const [checkingSession, setCheckingSession] = useState(() => loadUserSession() !== null);
+  const [signingOut, setSigningOut] = useState(false);
 
-  const [challenge, setChallenge] = useState(null); // { id, token, demoCode, message, failed }
+  const [challenge, setChallenge] = useState(null);
   const [otpCode, setOtpCode] = useState("");
   const [otpError, setOtpError] = useState(null);
   const [otpLoading, setOtpLoading] = useState(false);
-  const [resendIn, setResendIn] = useState(0); // số giây còn phải chờ trước khi được gửi lại mã
+  const [resendIn, setResendIn] = useState(0);
   const [resendLoading, setResendLoading] = useState(false);
 
   useEffect(() => {
@@ -24,6 +26,43 @@ export default function LoginPage() {
     const timer = setTimeout(() => setResendIn((value) => value - 1), 1000);
     return () => clearTimeout(timer);
   }, [resendIn]);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    // Phiên lưu trong tab chỉ được dùng khi máy chủ xác nhận còn hiệu lực.
+    async function restoreSession() {
+      const stored = loadUserSession();
+      if (!stored) {
+        setSignedIn(null);
+        setCheckingSession(false);
+        return;
+      }
+      try {
+        const name = await fetchSessionUser(stored.token);
+        if (cancelled) return;
+        setSignedIn(name);
+        if (!name) clearUserSession();
+      } catch (err) {
+        if (cancelled) return;
+        setSignedIn(null);
+        if (err.response?.status === 401) clearUserSession();
+      } finally {
+        if (!cancelled) setCheckingSession(false);
+      }
+    }
+
+    function handlePageShow(event) {
+      if (event.persisted) restoreSession();
+    }
+
+    restoreSession();
+    window.addEventListener("pageshow", handlePageShow);
+    return () => {
+      cancelled = true;
+      window.removeEventListener("pageshow", handlePageShow);
+    };
+  }, []);
 
   function applyChallenge(data) {
     setChallenge({
@@ -43,28 +82,50 @@ export default function LoginPage() {
     setResendIn(0);
   }
 
-  function signOut() {
+  function startSession(data) {
+    if (data.session_token) saveUserSession({ token: data.session_token, username });
+    setPassword("");
+    setNotice(null);
+    setSignedIn(username);
+  }
+
+  async function signOut() {
+    const stored = loadUserSession();
+    setSigningOut(true);
+    let revoked = true;
+    if (stored) {
+      try {
+        await revokeUserSession(stored.token);
+      } catch {
+        revoked = false;
+      }
+    }
+    clearUserSession();
+    resetToCredentials();
     setSignedIn(null);
     setPassword("");
+    setError(null);
+    setNotice(revoked ? "Đã đăng xuất." : "Đã đăng xuất trên trình duyệt này. Không liên hệ được máy chủ, phiên cũ sẽ tự hết hạn.");
+    setSigningOut(false);
   }
 
   async function handleSubmit(event) {
     event.preventDefault();
     setLoading(true);
     setError(null);
+    setNotice(null);
 
     try {
       const response = await apiClient.post("/login", { username, password });
       if (response.data.step_up_required) {
         applyChallenge(response.data);
       } else if (response.data.success) {
-        setSignedIn(username);
+        startSession(response.data);
       } else {
         setError(response.data.message || "Đăng nhập thất bại.");
       }
     } catch (err) {
       if (err.response) {
-        // Gồm cả trường hợp bị khoá (HTTP 423).
         setError(err.response.data?.message || "Đăng nhập thất bại.");
       } else {
         setError("Không kết nối được tới máy chủ, vui lòng thử lại.");
@@ -82,8 +143,8 @@ export default function LoginPage() {
     try {
       const response = await apiClient.post("/login/verify-otp", { challenge_id: challenge.id, challenge_token: challenge.token, code: otpCode });
       if (response.data.success) {
-        setChallenge(null);
-        setSignedIn(username);
+        resetToCredentials();
+        startSession(response.data);
       } else {
         setOtpError(response.data.message || "Mã xác thực không đúng hoặc đã hết hạn.");
         setOtpCode("");
@@ -120,14 +181,16 @@ export default function LoginPage() {
       <div className="auth-card">
         <h1>{signedIn ? "Tài khoản" : "Đăng nhập"}</h1>
 
-        {signedIn ? (
+        {checkingSession ? (
+          <p className="auth-session-check">Đang kiểm tra phiên đăng nhập...</p>
+        ) : signedIn ? (
           <div className="auth-signed-in">
             <p className="auth-success">Đăng nhập thành công.</p>
             <p>
               Tài khoản: <strong>{signedIn}</strong>
             </p>
-            <button type="button" className="auth-secondary auth-logout" onClick={signOut}>
-              Đăng xuất
+            <button type="button" className="auth-logout" onClick={signOut} disabled={signingOut}>
+              {signingOut ? "Đang đăng xuất..." : "Đăng xuất"}
             </button>
           </div>
         ) : challenge ? (
@@ -203,6 +266,11 @@ export default function LoginPage() {
             {error && (
               <p className="auth-error" role="alert">
                 {error}
+              </p>
+            )}
+            {notice && (
+              <p className="auth-notice" role="status">
+                {notice}
               </p>
             )}
 

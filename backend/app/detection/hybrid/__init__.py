@@ -1,5 +1,3 @@
-"""Hybrid risk engine: gộp ML, luật và danh tiếng hạ tầng thành điểm 0-100 và hành động allow/alert/step_up/lock."""
-
 from app.detection.hybrid.calibration import (
     ACTIONS,
     ActionBands,

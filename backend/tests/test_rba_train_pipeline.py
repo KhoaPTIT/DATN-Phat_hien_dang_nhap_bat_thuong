@@ -1,5 +1,3 @@
-"""Chạy thử toàn bộ quy trình huấn luyện trên dữ liệu tổng hợp nhỏ để bắt lỗi ghép nối."""
-
 import json
 
 import numpy as np
@@ -85,9 +83,9 @@ def test_global_only_model_uses_only_global_features(trained):
 
 def test_planted_signals_are_learned_by_the_matching_models(trained):
     _, df, attackers, report = trained
-    assert report["models"]["gbm_attack_ip"]["selection"]["attack_ip_ap"] > 0.5  # IP tấn công có tín hiệu rõ
+    assert report["models"]["gbm_attack_ip"]["selection"]["attack_ip_ap"] > 0.5
     recalls = report["models"]["gbm_attacker_sim"]["selection"]["attacker_recall_fpr1"]
-    assert max(recalls) > 0.3  # kẻ tấn công mô phỏng có llr/rare_country cao
+    assert max(recalls) > 0.3
 
 
 def test_hybrid_scores_every_task_row_and_names_its_trigger(trained):
@@ -100,7 +98,6 @@ def test_hybrid_scores_every_task_row_and_names_its_trigger(trained):
     assert len(scores) == 400 and not np.isnan(scores).any() and (scores >= 0).all()
     assert set(hybrid.triggered_by(frame)) <= {"ip_tan_cong", "chiem_tai_khoan", "bat_thuong"}
     failed = frame[frame["cur_success"] == 0]
-    # cổng "thành công": với đăng nhập thất bại chỉ bộ phát hiện IP tấn công được báo động
     assert set(hybrid.triggered_by(failed)) <= {"ip_tan_cong", "chiem_tai_khoan", "bat_thuong"}
     assert (hybrid._tails(failed)[:, 1:] == 1.0).all()
 

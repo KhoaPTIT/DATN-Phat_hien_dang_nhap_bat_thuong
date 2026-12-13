@@ -1,5 +1,3 @@
-"""Tự đăng ký mô hình (idempotent), an toàn khi thiếu artifact hoặc DB lỗi."""
-
 from app.detection import model_registry
 from app.models import ModelRegistryEntry
 

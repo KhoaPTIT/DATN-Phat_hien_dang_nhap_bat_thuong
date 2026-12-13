@@ -18,7 +18,6 @@ _FEEDBACK_STATUSES = ("resolved", "false_positive")
 
 
 def tally_feedback(db: Session) -> dict[int, tuple[int, int]]:
-    """`{user_id: (tổng phản hồi, số phản hồi báo nhầm)}` của các alert có tài khoản thật."""
     total = dict(
         db.query(Alert.user_id, func.count(Alert.id))
         .filter(Alert.user_id.isnot(None), Alert.status.in_(_FEEDBACK_STATUSES))
@@ -32,7 +31,6 @@ def tally_feedback(db: Session) -> dict[int, tuple[int, int]]:
 
 
 def retrain(db: Session, *, dry_run: bool = False) -> list[dict]:
-    """Tính lại `threshold_delta` cho tài khoản đủ mẫu, ghi DB (trừ khi `dry_run`) và trả kết quả."""
     changes = []
     for user_id, (feedback_count, false_positive_count) in tally_feedback(db).items():
         if feedback_count < MIN_FEEDBACK_FOR_PERSONAL_THRESHOLD:

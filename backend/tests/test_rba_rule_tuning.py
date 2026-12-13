@@ -1,5 +1,3 @@
-"""Tinh chỉnh ngưỡng luật: bậc thang hợp lệ, lồng nhau, trùng engine ở bậc mặc định; thu thập, chọn bậc, hồ sơ cấu hình."""
-
 import random
 
 import numpy as np
@@ -20,7 +18,6 @@ AGENTS = [f"Mozilla/5.0 (X11; Linux) Agent/{i}" for i in range(12)]
 
 
 def traffic(seed: int = 1, n: int = 40_000) -> list[LoginAttempt]:
-    """Lưu lượng tổng hợp đủ đa dạng để mọi bậc thang có lúc khớp."""
     rng = random.Random(seed)
     users = [f"u{i}" for i in range(80)]
     events, t = [], T0
@@ -58,7 +55,6 @@ def events():
 
 @pytest.fixture(scope="module")
 def every_rung(events):
-    """Mọi bậc của mọi bậc thang có khớp lần thử không, cùng kết quả engine ở cấu hình mặc định."""
     ladder_engine, default_engine = RuleEngine(), RuleEngine()
     plan = [(l, ladder_engine.registry[l.rule_id], l.resolved()) for l in LADDERS]
     hits = {l.name: np.zeros((len(events), len(l.rungs)), dtype=bool) for l in LADDERS}
@@ -80,7 +76,7 @@ def test_ladders_are_valid_named_and_their_default_rung_is_the_registry_default(
         spec = REGISTRY[ladder.rule_id]
         declared = {p.name for p in spec.params}
         assert 1 <= len(ladder.rungs) <= 255, ladder.name
-        assert len(ladder.resolved()) == len(ladder.rungs)  # mọi bậc qua kiểm tra khoảng hợp lệ của registry
+        assert len(ladder.resolved()) == len(ladder.rungs)
         assert all(set(rung) <= declared for rung in ladder.rungs) and set(ladder.fixed) <= declared
         if ladder.default_rung is not None:
             defaults = spec.defaults()
@@ -89,8 +85,7 @@ def test_ladders_are_valid_named_and_their_default_rung_is_the_registry_default(
 
 
 def test_a_ladder_becomes_stricter_along_every_tuned_parameter():
-    """Bậc sau chặt hơn bậc trước ở mọi tham số được quét (tăng, riêng max_share giảm)."""
-    stricter_when_smaller = {"max_share", "window_s"}  # max_share nhỏ hơn = chặt hơn; cửa sổ ngắn hơn = chặt hơn (multi_context_simultaneous)
+    stricter_when_smaller = {"max_share", "window_s"}
     for ladder in LADDERS:
         for previous, current in zip(ladder.rungs, ladder.rungs[1:]):
             for key in previous:
@@ -106,8 +101,8 @@ def test_the_hits_of_a_stricter_rung_are_always_a_subset_of_the_looser_rung(ever
         assert not (h[:, 1:] & ~h[:, :-1]).any(), f"{ladder.name}: bậc chặt khớp nơi bậc lỏng không khớp"
         if not h[:, 0].any():
             quiet.append(ladder.name)
-    assert len(quiet) <= 2, f"lưu lượng thử không kích hoạt {quiet}"  # hầu hết bậc thang khớp ít nhất một lần
-    assert sum(1 for l in LADDERS if hits[l.name][:, 0].sum() > hits[l.name][:, -1].sum()) >= 8  # bậc chặt hơn khớp ít hơn
+    assert len(quiet) <= 2, f"lưu lượng thử không kích hoạt {quiet}"
+    assert sum(1 for l in LADDERS if hits[l.name][:, 0].sum() > hits[l.name][:, -1].sum()) >= 8
 
 
 def test_the_default_rung_reproduces_the_engine_decision(every_rung):
@@ -121,9 +116,9 @@ def test_the_default_rung_reproduces_the_engine_decision(every_rung):
         union = np.any(list(ladder_fired.values()), axis=0)
         assert (union == engine_fired).all(), f"{rule_id}: hợp các bậc thang mặc định khác quyết định của engine"
         for ladder in group:
-            if ladder.scope == "ip":  # IP được xét trước nên khớp phạm vi IP giống hệt nhau
+            if ladder.scope == "ip":
                 assert (ladder_fired[ladder.name] == np.array([h == "ip" for h in engine_hits[rule_id]])).all()
-            elif ladder.scope == "asn":  # engine chỉ báo "asn" khi IP không khớp
+            elif ladder.scope == "asn":
                 assert not (np.array([h == "asn" for h in engine_hits[rule_id]]) & ~ladder_fired[ladder.name]).any()
         assert engine_fired.any() or rule_id in {"rare_network_login"}, f"{rule_id}: lưu lượng thử không kích hoạt luật ở mặc định"
 
@@ -135,7 +130,7 @@ def test_collect_levels_scores_only_sample_rows_yet_counts_every_row(events):
     chosen = np.arange(0, len(events), 7)
     partial = RT.collect_levels(iter(rows), chosen)
     assert everything.shape == (len(LADDERS), len(events)) and partial.shape == (len(LADDERS), len(chosen))
-    assert (partial == everything[:, chosen]).all()  # dòng ngoài mẫu vẫn được đếm, mức của dòng mẫu không đổi
+    assert (partial == everything[:, chosen]).all()
     assert everything.max() > 0 and everything.dtype == np.uint8
 
 
@@ -143,7 +138,7 @@ def test_collect_levels_reports_progress_and_ignores_unknown_row_ids(events):
     calls = []
     rows = [(1_000 + i, a) for i, a in enumerate(events[:30])]
     levels = RT.collect_levels(iter(rows), np.array([5, 1_010, 1_020]), progress=lambda seen, ts, elapsed: calls.append(seen), progress_every=10)
-    assert calls == [10, 20, 30] and levels.shape == (len(LADDERS), 3) and (levels[:, 0] == 0).all()  # row_id 5 không có trong luồng
+    assert calls == [10, 20, 30] and levels.shape == (len(LADDERS), 3) and (levels[:, 0] == 0).all()
 
 
 def test_levels_round_trip_through_parquet_with_the_ladder_definitions(tmp_path):
@@ -158,9 +153,7 @@ def test_levels_round_trip_through_parquet_with_the_ladder_definitions(tmp_path)
 
 
 def frame(levels: list[int], **extra) -> pd.DataFrame:
-    """Khung nhỏ gồm đăng nhập hợp lệ, dòng tấn công ở train/test và 1 ATO."""
     rows = [
-        # cột: partition, attack, ato, success, weight, ip, level
         ("train", False, False, 1, 1.0, "a", levels[0]), ("train", False, False, 1, 1.0, "b", levels[1]), ("train", False, False, 1, 2.0, "c", levels[2]), ("train", False, False, 1, 1.0, "d", levels[3]),
         ("train", False, False, 0, 1.0, "e", levels[4]), ("train", False, False, 0, 1.0, "f", levels[5]),
         ("train", True, False, 0, 2.0, "x", levels[6]), ("train", True, False, 0, 2.0, "y", levels[7]),
@@ -180,11 +173,10 @@ def test_part_measures_alerts_per_10k_legit_logins_and_weighted_recall():
     df = frame([1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1])
     train = RT.Part(df, "train")
     m = train.metrics(df["L__x"].to_numpy()[train.index] >= 1)
-    # khớp trên dòng bình thường: 1 + 2 + 1 = 4; đăng nhập hợp lệ thành công: 5 -> 8.000 trên 10.000
     assert m["fa10k"] == pytest.approx(4 / 5 * 10_000) and m["fa10k_success"] == pytest.approx(3 / 5 * 10_000)
-    assert m["recall"] == pytest.approx(2 / 4) and m["n_attack"] == 2  # tấn công: x (trọng số 2) khớp, y (2) không
+    assert m["recall"] == pytest.approx(2 / 4) and m["n_attack"] == 2
     test = RT.Part(df, "test")
-    assert test.metrics(df["L__x"].to_numpy()[test.index] >= 1)["recall"] == pytest.approx(1 / 4)  # x (1) khớp, z (3) không
+    assert test.metrics(df["L__x"].to_numpy()[test.index] >= 1)["recall"] == pytest.approx(1 / 4)
     assert RT.AtoSet(df).counts(df["L__x"].to_numpy()[RT.AtoSet(df).index] >= 1)["all"] == (1, 1)
 
 
@@ -207,9 +199,9 @@ def test_the_selected_rung_is_the_loosest_one_within_the_budget_on_train_only():
         return RT.RungRow(rung, f"r{rung}", {"train": part, "val": part, "test": {**part, "fa10k": test_fa}, "late": part}, {})
 
     rows = [row(1, 40.0, 1.0), row(2, 12.0, 0.0), row(3, 4.9, 999.0), row(4, 1.0), row(5, 0.0)]
-    assert RT.select_rung(rows, 5.0) == 3  # bậc 3 lỏng nhất còn trong ngân sách; test không ảnh hưởng việc chọn
+    assert RT.select_rung(rows, 5.0) == 3
     assert RT.select_rung(rows, 2.0) == 4 and RT.select_rung(rows, 100.0) == 1
-    assert RT.select_rung([row(1, 9.0), row(2, 8.0)], 5.0) is None  # ngay cả bậc chặt nhất vẫn vượt ngân sách
+    assert RT.select_rung([row(1, 9.0), row(2, 8.0)], 5.0) is None
 
 
 def test_the_revised_procedure_also_requires_the_budget_on_val():
@@ -218,8 +210,8 @@ def test_the_revised_procedure_also_requires_the_budget_on_val():
         return RT.RungRow(rung, f"r{rung}", {"train": {**part, "fa10k": train_fa}, "val": {**part, "fa10k": val_fa}, "test": part, "late": part}, {})
 
     rows = [row(1, 40.0, 40.0), row(2, 4.0, 200.0), row(3, 3.0, 4.5), row(4, 0.0, 0.0)]
-    assert RT.select_rung(rows, 5.0) == 2  # chỉ train: bậc 2 đã đạt
-    assert RT.select_rung(rows, 5.0, parts=("train", "val")) == 3  # train và val: bậc 2 vượt ngân sách ở val
+    assert RT.select_rung(rows, 5.0) == 2
+    assert RT.select_rung(rows, 5.0, parts=("train", "val")) == 3
     assert RT.select_rung(rows, 0.5, parts=("train", "val")) == 4 and RT.select_rung(rows[:3], 0.5, parts=("train", "val")) is None
 
 
@@ -229,9 +221,9 @@ def test_the_profile_merges_scopes_disables_unselected_ones_and_validates_as_a_r
     profile = RT.build_profile(selection, excluded={})
     rules = profile["rules"]
     assert rules["brute_force"] == {"params": {"threshold": 8}}
-    assert rules["credential_stuffing"]["params"] == {"asn_min_fails": 40, "asn_min_users": 20, "min_fails": 100_000, "min_users": 100_000}  # phạm vi IP bị tắt
-    assert rules["rare_network_login"] == {"params": {"max_share": 5e-6}, "mode": "shadow"}  # giữ chế độ mặc định (shadow)
-    assert rules["password_spray_slow"] == {"mode": "shadow"} and rules["ua_rotation"] == {"mode": "shadow"}  # không chọn được thì chuyển sang shadow
+    assert rules["credential_stuffing"]["params"] == {"asn_min_fails": 40, "asn_min_users": 20, "min_fails": 100_000, "min_users": 100_000}
+    assert rules["rare_network_login"] == {"params": {"max_share": 5e-6}, "mode": "shadow"}
+    assert rules["password_spray_slow"] == {"mode": "shadow"} and rules["ua_rotation"] == {"mode": "shadow"}
     config = RuleConfig.from_dict(profile)
     assert config.mode_of(REGISTRY["ua_rotation"]) == "shadow" and config.resolved_params(REGISTRY["brute_force"]).threshold == 8
 
@@ -243,9 +235,9 @@ def test_excluded_ladders_never_reach_the_profile_even_when_a_rung_was_selected(
     assert set(RT.PROFILE_EXCLUDED) == {"credential_stuffing/asn", "dormant_account_login"} and set(RT.PROFILE_EXCLUDED) <= {l.name for l in LADDERS}
     selection = {l.name: None for l in LADDERS}
     selection.update({"credential_stuffing/ip": 4, "credential_stuffing/asn": 3, "dormant_account_login": 6})
-    rules = RT.build_profile(selection)["rules"]  # loại mặc định
-    assert rules["credential_stuffing"]["params"] == {"min_fails": 10, "min_users": 5, "asn_min_fails": 1_000_000, "asn_min_users": 1_000_000}  # phạm vi ASN bị tắt
-    assert rules["dormant_account_login"] == {"mode": "shadow"}  # không còn bậc nào thì shadow, dù đã chọn được bậc 6
+    rules = RT.build_profile(selection)["rules"]
+    assert rules["credential_stuffing"]["params"] == {"min_fails": 10, "min_users": 5, "asn_min_fails": 1_000_000, "asn_min_users": 1_000_000}
+    assert rules["dormant_account_login"] == {"mode": "shadow"}
     assert all(reason.strip() for reason in RT.PROFILE_EXCLUDED.values())
 
 
@@ -266,7 +258,6 @@ def test_load_frame_joins_model_table_weights_ips_and_levels(tmp_path, monkeypat
 
     loaded = RT.load_frame(tmp_path / "levels.parquet")
     assert len(loaded) == n and loaded["ip"].tolist() == sample["ip"].tolist() and loaded["L__brute_force"].tolist() == list(range(n))
-    # trọng số dân số = weight / tỉ lệ lấy mẫu của tầng (heavy 25%, light 10%, single 5%, forced 100%)
     assert loaded["pop_weight"].tolist() == pytest.approx([4.0, 4.0, 10.0, 20.0, 4.0, 1.0])
     with pytest.raises(ValueError, match="collect"):
         RT.load_frame(tmp_path / "levels.parquet", ladders=[*LADDERS, Ladder("moi", "brute_force", ({"threshold": 3},))])
@@ -289,13 +280,11 @@ def test_the_command_line_collects_levels_from_a_tiny_rba_file(tmp_path, monkeyp
     assert RT.main(["collect", "--out", str(out)]) == 0
     table = pq.read_table(out).to_pandas()
     assert len(table) == 10
-    # lần sai thứ 1..10 trong 10 giây; ngưỡng các bậc là 3, 4, 5, 6, 8, 10
     assert table["L__brute_force"].tolist() == [0, 0, 1, 2, 3, 4, 4, 5, 5, 6]
 
 
 @pytest.mark.skipif(not __import__("ml.rba.etl", fromlist=["FULL_PARQUET"]).FULL_PARQUET.is_file(), reason="chưa có rba_full.parquet (chạy python -m ml.rba.etl)")
 def test_ladders_at_the_default_rung_match_the_engine_on_a_real_day_of_rba():
-    """Trên một ngày dữ liệu thật, hợp các bậc mặc định của mỗi luật phải trùng tập lần khớp của engine."""
     from ml.rba.rule_replay import rba_rows
 
     rows = list(rba_rows(start="2020-03-01", end="2020-03-02"))

@@ -79,7 +79,6 @@
   padding: 0.5rem 1.25rem 1.5rem;
 }
 
-/* Màn hình hẹp: xếp 1 cột */
 @media (max-width: 900px) {
   .dashboard-grid {
     grid-template-columns: 1fr;
@@ -102,7 +101,7 @@
   box-shadow: var(--shadow-sm);
   display: flex;
   flex-direction: column;
-  min-width: 0; /* tránh nội dung (bản đồ, bảng) đẩy vỡ grid */
+  min-width: 0; /* Tránh bản đồ và bảng đẩy vỡ grid */
   overflow: hidden;
 }
 
@@ -147,7 +146,6 @@
   }
 }
 
-/* Biểu đồ điểm rủi ro */
 .risk-chart__wrap {
   display: flex;
   flex-direction: column;
@@ -237,10 +235,9 @@
   box-shadow: var(--shadow);
 }
 
-/* Chú giải và thông báo nằm trên bản đồ (z-index cao hơn các lớp của Leaflet) */
 .map-panel__body {
   position: relative;
-  isolation: isolate; /* giữ các lớp của bản đồ bên dưới thanh menu khi cuộn trang */
+  isolation: isolate; /* Giữ các lớp của bản đồ bên dưới thanh menu khi cuộn trang */
 }
 
 .map-panel__legend {

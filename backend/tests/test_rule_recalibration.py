@@ -1,7 +1,3 @@
-"""Trọng số luật đo lại trên bộ kịch bản có nhãn: công thức, hai trần theo ngưỡng hành động, phát lại bằng
-`combine_risk` và chính sách của hồ sơ đang dùng.
-"""
-
 import pytest
 
 from app.detection.engine.registry import REGISTRY
@@ -27,7 +23,7 @@ def test_a_rule_that_fires_equally_on_both_sides_carries_exactly_the_rba_prior()
 
 def test_zero_legit_hits_give_a_finite_weight_below_one_thanks_to_smoothing():
     weight = cr.posterior_weight(400, 3000, 0, 1300)
-    assert 0.9 < weight < 1.0  # chỉ bị chặn bởi cỡ mẫu
+    assert 0.9 < weight < 1.0
 
 
 def test_caps_follow_the_action_bands():
@@ -43,12 +39,12 @@ def test_calibrate_caps_strong_rules_keeps_rba_rules_and_skips_rules_with_too_fe
 
     general, context = cr.caps(BANDS)
     assert entries["tor_exit"].weight == general and entries["tor_exit"].source == "corpus_mr24_capped"
-    assert entries["tor_exit"].ci95[0] > general  # khoảng tin cậy là của số đo, chưa chặn
+    assert entries["tor_exit"].ci95[0] > general
     assert entries["datacenter_ip"].weight == context and entries["datacenter_ip"].source == "corpus_mr24_capped"
-    assert "brute_force" not in entries  # đo hợp lệ trên RBA -> giữ trọng số RBA
+    assert "brute_force" not in entries
     assert entries["bot_user_agent"].n == 40
     sparse = cr.calibrate(attacks[:5] + benign, BANDS, n_boot=5)
-    assert "bot_user_agent" not in sparse  # 5 lần khớp < MIN_HITS
+    assert "bot_user_agent" not in sparse
 
 
 def test_a_measured_weight_under_the_cap_is_kept_as_measured():
@@ -83,7 +79,7 @@ def test_metrics_count_legit_attempts_per_family_and_attack_detection_per_varian
         _variant("benign", [_step(False), _step(False)], family="b"),
     ]
     m = cr.metrics(records, [["alert", "allow"], ["step_up", "allow"]])
-    assert m["families"]["a"]["rate"] == 0.0  # chỉ lần thử độc hại của họ tấn công mới tính là "bắt được"
+    assert m["families"]["a"]["rate"] == 0.0
     assert m["legit_alert_rate"] == 0.5 and m["legit_step_up_or_lock_rate"] == 0.5
     assert m["legit_by_family"] == {"b": [1, 1, 2]}
 
@@ -102,7 +98,6 @@ def test_the_shipped_profile_names_a_source_for_every_weight_and_no_corpus_rule_
 
 
 def test_on_the_real_mr24_corpus_replay_reproduces_the_pipeline_actions():
-    """Phát lại với cấu hình lúc chạy phải ra đúng hành động pipeline đã ghi."""
     if not (cr.CORPUS_DIR / "evaluation.jsonl").is_file() or not cr.REPORT_PATH.is_file():
         pytest.skip("cần ml/artifacts/corpus (python -m ml.corpus.run rồi python -m ml.corpus.calibrate_rules)")
     import json

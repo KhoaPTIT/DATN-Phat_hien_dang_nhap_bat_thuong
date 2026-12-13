@@ -1,5 +1,3 @@
-"""Giải thích cảnh báo: SHAP, z-score, gộp yếu tố, câu tiếng Việt và ngữ cảnh "thường … nay …"."""
-
 import math
 
 import numpy as np
@@ -17,7 +15,6 @@ FLAGS = [f"new_{a}" for a in ("country", "asn", "ip", "ua", "browser", "os", "de
 
 
 def make_table(n=6000, seed=0):
-    """IP tấn công (8%) có ip_distinct_users_24h và rare_asn cao."""
     rng = np.random.default_rng(seed)
     df = pd.DataFrame({name: rng.gamma(2.0, 1.0, n) for name in FEATURE_NAMES})
     for name in FLAGS:
@@ -66,9 +63,9 @@ def typical_row(reference):
 
 def test_every_feature_belongs_to_exactly_one_concept_and_has_a_sentence(reference):
     assert sorted(Ex.CONCEPT_OF) == sorted(FEATURE_NAMES)
-    assert sum(len(f) for f in Ex.CONCEPTS.values()) == len(FEATURE_NAMES)  # không đặc trưng nào nằm ở hai yếu tố
+    assert sum(len(f) for f in Ex.CONCEPTS.values()) == len(FEATURE_NAMES)
     for feature in FEATURE_NAMES:
-        if feature == "llr_sum":  # tổng của bảy llr_* được chia lại, không tự có câu
+        if feature == "llr_sum":
             continue
         row = typical_row(reference)
         row[feature] = reference.typical[feature] + 3.0
@@ -88,13 +85,12 @@ def test_sentence_combines_new_rare_and_usual_vs_today(reference):
     assert Ex.describe("new_country", row, reference) == "quốc gia mới (hiếm 0.03%, thường " + Ex._share(math.exp(-reference.typical["rare_country"])) + ")"
     context = Ex.Context(today={"country": "RU"}, usual={"country": "VN"})
     assert Ex.describe("llr_country", row, reference, context) == "quốc gia: thường VN → nay RU (hiếm 0.03%)"
-    assert Ex.describe("rare_country", row, reference, context).startswith("quốc gia: thường VN → nay RU")  # cùng câu dù đặc trưng dẫn đầu khác
-    only_today = Ex.Context(today={"country": "RU"}, usual={})  # tài khoản chưa có lịch sử: không có "thường"
+    assert Ex.describe("rare_country", row, reference, context).startswith("quốc gia: thường VN → nay RU")
+    only_today = Ex.Context(today={"country": "RU"}, usual={})
     assert Ex.describe("new_country", row, reference, only_today).startswith("quốc gia mới: RU")
 
 
 def test_familiar_value_is_not_called_new_or_strange(reference):
-    """Sự quen thuộc có thể là bằng chứng (kẻ tấn công cùng nhà mạng nạn nhân); câu phải nói đúng như vậy."""
     row = typical_row(reference) | {"new_asn": 0.0, "llr_asn": -1.0, "rare_asn": reference.typical["rare_asn"]}
     assert Ex.describe("llr_asn", row, reference) == "nhà mạng quen thuộc với tài khoản"
     row["llr_asn"] = 2.0
@@ -128,13 +124,13 @@ def event(t_days, country="VN", asn=100, browser="Chrome 90.0.4430", os="Windows
 
 
 def test_context_takes_the_most_common_value_of_past_successes_only():
-    history = [event(d) for d in range(1, 7)] + [event(7, country="DE"), event(8, country="RU", success=False), event(50)]  # lần cuối ở tương lai
+    history = [event(d) for d in range(1, 7)] + [event(7, country="DE"), event(8, country="RU", success=False), event(50)]
     today = event(10, country="RU", asn=200, browser="Firefox 80.0", os="Linux", device="mobile")
     context = Ex.build_context(today, history)
-    assert context.usual == {"country": "VN", "asn": "AS100", "browser": "Chrome", "os": "Windows", "device": "desktop"}  # bỏ phiên bản
+    assert context.usual == {"country": "VN", "asn": "AS100", "browser": "Chrome", "os": "Windows", "device": "desktop"}
     assert context.today == {"country": "RU", "asn": "AS200", "browser": "Firefox", "os": "Linux", "device": "mobile"}
     assert context.pair("country") == ("VN", "RU") and context.pair("nope") is None
-    assert context.usual_gap_secs == pytest.approx(86400.0)  # trung vị các khoảng cách giữa 7 lần thành công trước đó
+    assert context.usual_gap_secs == pytest.approx(86400.0)
 
 
 def test_context_of_a_new_account_has_no_usual_values_and_missing_attributes_are_skipped():
@@ -145,14 +141,14 @@ def test_context_of_a_new_account_has_no_usual_values_and_missing_attributes_are
     unknown = Ex.build_context(EventRecord(10, 7, "1.1.1.1", None, None, "ua", None, None, None, True), [event(0)] * 0)
     assert unknown.today == {}
     same = Ex.build_context(event(10), [event(d) for d in range(1, 5)])
-    assert same.pair("country") is None  # cùng giá trị quen thuộc: không có gì để so sánh
+    assert same.pair("country") is None
 
 
 def test_shap_contributions_add_up_to_the_score_and_match_the_shap_library(table, gbm):
     frame = table.sample(300, random_state=1)
     attr = Ex.shap_attribution(gbm, frame)
     assert attr.method == "shap" and attr.features == FEATURE_NAMES and attr.values.shape == (300, 50)
-    assert np.allclose(attr.values.sum(axis=1) + attr.base, gbm(frame), atol=1e-9)  # đóng góp + giá trị nền = điểm thô
+    assert np.allclose(attr.values.sum(axis=1) + attr.base, gbm(frame), atol=1e-9)
 
     shap = pytest.importorskip("shap")
     reference_values = shap.TreeExplainer(gbm.booster).shap_values(Mo.feature_matrix(frame, gbm.features))
@@ -166,9 +162,9 @@ def test_shap_explanation_points_at_the_planted_signal(table, gbm, reference):
     assert method == "shap" and len(factors) == len(positives)
     top = [f[0].concept for f in factors if f]
     assert len(top) > 0.9 * len(positives)
-    assert np.mean([c in {"hoat_dong_ip", "nha_mang"} for c in top]) > 0.9  # hai đặc trưng được cài tín hiệu
+    assert np.mean([c in {"hoat_dong_ip", "nha_mang"} for c in top]) > 0.9
     assert all(len(f) <= Ex.TOP_N for f in factors)
-    assert all(a.contribution >= b.contribution for f in factors for a, b in zip(f, f[1:]))  # giảm dần
+    assert all(a.contribution >= b.contribution for f in factors for a, b in zip(f, f[1:]))
 
 
 def test_llr_sum_credit_flows_to_the_parts_that_make_it_high():
@@ -176,21 +172,21 @@ def test_llr_sum_credit_flows_to_the_parts_that_make_it_high():
     frame = pd.DataFrame([[9.0, 3.0, 1.0, -2.0, -1.0, 0.0, -0.5, -3.0, 5.0]], columns=features)
     values = np.array([[2.0, 0.1, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.5]])
     spread = Ex.spread_llr_sum(Ex.Attribution("shap", features, values), frame)
-    assert spread[0, features.index("llr_country")] == pytest.approx(0.1 + 2.0 * 0.75)  # 3 / (3 + 1)
+    assert spread[0, features.index("llr_country")] == pytest.approx(0.1 + 2.0 * 0.75)
     assert spread[0, features.index("llr_asn")] == pytest.approx(2.0 * 0.25)
     assert spread[0, features.index("llr_ip")] == 0.0 and spread[0, features.index("llr_sum")] == 0.0
-    assert spread[0, features.index("rare_asn")] == 0.5 and spread.sum() == pytest.approx(values.sum())  # tổng đóng góp giữ nguyên
+    assert spread[0, features.index("rare_asn")] == 0.5 and spread.sum() == pytest.approx(values.sum())
 
     quiet = frame.copy()
-    quiet[[f for f in features if f.startswith("llr_") and f != "llr_sum"]] = -1.0  # mọi thuộc tính quen thuộc: không có ai nhận phần
+    quiet[[f for f in features if f.startswith("llr_") and f != "llr_sum"]] = -1.0
     assert Ex.spread_llr_sum(Ex.Attribution("shap", features, values), quiet)[0, 0] == 0.0
-    assert Ex.spread_llr_sum(Ex.Attribution("zscore", features, values), frame)[0, 0] == 2.0  # z-score không đụng tới
+    assert Ex.spread_llr_sum(Ex.Attribution("zscore", features, values), frame)[0, 0] == 2.0
 
 
 def test_select_concepts_drops_small_and_negative_contributions():
     scores = np.array([[1.0, 0.05, -2.0, 0.6, 0.0], [0.0, 0.0, 0.0, 0.0, 0.0], [5.0, 0.4, 0.3, 0.2, 0.1]])
     assert Ex.select_concepts(scores, top_n=3, min_value=0.2) == [[0, 3], [], [0, 1, 2]]
-    assert Ex.select_concepts(scores, top_n=3, min_value=0.0, min_share=0.1) == [[0, 3], [], [0]]  # dưới 10% tổng dương thì bỏ
+    assert Ex.select_concepts(scores, top_n=3, min_value=0.0, min_share=0.1) == [[0, 3], [], [0]]
     assert Ex.select_concepts(scores, top_n=1) == [[0], [], [0]]
 
 
@@ -210,7 +206,7 @@ def test_zscore_points_at_the_feature_that_is_far_from_normal(table, forest, ref
         assert np.mean([f and f[0].concept == expected for f in factors]) > 0.9, column
 
     few = base.copy()
-    few["u_n_success"], few["u_age_days"] = 0.0, 0.0  # ít lịch sử là hướng đáng ngờ; nhiều lịch sử thì không
+    few["u_n_success"], few["u_age_days"] = 0.0, 0.0
     assert Ex.zscore_attribution(forest, few).values[:, FEATURE_NAMES.index("u_n_success")].mean() > 0.5
     many = base.copy()
     many["u_n_success"] = 200.0
@@ -218,7 +214,7 @@ def test_zscore_points_at_the_feature_that_is_far_from_normal(table, forest, ref
 
     quiet = base.copy()
     quiet["asn_attempts_24h"] = 0.0
-    assert Ex.zscore_attribution(forest, quiet).values[:, FEATURE_NAMES.index("asn_attempts_24h")].mean() > 0.5  # nhà mạng lưu lượng cực thấp cũng lạ
+    assert Ex.zscore_attribution(forest, quiet).values[:, FEATURE_NAMES.index("asn_attempts_24h")].mean() > 0.5
     assert (Ex.zscore_attribution(forest, base).values[:, [FEATURE_NAMES.index(f) for f in ("cur_success", "cur_device_code", "llr_sum")]] == 0).all()
 
 
@@ -245,28 +241,27 @@ def test_hybrid_explainer_uses_the_component_that_fired(table, hybrid, reference
 
     attack = table[table["is_attack_ip"] & (table["partition"] == "test")].head(40)
     strange = table[(table["partition"] == "test") & ~table["is_attack_ip"] & (table["cur_success"] == 1)].head(40).copy()
-    strange["rare_country"] += 14.0  # chỉ Isolation Forest bắt được
+    strange["rare_country"] += 14.0
     strange["llr_country"] += 8.0
     mixed = pd.concat([attack, strange])
     explanations = explainer.explain(mixed)
 
     assert len(explanations) == len(mixed) and all(e is not None for e in explanations)
     by_component = pd.Series([e.component for e in explanations[:40]]).value_counts()
-    assert by_component.index[0] in {"ip_tan_cong", "chiem_tai_khoan"}  # cùng một LightGBM đứng sau hai thành phần: cả hai đúng
+    assert by_component.index[0] in {"ip_tan_cong", "chiem_tai_khoan"}
     forest_hits = [e for e in explanations[40:] if e.component == "bat_thuong"]
     assert len(forest_hits) >= 20 and all(e.method == "zscore" for e in forest_hits)
     assert np.mean([e.factors[0].concept == "quoc_gia" for e in forest_hits]) > 0.9
     assert all(e.method == "shap" for e in explanations[:40] if e.component != "bat_thuong")
 
-    # điểm hybrid của từng giải thích khớp điểm tính trực tiếp
     assert np.allclose([e.score for e in explanations], hybrid(mixed))
     sample = forest_hits[0]
-    assert sample.label == "đăng nhập bất thường" and sample.headline.startswith("đăng nhập bất thường — ") and sample.text in sample.headline
+    assert sample.label == "đăng nhập bất thường" and sample.headline.startswith("đăng nhập bất thường, ") and sample.text in sample.headline
     assert all(len(e.factors) <= Ex.TOP_N and len(e.text) < 220 for e in explanations)
 
 
 def test_explanation_lists_other_components_that_also_fired(table, hybrid, reference):
-    explainer = Ex.HybridExplainer(hybrid, reference, threshold=0.5)  # ngưỡng thấp: nhiều thành phần cùng vượt
+    explainer = Ex.HybridExplainer(hybrid, reference, threshold=0.5)
     frame = table[(table["partition"] == "test") & (table["cur_success"] == 1) & (table["u_n_success"] >= 1)].head(60)
     explanations = explainer.explain(frame)
     assert any(e.also for e in explanations)
@@ -289,8 +284,8 @@ def test_explainer_passes_each_rows_own_context_through(table, hybrid, reference
 def test_reference_uses_only_legit_successful_train_logins_and_survives_a_round_trip(table, tmp_path):
     df = table.copy()
     poisoned = df["partition"] == "test"
-    df.loc[poisoned, "rare_asn"] = 999.0  # ngoài train không được tính vào mức thường thấy
-    df.loc[df["is_attack_ip"], "rare_asn"] = 999.0  # IP tấn công: loại
+    df.loc[poisoned, "rare_asn"] = 999.0
+    df.loc[df["is_attack_ip"], "rare_asn"] = 999.0
     reference = Ex.ExplainReference.fit(df)
     assert reference.typical["rare_asn"] < 10 and set(reference.typical) == set(FEATURE_NAMES)
     assert reference.n_rows == int(((df["partition"] == "train") & (df["cur_success"] == 1) & ~df["is_attack_ip"]).sum())

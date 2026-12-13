@@ -1,8 +1,3 @@
-"""ETL bộ RBA: CSV nén ~8,4GB -> Parquet, đọc theo chunk.
-
-Chỉ giữ các cột dùng làm đặc trưng hoặc nhãn (docs/rba-data-card.md mục 4).
-"""
-
 from __future__ import annotations
 
 import argparse
@@ -23,7 +18,7 @@ from ml.rba.paths import RBA_CSV_NAME, RBA_DATA_DIR, find_rba_zip
 FULL_PARQUET = RBA_DATA_DIR / "rba_full.parquet"
 ETL_STATS_JSON = RBA_DATA_DIR / "etl_stats.json"
 CHUNK_ROWS = 1_000_000
-FAKE_ASN_MIN = 500_000  # ASN >= 500000 là giá trị nhân tạo (theo README của bộ dữ liệu)
+FAKE_ASN_MIN = 500_000  # ASN từ 500000 trở lên là giá trị nhân tạo của bộ dữ liệu
 
 CSV_TO_INTERNAL = {
     "index": "row_id",
@@ -45,7 +40,6 @@ _TEXT_COLUMNS = ("ip", "country", "ua", "browser", "os", "device_type")
 
 
 def transform_chunk(raw: pd.DataFrame) -> pd.DataFrame:
-    """Đổi tên cột, ép kiểu, tạo cờ artifact. Hàm thuần."""
     df = raw.rename(columns=CSV_TO_INTERNAL)[list(CSV_TO_INTERNAL.values())].copy()
 
     df["row_id"] = df["row_id"].astype("int64")
@@ -154,7 +148,7 @@ def convert_zip_to_parquet(
                 handle,
                 usecols=list(CSV_TO_INTERNAL),
                 dtype=str,
-                keep_default_na=False,  # "NA" là mã quốc gia Namibia, không phải giá trị thiếu
+                keep_default_na=False,  # NA là mã quốc gia Namibia, không phải giá trị thiếu
                 chunksize=chunk_rows,
             )
             for raw in reader:
@@ -191,7 +185,7 @@ def main() -> int:
 
     zip_path = find_rba_zip()
     if zip_path is None:
-        print("Không thấy rba-dataset.zip — chạy `python -m ml.check_env` để biết cách khai báo.")
+        print("Không thấy rba-dataset.zip, chạy `python -m ml.check_env` để biết cách khai báo.")
         return 1
 
     print(f"Đọc {zip_path} -> {args.out}")

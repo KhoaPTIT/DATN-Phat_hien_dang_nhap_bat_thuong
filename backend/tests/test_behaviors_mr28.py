@@ -1,5 +1,3 @@
-"""Phép đo chỉ tính lần thử được chấm và tách riêng biến thể đã bị chặn sớm bởi tín hiệu khác."""
-
 import json
 
 from app.detection.hybrid import ActionBands, HybridProfile, MonotonicCalibrator, RuleWeightEntry, RuleWeights
@@ -17,7 +15,7 @@ def _step(malicious=True, hits=(), kind="login", gated=False):
 
 
 def test_load_records_keeps_only_scored_attempts_and_counts_gated_malicious_ones(tmp_path):
-    setup_gated = {**_step(gated=True), "gate": "setup"}  # khoá dựng sẵn của kịch bản không tính là hệ thống chặn sớm
+    setup_gated = {**_step(gated=True), "gate": "setup"}
     record = {"id": "v", "family": "f", "kind": "attack",
               "steps": [_step(), _step(kind="otp_fail"), {**_step(gated=True), "gate": "system"}, _step(gated=True, malicious=False), setup_gated]}
     path = tmp_path / "evaluation.jsonl"

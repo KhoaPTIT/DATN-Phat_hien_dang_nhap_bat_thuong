@@ -15,8 +15,6 @@ const KIND_COLOR = {
 
 const KIND_ICON = { user: "TK", ip: "IP", asn: "ASN", device: "TB" };
 
-// Đồ thị liên kết tài khoản - IP - ASN - thiết bị của một chiến dịch.
-// Vẽ bằng SVG, các node xếp trên một vòng tròn (mỗi chiến dịch chỉ có vài chục node).
 export default function CampaignGraphView({ graph }) {
   const positions = useMemo(() => {
     const map = {};

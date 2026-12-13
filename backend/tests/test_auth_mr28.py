@@ -1,5 +1,3 @@
-"""Cửa `/login` và `/login/verify-otp` ghi tín hiệu cho rule engine; luật đọc chúng ở lần đăng nhập kế tiếp."""
-
 from datetime import datetime, timedelta, timezone
 
 from app.detection import gate, hybrid_runtime, rate_counter
@@ -32,7 +30,6 @@ def _login(client, username="alice"):
 
 
 def _step_up_once(monkeypatch):
-    """Ép step_up cho một lần chấm để có mã OTP."""
     engine = hybrid_runtime.get_engine()
     original = engine.evaluate
     forced = RiskResult(score=60, action="step_up", probability=0.6, ml_probability=None, rule_probability=0.6, reputation_probability=0.0,
@@ -51,13 +48,13 @@ def test_every_failed_otp_submission_is_audited_and_counted_for_the_account(clie
     login = _login(client).json()
     wrong = "000000" if login["demo_otp_code"] != "000000" else "111111"
 
-    for _ in range(OTP_MAX_ATTEMPTS + 2):  # 5 lần sai mã và 2 lần gửi tiếp vào mã đã hết lượt
+    for _ in range(OTP_MAX_ATTEMPTS + 2):
         assert client.post("/login/verify-otp", json={"challenge_id": login["challenge_id"], "challenge_token": login["challenge_token"], "code": wrong}).json()["success"] is False
 
     logs = db_session.query(AuditLog).filter(AuditLog.action == "verify_otp_failed").order_by(AuditLog.id).all()
     assert [log.detail["reason"] for log in logs] == ["wrong_code"] * OTP_MAX_ATTEMPTS + ["exhausted"] * 2
     assert _count(K.otp_fail_user(str(user.id))) == OTP_MAX_ATTEMPTS + 2
-    client.post("/login/verify-otp", json={"challenge_id": 999999, "challenge_token": "x", "code": wrong})  # mã không tồn tại: không có tài khoản để ghi
+    client.post("/login/verify-otp", json={"challenge_id": 999999, "challenge_token": "x", "code": wrong})
     assert _count(K.otp_fail_user(str(user.id))) == OTP_MAX_ATTEMPTS + 2
 
 
@@ -83,16 +80,16 @@ def test_attempts_rejected_while_locked_are_counted_and_force_a_step_up_once_the
     invalidate_blocklist_cache()
 
     for _ in range(10):
-        assert _login(client, "Alice").status_code == 423  # khác hoa/thường vẫn là một tài khoản
+        assert _login(client, "Alice").status_code == 423
     assert _count(K.blocked_user("alice")) == 10
     assert db_session.query(AuditLog).filter(AuditLog.action == "reject_blocked_login").count() == 10
 
-    lock.expires_at = datetime.now(timezone.utc) - timedelta(seconds=1)  # khoá hết hạn
+    lock.expires_at = datetime.now(timezone.utc) - timedelta(seconds=1)
     db_session.commit()
     invalidate_blocklist_cache()
     body = _login(client).json()
 
-    assert body["step_up_required"] is True  # chủ tài khoản qua được bằng OTP, kẻ chỉ có mật khẩu thì không
+    assert body["step_up_required"] is True
     assert db_session.query(Alert).one().explanation["forced_by"] == "blocked_retry"
 
 

@@ -3,13 +3,11 @@ import { useEffect, useState } from "react";
 import { apiClient } from "../services/api";
 import "./RulesPage.css";
 
-// Luật ở chế độ "Bật" hay "Chỉ theo dõi" đều góp bằng chứng vào điểm rủi ro;
-// chỉ luật "Bật" mới áp hành động tối thiểu (min_action).
+// Luật bật hay chỉ theo dõi đều góp bằng chứng, chỉ luật bật mới áp hành động tối thiểu.
 const MODE_LABELS = { enforce: "Bật", shadow: "Chỉ theo dõi", off: "Tắt" };
 const MIN_ACTION_LABELS = { alert: "cảnh báo", step_up: "xác thực thêm (OTP)", lock: "khoá tạm" };
 const SEVERITY_LABELS = { high: "mức cao", medium: "mức trung bình", low: "mức thấp" };
 
-// Nhãn tham số: mô tả tiếng Việt viết hoa chữ đầu (tên kỹ thuật trong cấu hình hiện khi rê chuột)
 function paramLabel(param) {
   const text = param.description || param.name;
   return text.charAt(0).toUpperCase() + text.slice(1);
@@ -43,12 +41,10 @@ function paramInput(param, value, onChange) {
   );
 }
 
-// Cấu hình luật: bật/tắt và chỉnh tham số qua GET/PUT/DELETE /rules.
-// Backend cache 15 giây nên thay đổi có hiệu lực gần như ngay.
 export default function RulesPage() {
   const [rules, setRules] = useState(null);
   const [error, setError] = useState(null);
-  const [drafts, setDrafts] = useState({}); // thay đổi chưa lưu: { [ruleId]: { mode, params } }
+  const [drafts, setDrafts] = useState({});
   const [savingId, setSavingId] = useState(null);
   const [message, setMessage] = useState(null);
 

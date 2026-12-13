@@ -1,7 +1,3 @@
-"""Kho IP thật cho bộ dữ liệu hiệu chỉnh: lấy mẫu có seed trong dải của nhà mạng rồi chỉ giữ IP mà GeoLite
-xác nhận đúng quốc gia và ASN. IP ẩn danh lấy từ danh sách threat intel đã tải.
-"""
-
 from __future__ import annotations
 
 import ipaddress
@@ -13,7 +9,6 @@ from pathlib import Path
 THREAT_INTEL_DIR = Path(__file__).resolve().parents[2] / "threat_intel"
 POOL_SIZE = 30
 
-# tên kho -> (dải ứng viên, quốc gia, ASN kỳ vọng hoặc None = mọi ASN)
 _SPECS: dict[str, tuple[tuple[str, ...], str, frozenset[int] | None]] = {
     "vn_fpt": (("42.112.0.0/13", "118.68.0.0/14", "210.245.0.0/17", "1.52.0.0/14"), "VN", frozenset({18403})),
     "vn_vnpt": (("14.160.0.0/11", "113.160.0.0/11", "123.16.0.0/12"), "VN", frozenset({45899})),
@@ -28,9 +23,9 @@ _SPECS: dict[str, tuple[tuple[str, ...], str, frozenset[int] | None]] = {
 }
 VN_POOLS = ("vn_fpt", "vn_vnpt", "vn_viettel")
 FOREIGN_POOLS = ("us", "sg", "th", "kr", "cn", "de", "ru")
-TRAVEL_POOLS = ("sg", "th", "kr")  # điểm đến công tác/du lịch gần, hợp lý cho người dùng Việt Nam
+TRAVEL_POOLS = ("sg", "th", "kr")
 ANONYMIZER_POOLS = ("tor", "datacenter", "vpn")
-VN_DATACENTER_POOLS = ("datacenter_vn",)  # dải datacenter đặt ở Việt Nam
+VN_DATACENTER_POOLS = ("datacenter_vn",)
 
 
 @dataclass(frozen=True)
@@ -93,7 +88,6 @@ def _intel_pool(name: str, size: int) -> tuple[IpInfo, ...]:
 
 
 def _vn_datacenter_pool(size: int) -> tuple[IpInfo, ...]:
-    """IP trong dải datacenter mà GeoLite đặt ở Việt Nam (VPS trong nước); không đòi có thành phố."""
     from app.detection.geoip import lookup_asn, lookup_ip
 
     rng = random.Random("ip-pool:datacenter_vn")
@@ -121,11 +115,10 @@ def _vn_datacenter_pool(size: int) -> tuple[IpInfo, ...]:
 
 @lru_cache(maxsize=1)
 def build_pools(size: int = POOL_SIZE) -> dict[str, tuple[IpInfo, ...]]:
-    """Mọi kho IP theo seed; lỗi nếu thiếu GeoLite."""
     pools = {name: _geo_pool(name, size) for name in _SPECS}
     pools.update({name: _intel_pool(name, size) for name in ANONYMIZER_POOLS})
     pools["datacenter_vn"] = _vn_datacenter_pool(size)
     empty = [name for name, ips in pools.items() if len(ips) < 5]
     if empty:
-        raise RuntimeError(f"Kho IP quá nhỏ {empty} — thiếu cơ sở GeoLite2 (backend/geoip/) hoặc danh sách threat_intel?")
+        raise RuntimeError(f"Kho IP quá nhỏ {empty}, thiếu cơ sở GeoLite2 (backend/geoip/) hoặc danh sách threat_intel?")
     return pools

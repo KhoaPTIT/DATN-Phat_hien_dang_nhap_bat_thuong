@@ -1,8 +1,3 @@
-"""Ablation theo nhóm đặc trưng: huấn luyện lại từng mô hình khi bỏ hoặc chỉ giữ một nhóm đặc trưng.
-
-Phương pháp và kết quả: docs/ml-holdout-ablation.md.
-"""
-
 from __future__ import annotations
 
 import json
@@ -19,11 +14,10 @@ from ml.rba.features import FEATURE_GROUPS, FEATURE_NAMES
 from ml.rba.holdout import OUT_DIR
 
 METRICS = ("roc_auc", "pr_auc", "recall@fpr=0.01", "recall@fpr=0.001")
-IF_KWARGS = dict(n_estimators=100, max_samples=1024, sample_rows=200_000)  # nhẹ hơn mô hình chính để chạy 17 cấu hình; đối chứng dùng cùng cấu hình
+IF_KWARGS = dict(n_estimators=100, max_samples=1024, sample_rows=200_000)
 
 
 def feature_configs(top_features: list[str] | None = None) -> dict[str, list[str]]:
-    """Tên cấu hình -> danh sách đặc trưng (giữ thứ tự FEATURE_NAMES)."""
     everything = list(FEATURE_NAMES)
     configs = {"tat_ca": everything}
     for group, members in FEATURE_GROUPS.items():
@@ -44,8 +38,7 @@ def _minus(*groups: str) -> list[str]:
     return [f for f in FEATURE_NAMES if not any(f in FEATURE_GROUPS[g] for g in groups)]
 
 
-# Kẻ tấn công mô phỏng hoà lẫn về hạ tầng (audit: AUC các nhóm độ hiếm/hạ tầng ≈ 0,5), nên các nhóm này
-# có thể dạy mô hình rằng "hạ tầng lạ = an toàn". Hai cấu hình dưới đây kiểm tra giả thuyết đó.
+# Kẻ tấn công mô phỏng hoà lẫn về hạ tầng nên hai cấu hình dưới kiểm tra nhóm này có dạy sai mô hình không.
 EXTRA_SIM_CONFIGS = {
     "chi_quan_he_voi_lich_su": _union("novelty", "freeman", "rhythm", "history"),
     "bo:rarity+infra_asn": _minus("rarity", "infra_asn"),
@@ -59,7 +52,6 @@ def summarize(frame: pd.DataFrame, score: np.ndarray, n_boot: int) -> dict:
 
 
 def run_gbm_ablation(kind: str, df: pd.DataFrame, trainval: pd.DataFrame | None, attackers_test: pd.DataFrame | None, n_boot: int = 100, rounds: int = 1500, log=print, only_configs: dict[str, list[str]] | None = None) -> dict:
-    """`kind`: "attack_ip" hoặc "sim". `only_configs`: chỉ chạy các cấu hình này cùng đối chứng."""
     started = time.time()
     tasks = eval_tasks.build_tasks(df, attackers_test)
     if kind == "attack_ip":
@@ -117,7 +109,6 @@ def config_label(name: str) -> str:
 
 
 def ablation_markdown(result: dict, metric: str = "recall@fpr=0.01") -> str:
-    """Mỗi dòng một cấu hình, mỗi cột một bài; ô = giá trị và thay đổi so với đối chứng."""
     tasks = result["tasks"]
     percent = metric.startswith("recall")
     base = {t: result["rows"][0]["results"][t][metric]["value"] for t in tasks}
@@ -140,7 +131,7 @@ def main() -> int:
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     for path in (ATTACKERS_TRAINVAL_PARQUET, ATTACKERS_PARQUET):
         if not path.is_file():
-            print(f"Thiếu {path} — chạy `python -m ml.rba.attackers` trước.")
+            print(f"Thiếu {path}, chạy `python -m ml.rba.attackers` trước.")
             return 1
     df = eval_tasks.add_population_weights(eval_tasks.load_model_table())
     trainval, attackers_test = pd.read_parquet(ATTACKERS_TRAINVAL_PARQUET), pd.read_parquet(ATTACKERS_PARQUET)

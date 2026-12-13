@@ -7,7 +7,7 @@ services:
       POSTGRES_USER: ${POSTGRES_USER:-lad_user}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-lad_password}
       POSTGRES_DB: ${POSTGRES_DB:-lad_db}
-    # Chỉ mở cổng trên 127.0.0.1; mặc định Docker mở trên mọi giao diện mạng và máy khác trong LAN kết nối được.
+    # Chỉ mở cổng trên 127.0.0.1 để máy khác trong LAN không kết nối được.
     ports:
       - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
     volumes:

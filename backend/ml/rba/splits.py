@@ -1,8 +1,3 @@
-"""Chia train/val/test/late cho bộ RBA theo thời gian và theo nhóm IP tấn công.
-
-Chi tiết các mốc và lý do: docs/rba-data-card.md.
-"""
-
 from __future__ import annotations
 
 import hashlib
@@ -13,11 +8,11 @@ TRAIN_END = pd.Timestamp("2020-08-01")
 VAL_END = pd.Timestamp("2020-09-01")
 TEST_END = pd.Timestamp("2020-12-01")
 
-# 14 ngày đầu chưa đủ đếm toàn cục để độ hiếm/LLR có nghĩa nên không dùng làm dòng huấn luyện/đánh giá
+# 14 ngày đầu chưa đủ đếm toàn cục nên không dùng làm dòng huấn luyện hay đánh giá
 WARMUP_END = pd.Timestamp("2020-02-17")
 
 IP_GROUP_TRAIN_PERCENT = 70
-IP_GROUP_VAL_PERCENT = 15  # phần còn lại (15%) là nhóm test
+IP_GROUP_VAL_PERCENT = 15
 
 IP_GROUP_SHARE = {
     "train": IP_GROUP_TRAIN_PERCENT / 100,
@@ -57,7 +52,6 @@ def ip_group_of(ip: str) -> str:
 
 
 def build_partition(df: pd.DataFrame) -> pd.Series:
-    """Cần các cột split_time, is_attack_ip, ip_group, is_ato."""
     partition = df["split_time"].astype("object").copy()
     expected_group = df["split_time"].map(_IP_GROUP_OF_SPLIT)
     attack_group_mismatch = df["is_attack_ip"] & (df["ip_group"] != expected_group)
@@ -67,9 +61,6 @@ def build_partition(df: pd.DataFrame) -> pd.Series:
 
 
 def row_weights(df: pd.DataFrame) -> pd.Series:
-    """Trọng số 1/(tỉ lệ nhóm IP) cho dòng tấn công để phục hồi tỉ lệ tấn công tự nhiên; dòng khác trọng số 1.
-
-    Cần các cột is_attack_ip, ip_group, partition.
-    """
+    """Trọng số dòng tấn công bằng nghịch đảo tỉ lệ nhóm IP để phục hồi tỉ lệ tấn công tự nhiên."""
     share = df["ip_group"].map(IP_GROUP_SHARE)
     return (1.0 / share).where(df["is_attack_ip"] & df["partition"].isin(PARTITIONS), 1.0)

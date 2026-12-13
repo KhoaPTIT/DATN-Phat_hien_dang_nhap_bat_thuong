@@ -1,8 +1,3 @@
-"""Đo chất lượng giải thích cảnh báo: độ trung thực (xoá/giữ yếu tố), SHAP toàn cục, ví dụ, ngưỡng vận hành và độ trễ.
-
-Phương pháp chi tiết: docs/ml-explanations.md.
-"""
-
 from __future__ import annotations
 
 import json
@@ -21,17 +16,15 @@ from ml.rba import ensemble as En
 from ml.rba import explain as Ex
 from ml.rba.features import FEATURE_NAMES, FREEMAN_ATTRS, RBA_CATCHALL_USER_ID, EventRecord
 
-OUT_DIR = Path(__file__).resolve().parents[1] / "artifacts" / "rba_mr8"  # `--hybrid hybrid`
-CP2_OUT_DIR = Path(__file__).resolve().parents[1] / "artifacts" / "rba_cp2" / "explain"  # `--hybrid hybrid_cp2`
+OUT_DIR = Path(__file__).resolve().parents[1] / "artifacts" / "rba_mr8"
+CP2_OUT_DIR = Path(__file__).resolve().parents[1] / "artifacts" / "rba_cp2" / "explain"
 HYBRID_NAME = "hybrid_cp2"
 FPR_TARGETS = (0.01, 0.001)
-N_RANDOM = 5  # số lần bốc ngẫu nhiên cho nhóm đối chứng
-MAX_HISTORY_EVENTS = 5_000  # user quá nhiều sự kiện thì không dựng ngữ cảnh
+N_RANDOM = 5
+MAX_HISTORY_EVENTS = 5_000
 
 
 class World:
-    """Bảng đặc trưng, bài kiểm tra, hybrid đã huấn luyện, ngưỡng chọn trên val và bộ giải thích."""
-
     def __init__(self, df: pd.DataFrame, attackers: pd.DataFrame, hybrid: En.HybridMinTail, reference: Ex.ExplainReference, target_fpr: float = 0.01):
         self.df, self.attackers, self.hybrid, self.reference = df, attackers, hybrid, reference
         self.tasks = eval_tasks.build_tasks(df, attackers)
@@ -41,7 +34,6 @@ class World:
 
     @classmethod
     def load(cls, target_fpr: float = 0.01, hybrid_name: str = HYBRID_NAME) -> "World":
-        """Nạp bảng đặc trưng, kẻ tấn công mô phỏng và hybrid đã huấn luyện (`hybrid` từ `ml.rba.train`, `hybrid_cp2` từ `ml.rba.selection`)."""
         df = eval_tasks.add_population_weights(eval_tasks.load_model_table())
         return cls(df, pd.read_parquet(eval_tasks.ATTACKERS_PARQUET), joblib.load(models.ARTIFACT_DIR / f"{hybrid_name}.joblib"), load_or_build_reference(df), target_fpr)
 
@@ -50,7 +42,6 @@ class World:
 
 
 def hybrid_thresholds(hybrid, df: pd.DataFrame) -> dict[float, float]:
-    """Ngưỡng hybrid cho từng FPR mục tiêu, chọn trên đăng nhập hợp lệ thành công của val."""
     val = analysis._val_legit_success_task(df).frame
     scores, weights = hybrid(val), val["pop_weight"].to_numpy()
     return {target: En.threshold_for_fpr(scores, weights, target) for target in FPR_TARGETS}
@@ -66,7 +57,6 @@ def load_or_build_reference(df: pd.DataFrame) -> Ex.ExplainReference:
 
 
 def neutralize(frame: pd.DataFrame, concept_sets: Sequence[Sequence[str]], reference: Ex.ExplainReference) -> pd.DataFrame:
-    """Đưa đặc trưng của các yếu tố đã chọn về mức thường thấy; tính lại `llr_sum` từ bảy llr_*."""
     features = FEATURE_NAMES
     concepts = Ex.EXPLAINABLE_CONCEPTS
     x = frame[features].to_numpy(dtype=float).copy()
@@ -89,7 +79,6 @@ def neutralize(frame: pd.DataFrame, concept_sets: Sequence[Sequence[str]], refer
 
 
 def component_score(component: En.Component, frame: pd.DataFrame) -> np.ndarray:
-    """−log10 xác suất đuôi của riêng thành phần, không qua cổng."""
     return -np.log10(component.calibrator.tail(component.scorer(frame)))
 
 
@@ -98,10 +87,6 @@ def _complement(sets: Sequence[Sequence[str]], universe: Sequence[str] = Ex.EXPL
 
 
 def deletion_test(explainer: Ex.HybridExplainer, frame: pd.DataFrame, explanations: Sequence[Ex.Explanation], seed: int = 0, n_random: int = N_RANDOM) -> list[dict]:
-    """Với mỗi thành phần đã báo động: tỉ lệ cảnh báo biến mất khi xoá yếu tố (`necessity_k`, `necessity_1`),
-    tỉ lệ còn cảnh báo khi chỉ giữ yếu tố nêu ra (`sufficiency_k`) và tỉ lệ điểm còn lại (`retention_k`).
-    So với chọn ngẫu nhiên và chọn theo độ quan trọng toàn cục.
-    """
     rows = []
     for component in explainer.hybrid.components:
         index = [i for i, e in enumerate(explanations) if e.component == component.name]
@@ -114,19 +99,16 @@ def deletion_test(explainer: Ex.HybridExplainer, frame: pd.DataFrame, explanatio
 
         attr = Ex.attribute(component.scorer, sub)
         all_concepts, scores, _ = Ex.concept_scores(attr, sub)
-        # Chỉ xét đặc trưng được mô hình sử dụng.
         used = [c for c in all_concepts if any(f in attr.features for f in Ex.CONCEPTS[c])]
         concepts = used
-        by_importance = np.argsort(-np.maximum(scores[:, [all_concepts.index(c) for c in used]], 0.0).mean(axis=0))  # yếu tố quan trọng nhất toàn cục của thành phần
+        by_importance = np.argsort(-np.maximum(scores[:, [all_concepts.index(c) for c in used]], 0.0).mean(axis=0))
 
         def outcome(sets):
-            """Trung bình trên các dòng: tỉ lệ mất cảnh báo khi xoá, còn cảnh báo khi chỉ giữ, điểm tụt và điểm còn lại."""
             after = component_score(component, neutralize(sub, sets, explainer.reference))
             kept = component_score(component, neutralize(sub, _complement(sets, used), explainer.reference))
             return float((after <= explainer.threshold).mean()), float((kept > explainer.threshold).mean()), float((before - after).mean()), float((kept / before).mean())
 
         def measure(count):
-            """Ba cách chọn `count[i]` yếu tố: theo giải thích, theo quan trọng toàn cục, ngẫu nhiên (trung bình `n_random` lần)."""
             out = {
                 "explanation": outcome([p[:n] for p, n in zip(picked, count)]),
                 "global": outcome([[concepts[c] for c in by_importance[:n]] for n in count]),
@@ -148,7 +130,6 @@ def deletion_test(explainer: Ex.HybridExplainer, frame: pd.DataFrame, explanatio
 
 
 def evaluation_sets(world: World, seed: int = 0, legit_sample: int = 60_000, attack_sample: int = 6_000) -> dict[str, pd.DataFrame]:
-    """Các nhóm đăng nhập để đo giải thích; ATO lấy cả 141 ca cho đủ mẫu (chỉ đo giải thích, không đo phát hiện)."""
     attack_ip = world.tasks["attack_ip/test"].frame.query("y")
     legit = world.tasks["ato/future"].frame.query("~y")
     sims = pd.concat([world.tasks[f"attacker/{k}"].frame.query("y") for k in ("naive", "vpn", "targeted")])
@@ -175,13 +156,11 @@ def run_faithfulness(world: World, log=print) -> dict:
 
 
 def text_length(explanations: Sequence[Ex.Explanation]) -> dict:
-    """Độ dài câu giải thích và số cảnh báo không có yếu tố nào."""
     lengths = np.array([len(e.text) for e in explanations]) if explanations else np.zeros(1)
     return {"median": float(np.median(lengths)), "p95": float(np.percentile(lengths, 95)), "max": int(lengths.max()), "empty": int(sum(1 for e in explanations if not e.factors))}
 
 
 def concept_frequency(explanations: Sequence[Ex.Explanation]) -> dict[str, dict[str, float]]:
-    """Thành phần -> yếu tố -> phần cảnh báo có yếu tố đó, sắp giảm dần."""
     out: dict[str, dict[str, float]] = {}
     for component in sorted({e.component for e in explanations}):
         group = [e for e in explanations if e.component == component]
@@ -191,7 +170,6 @@ def concept_frequency(explanations: Sequence[Ex.Explanation]) -> dict[str, dict[
 
 
 def global_shap_table(scorer: models.GbmScorer, frame: pd.DataFrame, weights: np.ndarray | None = None) -> list[dict]:
-    """Đóng góp SHAP tuyệt đối trung bình theo yếu tố và phần dòng mà yếu tố đẩy điểm lên."""
     attr = Ex.shap_attribution(scorer, frame)
     concepts, scores, _ = Ex.concept_scores(attr, frame)
     w = np.ones(len(frame)) if weights is None else np.asarray(weights, dtype=float)
@@ -203,7 +181,6 @@ def global_shap_table(scorer: models.GbmScorer, frame: pd.DataFrame, weights: np
 
 
 def run_global(world: World, sample: int = 30_000, seed: int = 0) -> dict:
-    """SHAP toàn cục của `gbm_attack_ip` (mọi đăng nhập test) và `gbm_attacker_sim` (hợp lệ có lịch sử + kẻ tấn công mô phỏng)."""
     components = {c.name: c for c in world.hybrid.components}
     test = world.df[(world.df["partition"] == "test") & ~world.df["in_warmup"]].sample(sample, random_state=seed)
     attack_task = world.tasks["attacker/naive"].frame
@@ -215,7 +192,6 @@ def run_global(world: World, sample: int = 30_000, seed: int = 0) -> dict:
 
 
 def fetch_events(row_ids: Sequence[int], user_ids: Sequence[int]) -> tuple[dict[int, EventRecord], dict[int, list[EventRecord]]]:
-    """Sự kiện thô của các dòng đã chọn và toàn bộ lịch sử của user tương ứng."""
     users = [int(u) for u in user_ids if int(u) != RBA_CATCHALL_USER_ID]
     path = str(etl.FULL_PARQUET).replace("\\", "/")
     ids = ",".join(str(int(r)) for r in row_ids) or "-1"
@@ -236,7 +212,6 @@ def fetch_events(row_ids: Sequence[int], user_ids: Sequence[int]) -> tuple[dict[
 
 
 def contexts_for(frame: pd.DataFrame) -> list[Ex.Context | None]:
-    """Ngữ cảnh "thường … → nay …" cho từng dòng; None nếu thiếu dòng gốc hoặc user quá nhiều sự kiện."""
     by_row, history = fetch_events(frame["row_id"].tolist(), frame["user_id"].tolist())
     out: list[Ex.Context | None] = []
     for row_id, user_id in zip(frame["row_id"], frame["user_id"]):
@@ -247,7 +222,6 @@ def contexts_for(frame: pd.DataFrame) -> list[Ex.Context | None]:
 
 
 def pick_examples(scores: np.ndarray, n: int) -> list[int]:
-    """n chỉ số ở các phân vị đều nhau của điểm, để ví dụ mang tính đại diện."""
     order = np.argsort(scores, kind="stable")
     return sorted({int(order[round(q * (len(order) - 1))]) for q in np.linspace(0.15, 0.85, n)}) if len(order) else []
 
@@ -271,13 +245,11 @@ def run_examples(world: World, per_set: int = 3) -> list[dict]:
 
 
 def precision_at(recall: float, fpr: float, prevalence: float) -> float:
-    """Precision khi tấn công chiếm tỉ lệ `prevalence` (công thức Bayes)."""
     hit, false = recall * prevalence, fpr * (1.0 - prevalence)
     return hit / (hit + false) if hit + false > 0 else 0.0
 
 
 def run_operating(world: World) -> dict:
-    """Mỗi mức FPR: ngưỡng trên val, FPR thực tế trên test/late, recall theo họ tấn công, cảnh báo nhầm trên 10.000 đăng nhập."""
     df, hybrid = world.df, world.hybrid
     legit = df[~df["in_warmup"] & eval_tasks._legit_success(df)]
     positives = {
@@ -298,7 +270,6 @@ def run_operating(world: World) -> dict:
 
 
 def run_latency(world: World, n: int = 150, seed: int = 0) -> dict:
-    """Mili-giây để giải thích một cảnh báo: `total` gồm chấm lại ba thành phần, `explain` chỉ phần giải thích."""
     legit = world.tasks["ato/future"].frame.query("~y")
     pool = world.flagged(legit.sample(min(60_000, len(legit)), random_state=seed))
     pool = pool.sample(min(n, len(pool)), random_state=seed)
@@ -323,7 +294,6 @@ _COMPONENT_VI = {"ip_tan_cong": "IP tấn công", "chiem_tai_khoan": "chiếm t�
 
 
 def faithfulness_markdown(result: dict) -> str:
-    """Bốn bảng: cần thiết (xoá k yếu tố, xoá yếu tố đầu), đủ (giữ k yếu tố), điểm còn lại."""
     specs = [
         ("necessity_k", "Xoá các yếu tố nêu ra → phần cảnh báo BIẾN MẤT (cao = giải thích trỏ đúng thứ mô hình dựa vào)"),
         ("necessity_1", "Chỉ xoá yếu tố ĐỨNG ĐẦU → phần cảnh báo biến mất"),
@@ -361,7 +331,7 @@ def frequency_markdown(result: dict, top: int = 5) -> str:
 def global_markdown(result: dict) -> str:
     lines = []
     for component, table in result.items():
-        lines += [f"**`{component}`** — đóng góp SHAP tuyệt đối trung bình theo yếu tố:", "", "| Yếu tố | Đóng góp trung bình (log-odds) | Tỉ trọng | Phần đăng nhập mà yếu tố đẩy điểm LÊN |", "|---|---|---|---|"]
+        lines += [f"**`{component}`**, đóng góp SHAP tuyệt đối trung bình theo yếu tố:", "", "| Yếu tố | Đóng góp trung bình (log-odds) | Tỉ trọng | Phần đăng nhập mà yếu tố đẩy điểm LÊN |", "|---|---|---|---|"]
         lines += [f"| {Ex.CONCEPT_TITLES[r['concept']]} | {r['mean_abs']:.3f} | {r['share']:.1%} | {r['pushes_up']:.1%} |" for r in table]
         lines.append("")
     return "\n".join(lines)
@@ -370,7 +340,7 @@ def global_markdown(result: dict) -> str:
 def examples_markdown(rows: list[dict]) -> str:
     lines = ["| Nhóm | Điểm | Loại | Giải thích (chỉ có đặc trưng) | Giải thích (thêm ngữ cảnh tài khoản) |", "|---|---|---|---|---|"]
     for r in rows:
-        lines.append(f"| {r['set']} | {r['score']:.2f} | {r['label']} ({'SHAP' if r['method'] == 'shap' else 'z-score'}) | {r['no_context']} | {r['with_context'] if r['has_context'] else '—'} |")
+        lines.append(f"| {r['set']} | {r['score']:.2f} | {r['label']} ({'SHAP' if r['method'] == 'shap' else 'z-score'}) | {r['no_context']} | {r['with_context'] if r['has_context'] else '-'} |")
     return "\n".join(lines)
 
 

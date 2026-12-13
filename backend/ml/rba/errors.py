@@ -1,8 +1,3 @@
-"""Phân tích lỗi của hybrid: ATO bị bỏ sót, nguồn báo nhầm và giới hạn với kẻ tấn công Targeted.
-
-Chi tiết: docs/rba-evaluation.md.
-"""
-
 from __future__ import annotations
 
 import json
@@ -27,16 +22,14 @@ HISTORY_BUCKETS = (("chưa có lịch sử", 0, 1), ("mỏng (1–4)", 1, 5), ("
 
 
 def _bucket(values: np.ndarray, buckets) -> np.ndarray:
-    """Nhãn nhóm nửa mở [lo, hi); NaN (chưa từng thành công) coi là vô hạn."""
     labels = np.full(len(values), "?", dtype=object)
-    v = np.nan_to_num(np.asarray(values, dtype=float), nan=1e300)  # NaN -> số rất lớn; nan=inf sẽ lọt khỏi khoảng nửa mở
+    v = np.nan_to_num(np.asarray(values, dtype=float), nan=1e300)  # nan=inf sẽ lọt khỏi khoảng nửa mở nên thay bằng số rất lớn
     for label, lo, hi in buckets:
         labels[(v >= lo) & (v < hi)] = label
     return labels
 
 
 def thresholds(hybrid: En.HybridMinTail, df: pd.DataFrame, with_history: bool, targets=FPR_TARGETS) -> dict[float, float]:
-    """Ngưỡng hybrid cho từng FPR mục tiêu, chọn trên đăng nhập hợp lệ thành công của val."""
     frame = analysis._val_legit_success_task(df, with_history=with_history).frame
     score = _score_from_tails(_hybrid_parts(hybrid, frame)[1])
     return {t: En.threshold_for_fpr(score, frame["pop_weight"].to_numpy(), t) for t in targets}
@@ -68,7 +61,6 @@ def ato_case_table(df: pd.DataFrame, hybrid: En.HybridMinTail, tau: dict[float, 
 
 
 def ato_segments(cases: pd.DataFrame, target: float = 0.01) -> list[dict]:
-    """Tỉ lệ bắt được và thành phần báo theo từng lát cắt ATO (bỏ ca warm-up)."""
     cases = cases[~cases["warmup"]]
     column = f"bat_{target:g}"
     cuts = [(f"tất cả ({len(cases)} ca)", np.ones(len(cases), dtype=bool)), ("tương lai (test)", cases["tuong_lai"].to_numpy()), ("quá khứ", ~cases["tuong_lai"].to_numpy())]
@@ -91,7 +83,6 @@ def ato_segments(cases: pd.DataFrame, target: float = 0.01) -> list[dict]:
 
 
 def ato_profile(cases: pd.DataFrame, target: float = 0.01) -> pd.DataFrame:
-    """Trung vị đặc trưng chính của ca bắt được và ca bỏ sót (bỏ warm-up)."""
     cases = cases[~cases["warmup"]]
     caught = cases[f"bat_{target:g}"]
     table = pd.DataFrame({"bắt được": cases[caught][KEY_FEATURES].median(), "bỏ sót": cases[~caught][KEY_FEATURES].median()})
@@ -100,9 +91,6 @@ def ato_profile(cases: pd.DataFrame, target: float = 0.01) -> pd.DataFrame:
 
 
 def single_feature_rules(df: pd.DataFrame) -> dict:
-    """Chẩn đoán: điểm = một đặc trưng độ hiếm, chấm trên hai bài ATO thật. Chọn sau khi đã thấy ATO nên không
-    phải phép so sánh công bằng; chỉ để biết tín hiệu ATO nằm ở đâu.
-    """
     tasks = eval_tasks.build_tasks(df)
     scorers = {
         "rare_asn": lambda f: f["rare_asn"].to_numpy(dtype=float),
@@ -135,7 +123,7 @@ def single_rules_markdown(result: dict) -> str:
     lines = ["| Bài | Điểm = một đặc trưng | ROC-AUC | Recall @ FPR 1% | Recall @ FPR 0,1% | Chưa có lịch sử | Mỏng | Dày |", "|---|---|---|---|---|---|---|---|"]
     for r in result["rows"]:
         buckets = [v for v in r["theo_lich_su"].values()]
-        cells = ["—" if v is None else f"{v:.0%}" for v in buckets]
+        cells = ["-" if v is None else f"{v:.0%}" for v in buckets]
         lines.append(f"| `{r['bai']}` ({r['so_ca']} ca) | `{r['luat']}` | {r['roc_auc']:.3f} | {r['recall@fpr=0.01']:.1%} | {r['recall@fpr=0.001']:.1%} | " + " | ".join(cells) + " |")
     return "\n".join(lines)
 
@@ -151,7 +139,6 @@ ARCHETYPES = (
 
 
 def assign_archetype(frame: pd.DataFrame) -> np.ndarray:
-    """Kiểu đầu tiên khớp theo thứ tự trong ARCHETYPES."""
     labels = np.full(len(frame), "khac", dtype=object)
     taken = np.zeros(len(frame), dtype=bool)
     for key, _, rule in ARCHETYPES[:-1]:
@@ -189,9 +176,6 @@ def false_alert_archetypes(df: pd.DataFrame, hybrid: En.HybridMinTail, tau: floa
 
 
 def targeted_limits(df: pd.DataFrame, hybrid: En.HybridMinTail, attackers_test: pd.DataFrame, tau: dict[float, float]) -> dict:
-    """Recall theo khoảng cách từ lần thành công trước và độ dày lịch sử, cho từng kiểu kẻ tấn công mô phỏng,
-    so với tỉ lệ báo nhầm của đăng nhập hợp lệ trong cùng lát cắt.
-    """
     tasks = eval_tasks.build_tasks(df, attackers_test)
     out = {"tau": {str(k): v for k, v in tau.items()}, "kieu": {}}
     for kind in ("naive", "vpn", "targeted"):
@@ -221,9 +205,6 @@ def targeted_limits(df: pd.DataFrame, hybrid: En.HybridMinTail, attackers_test: 
 
 
 def legit_new_ip_by_gap(df: pd.DataFrame, partition: str = "test") -> list[dict]:
-    """Tỉ lệ đăng nhập hợp lệ dùng IP mới theo khoảng cách từ lần thành công trước. Đây là nguyên nhân giới hạn
-    Targeted: kẻ tấn công biết trọn hồ sơ chỉ lộ ở IP mới, mà khoảng cách dài thì người dùng thật cũng hay đổi IP.
-    """
     frame = df[(df["partition"] == partition) & ~df["in_warmup"] & eval_tasks._legit_success(df) & (df["u_n_success"] >= 1)]
     labels = _bucket(frame["u_secs_since_last_success"].to_numpy(dtype=float), GAP_BUCKETS)
     weight, new_ip = frame["pop_weight"].to_numpy(), frame["new_ip"].to_numpy(dtype=float) == 1
@@ -250,7 +231,6 @@ def segments_markdown(rows: list[dict]) -> str:
 
 
 def profile_markdown(profile: pd.DataFrame) -> str:
-    """Bảng `ato_profile` thành markdown."""
     lines = ["| Đặc trưng (trung vị) | " + " | ".join(profile.columns) + " |", "|---|" + "---|" * len(profile.columns)]
     for name, row in profile.iterrows():
         lines.append(f"| `{name}` | " + " | ".join(f"{v:,.0f}" if name == "số ca" else f"{v:,.2f}" for v in row) + " |")

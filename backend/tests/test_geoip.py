@@ -1,5 +1,3 @@
-"""GeoIP wrapper không bao giờ làm sập luồng đăng nhập."""
-
 from app.detection import geoip
 
 
@@ -20,14 +18,12 @@ def test_mock_public_ip_returns_plausible_location():
 
 
 def test_failure_count_increments_on_first_lookup_of_a_new_ip():
-    # Dùng IP chưa gọi ở test khác vì kết quả lookup có cache TTL.
     before = geoip.failure_count
     geoip.lookup_ip("172.16.55.1")
     assert geoip.failure_count == before + 1
 
 
 def test_lookup_result_is_cached_for_same_ip():
-    # Gọi lại cùng IP trong cửa sổ cache không tra lại.
     ip = "172.16.55.2"
     geoip.lookup_ip(ip)
     before = geoip.failure_count

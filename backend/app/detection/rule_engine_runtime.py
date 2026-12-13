@@ -1,7 +1,3 @@
-"""Dựng `RuleEngine` cho luồng /login: cửa sổ thời gian trong Redis, lịch sử tài khoản đọc từ DB mỗi lần
-để đúng cả khi chạy nhiều worker.
-"""
-
 from __future__ import annotations
 
 import logging
@@ -24,7 +20,7 @@ from ml.rba.features import GlobalCounts
 logger = logging.getLogger("rule_engine_runtime")
 
 BLOCKLIST_CACHE_TTL_SECONDS = 15.0
-RULE_CONFIG_CACHE_TTL_SECONDS = 15.0  # cần thấy thay đổi qua /rules tương đối nhanh
+RULE_CONFIG_CACHE_TTL_SECONDS = 15.0
 _THREAT_INTEL: ThreatIntel | None = None
 
 
@@ -33,8 +29,8 @@ def load_threat_intel_at_startup() -> ThreatIntel:
     try:
         _THREAT_INTEL = ThreatIntel.load()
         logger.info("đã nạp threat intel: %s", _THREAT_INTEL.status())
-    except Exception:  # noqa: BLE001 - danh sách lỗi/thiếu không được chặn khởi động; luật liên quan tự bỏ qua (Evaluation.skipped)
-        logger.exception("lỗi khi nạp threat intel — luật Tor/datacenter/VPN sẽ bị bỏ qua")
+    except Exception:  # noqa: BLE001
+        logger.exception("lỗi khi nạp threat intel, luật Tor/datacenter/VPN sẽ bị bỏ qua")
         _THREAT_INTEL = ThreatIntel()
     return _THREAT_INTEL
 
@@ -47,10 +43,8 @@ def _get_threat_intel() -> ThreatIntel:
 
 @dataclass
 class DbAccountHistory:
-    """`HistoryProvider` đọc lịch sử tài khoản qua `AccountSnapshot`; `update()` là no-op."""
-
     db: Session
-    before: datetime  # mốc của lần thử đang chấm
+    before: datetime
     preloaded: dict[str, AccountHistory | None] = field(default_factory=dict)
 
     def get(self, user_key: str | None) -> AccountHistory | None:
@@ -70,8 +64,6 @@ class DbAccountHistory:
 
 @dataclass
 class SharedGlobalStats:
-    """`GlobalStats` cho `rare_network_login`: số lần thành công theo ASN từ `GlobalCountsCache`."""
-
     db: Session
     before: datetime
     counts: GlobalCounts | None = None
@@ -86,7 +78,7 @@ class SharedGlobalStats:
         return self._counts().total
 
     def asn_successes(self, asn: int) -> int:
-        return self._counts().by_attr["asn"][str(asn)]  # khoá theo `attr_key` của đặc tả
+        return self._counts().by_attr["asn"][str(asn)]
 
     def update(self, attempt: LoginAttempt) -> None:
         pass
@@ -97,7 +89,6 @@ _blocklist_cached_at = -1.0
 
 
 def refresh_blocklist(db: Session, force: bool = False) -> Blocklist:
-    """Dựng lại `Blocklist` từ bảng `blocklist` mỗi `BLOCKLIST_CACHE_TTL_SECONDS` giây."""
     global _blocklist_cache, _blocklist_cached_at
     now = time.monotonic()
     if not force and _blocklist_cache is not None and now - _blocklist_cached_at < BLOCKLIST_CACHE_TTL_SECONDS:
@@ -105,7 +96,7 @@ def refresh_blocklist(db: Session, force: bool = False) -> Blocklist:
     blocklist = Blocklist()
     for row in db.execute(select(BlocklistEntry)).scalars():
         expires_at = None if row.expires_at is None else ensure_utc(row.expires_at).timestamp()
-        # Chuẩn hoá như `Blocklist.add` vì DB giữ nguyên giá trị lúc ghi.
+        # Chuẩn hoá như Blocklist.add vì DB giữ nguyên giá trị lúc ghi.
         try:
             value = Blocklist._normalize(row.kind, row.value)
         except ValueError:
@@ -117,7 +108,6 @@ def refresh_blocklist(db: Session, force: bool = False) -> Blocklist:
 
 
 def invalidate_blocklist_cache() -> None:
-    """Gọi ngay sau khi thêm/xoá mục chặn để không phải chờ hết TTL."""
     global _blocklist_cached_at
     _blocklist_cached_at = -1.0
 
@@ -127,7 +117,6 @@ _rule_config_cached_at = -1.0
 
 
 def refresh_rule_config(db: Session, force: bool = False) -> RuleConfig:
-    """Dựng lại `RuleConfig` từ bảng `rule_overrides` mỗi `RULE_CONFIG_CACHE_TTL_SECONDS` giây."""
     global _rule_config_cache, _rule_config_cached_at
     now = time.monotonic()
     if not force and _rule_config_cache is not None and now - _rule_config_cached_at < RULE_CONFIG_CACHE_TTL_SECONDS:
@@ -143,7 +132,6 @@ def refresh_rule_config(db: Session, force: bool = False) -> RuleConfig:
 
 
 def invalidate_rule_config_cache() -> None:
-    """Gọi ngay sau khi đổi cấu hình một luật."""
     global _rule_config_cached_at
     _rule_config_cached_at = -1.0
 
@@ -151,11 +139,6 @@ def invalidate_rule_config_cache() -> None:
 def build_rule_engine(
     db: Session, config: RuleConfig | None = None, *, before: datetime | None = None, context: LoginContext | None = None
 ) -> RuleEngine:
-    """`RuleEngine` cho một lần chấm.
-
-    `store` dựng mới trên `rate_counter.redis_client` để test thay được bằng fakeredis.
-    `config=None` đọc `rule_overrides`; truyền `RuleConfig` khác để bỏ qua ghi đè (replay ngoại tuyến).
-    """
     before = ensure_utc(before) if before is not None else datetime.now(timezone.utc)
     store = RedisStore(rate_counter.redis_client)
     resolved_config = refresh_rule_config(db) if config is None else config

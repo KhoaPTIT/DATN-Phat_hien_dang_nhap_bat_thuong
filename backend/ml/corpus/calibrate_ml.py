@@ -16,7 +16,7 @@ from ml.corpus.calibrate_rules import CORPUS_DIR, PROFILE_PATH, metrics, rule_hi
 
 MR26_DIR = CORPUS_DIR / "mr26"
 REPORT_PATH = MR26_DIR / "mr26_report.json"
-ALERT_TARGET_FPR = 0.01  # bằng ml.rba.hybrid_calibrate.TARGET_FPR["alert_at"]; không import để khỏi nạp pandas/RBA
+ALERT_TARGET_FPR = 0.01  # Bằng TARGET_FPR alert_at của hybrid_calibrate, không import để khỏi nạp pandas
 QUANTILE = 1 - ALERT_TARGET_FPR
 N_BOOT = 500
 
@@ -33,7 +33,6 @@ def weighted_quantile(values: np.ndarray, weights: np.ndarray, q: float) -> floa
 
 
 def legit_raw_by_variant(records: list[dict], success: bool) -> list[np.ndarray]:
-    """Điểm thô của lần thử hợp lệ theo kết quả đăng nhập, gom theo biến thể (đơn vị bootstrap)."""
     out = []
     for r in records:
         if r["kind"] != "benign":
@@ -45,7 +44,6 @@ def legit_raw_by_variant(records: list[dict], success: bool) -> list[np.ndarray]
 
 
 def estimate_shift(records: list[dict], rba_quantiles: dict[str, float], *, quantile: float = QUANTILE, n_boot: int = N_BOOT, seed: int = 0) -> MlDomainShift:
-    """`rba_quantiles`: {"success": Q_RBA thành công, "failure": Q_RBA thất bại} ở cùng `quantile`."""
     by_variant = {kind: legit_raw_by_variant(records, kind == "success") for kind in ("success", "failure")}
     point = {kind: max(0.0, float(np.quantile(np.concatenate(v), quantile)) - rba_quantiles[kind]) for kind, v in by_variant.items()}
     rng = np.random.default_rng(seed)
@@ -60,7 +58,6 @@ def estimate_shift(records: list[dict], rba_quantiles: dict[str, float], *, quan
 
 
 def rba_quantiles(quantile: float = QUANTILE) -> dict:
-    """Q_RBA của đăng nhập hợp lệ ở val RBA theo kết quả đăng nhập; cần dữ liệu RBA."""
     import joblib
 
     from ml.rba import hybrid_calibrate as H, models
@@ -79,10 +76,6 @@ def rba_quantiles(quantile: float = QUANTILE) -> dict:
 
 
 def replay(records: list[dict], profile: HybridProfile, *, with_rules: bool = True, geo_cap: float | None = None) -> list[list[str]]:
-    """Hành động từng lần thử qua `combine_risk` với `profile`.
-
-    `with_rules=False`: chỉ `hybrid_cp2`. `geo_cap`: phương án chặn `ml_geo`, chỉ để so sánh.
-    """
     out = []
     for r in records:
         actions = []
@@ -127,7 +120,7 @@ def main() -> None:
     }
     REPORT_PATH.write_text(json.dumps(report, ensure_ascii=False, indent=1), encoding="utf-8")
 
-    print(f"phân vị {QUANTILE:.0%} điểm thô hợp lệ — RBA: thành công {rba_q['success']}, thất bại {rba_q['failure']}; "
+    print(f"phân vị {QUANTILE:.0%} điểm thô hợp lệ, RBA: thành công {rba_q['success']}, thất bại {rba_q['failure']}; "
           f"Việt Nam (bộ hiệu chỉnh): thành công {vn_q['success']}, thất bại {vn_q['failure']}")
     print(f"độ lệch miền: thành công Δ = {shift.success} (KTC 95% {shift.ci95_success[0]}–{shift.ci95_success[1]}), thất bại Δ = {shift.failure}")
     rows = (("trước", report["evaluation"]["before"]), ("sau", report["evaluation"]["after"]),

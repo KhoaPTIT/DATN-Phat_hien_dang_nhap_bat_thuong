@@ -1,5 +1,3 @@
-"""app/detection/adaptive_threshold.py: công thức nới lỏng ngưỡng theo phản hồi (thuần, không DB)."""
-
 import pytest
 
 from app.detection.adaptive_threshold import LEARNING_RATE, MAX_DELTA, MIN_FEEDBACK_FOR_PERSONAL_THRESHOLD, apply_delta, compute_delta
@@ -15,13 +13,11 @@ def test_all_correct_feedback_never_lowers_the_threshold_below_the_group_default
 
 
 def test_equal_correct_and_false_positive_feedback_does_not_adjust():
-    assert compute_delta(feedback_count=6, false_positive_count=3) == 0.0  # 3 báo nhầm, 3 đúng -> ròng = 0
+    assert compute_delta(feedback_count=6, false_positive_count=3) == 0.0
 
 
 def test_net_false_positives_scale_the_delta_linearly_with_the_learning_rate():
-    # 5 báo nhầm, 0 đúng -> ròng = 5
     assert compute_delta(feedback_count=5, false_positive_count=5) == pytest.approx(5 * LEARNING_RATE)
-    # 5 báo nhầm, 2 đúng (7 tổng) -> ròng = 3
     assert compute_delta(feedback_count=7, false_positive_count=5) == pytest.approx(3 * LEARNING_RATE)
 
 
@@ -33,7 +29,7 @@ def test_apply_delta_shifts_all_three_bands_by_the_same_amount_preserving_order(
     bands = ActionBands(alert_at=32, step_up_at=58, lock_at=70)
     shifted = apply_delta(bands, 10.0)
     assert (shifted.alert_at, shifted.step_up_at, shifted.lock_at) == (42, 68, 80)
-    assert shifted.alert_at < shifted.step_up_at < shifted.lock_at  # ActionBands.__post_init__ đã tự kiểm, đây kiểm lại tường minh
+    assert shifted.alert_at < shifted.step_up_at < shifted.lock_at
 
 
 def test_apply_delta_with_zero_or_negative_returns_the_same_bands_object():
@@ -43,11 +39,10 @@ def test_apply_delta_with_zero_or_negative_returns_the_same_bands_object():
 
 
 def test_apply_delta_never_produces_an_invalid_action_bands_even_near_the_ceiling():
-    """Lock_at gần 100: phải kẹp delta trước khi dịch, không được làm hai mốc trùng nhau."""
     bands = ActionBands(alert_at=90, step_up_at=95, lock_at=98)
-    shifted = apply_delta(bands, MAX_DELTA)  # muốn dịch 20 nhưng chỉ còn 2 điểm trước khi lock_at chạm 100
+    shifted = apply_delta(bands, MAX_DELTA)
     assert shifted.lock_at <= 100
     assert shifted.alert_at < shifted.step_up_at < shifted.lock_at
 
     no_room_left = ActionBands(alert_at=98, step_up_at=99, lock_at=100)
-    assert apply_delta(no_room_left, MAX_DELTA) is no_room_left  # lock_at đã ở 100: không dịch, không raise
+    assert apply_delta(no_room_left, MAX_DELTA) is no_room_left

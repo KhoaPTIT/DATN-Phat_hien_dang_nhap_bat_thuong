@@ -1,5 +1,4 @@
-# Backend và cơ sở dữ liệu
-fastapi==0.165.0  # nâng cùng starlette (bản 0.41.3 có lỗ hổng đã công bố)
+fastapi==0.165.0  # nâng cùng starlette vì bản cũ có lỗ hổng đã công bố
 starlette==1.10.0
 uvicorn[standard]==0.34.0
 sqlalchemy==2.0.36
@@ -8,33 +7,27 @@ alembic==1.14.0
 pydantic-settings==2.7.0
 python-dotenv==1.2.4
 
-# Xác thực và dữ liệu giả lập
 bcrypt==4.2.1
-matplotlib==3.10.0  # chỉ dùng cho script kiểm tra/đánh giá, không dùng trong API
+matplotlib==3.10.0  # chỉ dùng cho script đánh giá, không dùng trong API
 
-# Bộ đếm cửa sổ thời gian và GeoIP
 redis==5.2.1
 geoip2==4.8.0
 
-# JWT quản trị và WebSocket
 pyjwt==2.15.1
 
-# Học máy (Isolation Forest, Local Outlier Factor, Autoencoder-MLP)
 scikit-learn==1.6.0
 joblib==1.4.2
 pandas==2.2.3
 numpy==2.2.1
 
-# Mô hình trên bộ dữ liệu RBA, giải thích, phân tích User-Agent
 lightgbm==4.7.0
 shap==0.51.0
 pyarrow==25.0.1
 duckdb==1.5.5
 user-agents==2.2.0
 
-# Kiểm thử
 pytest==9.2.0
 httpx==0.28.1
-fakeredis==2.26.2  # giả lập Redis trong test, không cần Docker khi chạy pytest
-pytest-cov==7.1.0  # đo độ phủ test
-ruff==0.16.10  # kiểm tra lỗi tĩnh (chỉ `ruff check`)
+fakeredis==2.26.2
+pytest-cov==7.1.0
+ruff==0.16.10

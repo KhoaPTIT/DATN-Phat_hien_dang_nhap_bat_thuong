@@ -4,8 +4,7 @@ import { CartesianGrid, Cell, ReferenceArea, ResponsiveContainer, Scatter, Scatt
 
 import { ACTION_COLORS, ACTION_LABELS, actionLabel, NO_SCORE_COLOR } from "../services/risk";
 
-// Điểm rủi ro các lần đăng nhập gần đây của một tài khoản. Trục ngang theo thứ tự lần đăng nhập chứ không theo thời
-// gian, vì lịch sử trải nhiều tuần còn các lần thử mới có thể dồn trong vài phút. Lần không có điểm nằm ở đáy.
+// Trục ngang theo thứ tự lần đăng nhập vì lần thử mới có thể dồn trong vài phút.
 const BAND_AREAS = [
   { from: "alert_at", to: "step_up_at", label: "cảnh báo", color: ACTION_COLORS.alert },
   { from: "step_up_at", to: "lock_at", label: "xác thực thêm", color: ACTION_COLORS.step_up },

@@ -1,8 +1,3 @@
-"""Phân tích sau huấn luyện: chuyển ngưỡng từ val sang test/late, hiệu chỉnh xác suất và đóng góp của từng thành phần hybrid.
-
-Chi tiết phương pháp: docs/rba-evaluation.md.
-"""
-
 from __future__ import annotations
 
 import sys
@@ -19,9 +14,6 @@ FPR_TARGETS = (0.01, 0.001)
 
 
 def _val_legit_success_task(df: pd.DataFrame, with_history: bool = False) -> Task:
-    """Nguồn chọn ngưỡng: đăng nhập hợp lệ thành công của val. Với họ kẻ tấn công mô phỏng chỉ lấy tài khoản đã có
-    lịch sử, khớp âm tính của bài `attacker/*`; lẫn tài khoản mới sẽ đẩy ngưỡng lên quá cao.
-    """
     rows = df[(df["partition"] == "val") & ~df["in_warmup"] & eval_tasks._legit_success(df)]
     if with_history:
         rows = rows[rows["u_n_success"] >= 1]
@@ -30,7 +22,6 @@ def _val_legit_success_task(df: pd.DataFrame, with_history: bool = False) -> Tas
 
 
 def transfer_table(scorer, tasks: dict[str, Task], df: pd.DataFrame) -> list[dict]:
-    """Mỗi dòng: (họ bài, ngưỡng chọn trên nguồn, đích, FPR mục tiêu) -> FPR và recall thực tế trên đích."""
     val_legit = _val_legit_success_task(df)
     plan = [
         ("IP tấn công", "attack_ip/val", ["attack_ip/test", "attack_ip/late"]),
@@ -61,7 +52,6 @@ def transfer_table(scorer, tasks: dict[str, Task], df: pd.DataFrame) -> list[dic
 
 
 def calibration_report(scorer_name: str, scorer, tasks: dict[str, Task], bins: int = 10) -> dict:
-    """Hiệu chỉnh isotonic trên `attack_ip/val`; báo độ tin cậy và Brier trên `attack_ip/test` và `attack_ip/late`."""
     needed = {k: tasks[k] for k in ("attack_ip/val", "attack_ip/test", "attack_ip/late")}
     scores = eval_tasks.score_all_tasks(scorer, needed)
 
@@ -75,7 +65,7 @@ def calibration_report(scorer_name: str, scorer, tasks: dict[str, Task], bins: i
     out = {"scorer": scorer_name, "val_attack_rate": base_rate, "periods": {}}
     for name in ("attack_ip/test", "attack_ip/late"):
         s, y, w = parts(name)
-        raw = 1.0 / (1.0 + np.exp(-s))  # log-odds -> xác suất thô (chỉ với LightGBM)
+        raw = 1.0 / (1.0 + np.exp(-s))
         calibrated = isotonic.probability(s)
         out["periods"][name] = {
             "brier_calibrated": En.brier_score(calibrated, y, w),
@@ -88,9 +78,6 @@ def calibration_report(scorer_name: str, scorer, tasks: dict[str, Task], bins: i
 
 
 def hybrid_attribution(hybrid: En.HybridMinTail, tasks: dict[str, Task], df: pd.DataFrame, target_fpr: float = 0.01) -> list[dict]:
-    """Ngưỡng hybrid chọn trên đăng nhập hợp lệ thành công của val; mỗi bài dương tính: recall và phần ca do từng
-    thành phần bắt. Dòng đầu là bài âm tính val: tỉ lệ báo nhầm theo thành phần.
-    """
     names = np.array([c.name for c in hybrid.components])
 
     def score(frame: pd.DataFrame):
@@ -132,7 +119,7 @@ def attribution_markdown(rows: list[dict], target_fpr: float) -> str:
     ]
     for r in rows:
         recall = f"FPR {r['fpr']:.2%}" if r["recall"] is None else f"{r['recall']:.1%}"
-        n_pos = "—" if r["n_pos"] == 0 else f"{r['n_pos']:,}"
+        n_pos = "-" if r["n_pos"] == 0 else f"{r['n_pos']:,}"
         lines.append(f"| `{r['task']}` | {n_pos} | {recall} | " + " | ".join(f"{r['by_component'][n]:.1%}" for n in names) + " |")
     return "\n".join(lines)
 
@@ -140,8 +127,8 @@ def attribution_markdown(rows: list[dict], target_fpr: float) -> str:
 def transfer_markdown(name: str, rows: list[dict]) -> str:
     lines = [f"#### `{name}`", "", "| Họ bài | Ngưỡng chọn trên | Áp lên | FPR mục tiêu | FPR thực tế | Recall |", "|---|---|---|---|---|---|"]
     for r in rows:
-        recall = "—" if r["recall"] is None else f"{r['recall']:.1%}"
-        fpr = "—" if r["fpr"] is None else f"{r['fpr']:.2%}"
+        recall = "-" if r["recall"] is None else f"{r['recall']:.1%}"
+        fpr = "-" if r["fpr"] is None else f"{r['fpr']:.2%}"
         lines.append(f"| {r['family']} | `{r['source']}` | `{r['target']}` | {r['target_fpr']:.1%} | {fpr} | {recall} |")
     return "\n".join(lines)
 
@@ -151,7 +138,7 @@ def calibration_markdown(report: dict) -> str:
     for period, info in report["periods"].items():
         raw = "" if info["brier_raw"] is None else f", thô {info['brier_raw']:.4f}"
         lines += [
-            f"**{period}** — tỉ lệ tấn công thực {info['observed_attack_rate']:.2%}; Brier: isotonic {info['brier_calibrated']:.4f}{raw}, đoán theo tỉ lệ trung bình {info['brier_constant']:.4f}",
+            f"**{period}**, tỉ lệ tấn công thực {info['observed_attack_rate']:.2%}; Brier: isotonic {info['brier_calibrated']:.4f}{raw}, đoán theo tỉ lệ trung bình {info['brier_constant']:.4f}",
             "",
             "| Nhóm phân vị | Xác suất dự đoán | Tỉ lệ tấn công thực |",
             "|---|---|---|",

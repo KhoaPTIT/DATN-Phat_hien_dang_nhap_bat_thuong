@@ -1,9 +1,3 @@
-"""Sổ đăng ký luật của rule engine v2.
-
-Mỗi luật là hàm `f(ctx) -> Finding | None` đăng ký bằng `@rule(...)` kèm mã, mô tả, mức nghiêm trọng,
-MITRE ATT&CK, tham số mặc định và dữ liệu cần có. Danh mục luật, kiểm tra cấu hình và replay đều đọc từ sổ này.
-"""
-
 from __future__ import annotations
 
 import json
@@ -17,7 +11,6 @@ from app.detection.engine.intel import Blocklist, ThreatIntel
 from app.detection.engine.state import WindowStore
 from app.detection.engine.types import MIN_ACTIONS, MODES, SEVERITIES, AccountHistory, Finding, LoginAttempt
 
-# Kỹ thuật MITRE ATT&CK (Enterprise): id -> tên
 TECHNIQUES: dict[str, str] = {
     "T1110": "Brute Force",
     "T1110.001": "Brute Force: Password Guessing",
@@ -30,7 +23,6 @@ TECHNIQUES: dict[str, str] = {
     "T1589": "Gather Victim Identity Information",
 }
 
-# Dữ liệu luật có thể cần; thiếu thì engine bỏ qua luật và ghi lý do.
 NEEDS: dict[str, str] = {
     "account": "tài khoản tồn tại (không phải tên đăng nhập bịa)",
     "asn": "ASN của IP (cần file GeoLite2-ASN.mmdb)",
@@ -48,20 +40,19 @@ CATEGORIES = ("Đoán và dò mật khẩu", "Tự động hoá", "Danh tiếng 
 
 
 class ConfigError(ValueError):
-    """Cấu hình luật sai (luật/tham số/chế độ không tồn tại, giá trị ngoài khoảng)."""
+    pass
 
 
 @dataclass(frozen=True)
 class Param:
     name: str
-    default: Any  # kiểu của giá trị mặc định quyết định kiểu tham số
+    default: Any  # Kiểu của giá trị mặc định quyết định kiểu tham số
     description: str
     unit: str = ""
     minimum: float | None = None
     maximum: float | None = None
 
     def coerce(self, value: Any) -> Any:
-        """Ép về kiểu của tham số và kiểm khoảng; lỗi thì ném ConfigError."""
         kind = type(self.default)
         try:
             if kind is bool:
@@ -84,7 +75,7 @@ class Param:
                 if isinstance(value, str) or not all(isinstance(v, str) for v in value):
                     raise TypeError("cần danh sách chuỗi")
                 out = tuple(value)
-            else:  # pragma: no cover - lỗi lập trình khi khai báo Param
+            else:  # pragma: no cover
                 raise TypeError(f"kiểu {kind.__name__} không được hỗ trợ")
         except TypeError as exc:
             raise ConfigError(f"tham số '{self.name}': {exc} (nhận {value!r})") from exc
@@ -98,22 +89,20 @@ class Param:
 
 @dataclass
 class RuleContext:
-    """Dữ liệu một luật được thấy khi chấm một lần thử."""
-
     attempt: LoginAttempt
     store: WindowStore
     history: AccountHistory | None
     intel: ThreatIntel
     blocklist: Blocklist
     stats: GlobalStats
-    p: SimpleNamespace  # mặc định + ghi đè
+    p: SimpleNamespace
 
     @property
     def now(self) -> float:
         return self.attempt.ts
 
     def since(self, window_s: float) -> float:
-        """Đầu cửa sổ (mở): sự kiện đúng thời điểm này không được tính."""
+        """Đầu cửa sổ là mở, sự kiện đúng thời điểm này không được tính."""
         return self.attempt.ts - window_s
 
 
@@ -130,7 +119,7 @@ class RuleSpec:
     default_mode: str
     evaluate: Callable[[RuleContext], Finding | None]
     notes: str = ""
-    min_action: str | None = None  # Hành động tối thiểu khi khớp ở chế độ enforce; None = chỉ là bằng chứng
+    min_action: str | None = None
 
     def defaults(self) -> dict[str, Any]:
         return {p.name: p.default for p in self.params}
@@ -154,7 +143,6 @@ def rule(
     min_action: str | None = None,
     registry: dict[str, RuleSpec] | None = None,
 ):
-    """Đăng ký một luật; kiểm tra siêu dữ liệu ngay lúc nạp module để lỗi khai báo lộ ra sớm."""
     target = REGISTRY if registry is None else registry
 
     def wrap(fn: Callable[[RuleContext], Finding | None]):
@@ -186,13 +174,6 @@ def rule(
 
 @dataclass
 class RuleConfig:
-    """Ghi đè chế độ và tham số theo từng luật, ví dụ:
-
-        {"rules": {"brute_force": {"mode": "shadow", "params": {"threshold": 8}}, "vpn_ip": {"mode": "off"}}}
-
-    Luật không có trong cấu hình dùng mặc định của sổ đăng ký.
-    """
-
     modes: dict[str, str] = field(default_factory=dict)
     params: dict[str, dict[str, Any]] = field(default_factory=dict)
 

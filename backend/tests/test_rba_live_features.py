@@ -1,5 +1,3 @@
-"""Dựng HistorySummary từ DB đúng quy ước "chỉ tính trước sự kiện", cache đếm toàn cục có TTL, không raise."""
-
 from datetime import datetime, timedelta, timezone
 
 
@@ -38,11 +36,11 @@ def test_user_history_only_includes_the_same_user_strictly_before(db_session):
     user = _user(db_session)
     other = _user(db_session, "bob")
     _mk(db_session, minutes=0, user_id=user.id)
-    _mk(db_session, minutes=1, user_id=other.id)  # người khác: không được tính
+    _mk(db_session, minutes=1, user_id=other.id)
     current = _mk(db_session, minutes=2, user_id=user.id)
 
     summary = build_history_summary(db_session, event_record_for(current))
-    assert summary.user is not None and summary.user.n_attempts == 1  # chỉ dòng phút 0, không phải của bob, không phải chính nó
+    assert summary.user is not None and summary.user.n_attempts == 1
     assert summary.user.first_ts_us == summary.user.last_ts_us == to_us(BASE)
     assert summary.user.attempts_1h == summary.user.attempts_24h == 1
 
@@ -55,17 +53,17 @@ def test_unknown_username_has_no_user_history_but_still_has_ip_and_global_histor
 
 
 def test_ip_events_respect_the_24h_window_and_ip_prior_attempts_all_does_not(db_session):
-    old = _mk(db_session, minutes=0, ip="5.5.5.5")  # sẽ ở ngoài cửa sổ 24h của dòng cuối
-    _mk(db_session, minutes=120, ip="5.5.5.5")  # cách mốc cuối 23h, tránh đúng biên 24h
+    old = _mk(db_session, minutes=0, ip="5.5.5.5")
+    _mk(db_session, minutes=120, ip="5.5.5.5")
     current_ts = BASE + timedelta(hours=25)
     current = LoginEvent(user_id=None, attempted_username="x", success=True, ip_address="5.5.5.5", user_agent="ua", is_synthetic=True, created_at=current_ts)
     db_session.add(current)
     db_session.flush()
 
     summary = build_history_summary(db_session, event_record_for(current))
-    assert summary.ip.attempts_24h == 1  # chỉ dòng phút 120 còn trong 24h
-    assert summary.ip.attempts_all == 2  # "mọi thời điểm" vẫn đếm cả hai
-    assert old.id  # tránh cảnh báo biến không dùng
+    assert summary.ip.attempts_24h == 1
+    assert summary.ip.attempts_all == 2
+    assert old.id
 
 
 def test_asn_stats_are_absent_without_an_asn_and_scoped_to_24h_when_present(db_session):
@@ -76,20 +74,20 @@ def test_asn_stats_are_absent_without_an_asn_and_scoped_to_24h_when_present(db_s
     db_session.flush()
 
     asn = build_history_summary(db_session, event_record_for(with_asn)).asn
-    assert asn.attempts_24h == 1 and asn.distinct_ips_24h == 1 and asn.attempts_all is None  # ASN không đếm toàn bộ lịch sử
+    assert asn.attempts_24h == 1 and asn.distinct_ips_24h == 1 and asn.attempts_all is None
     assert build_history_summary(db_session, event_record_for(without_asn)).asn is None
 
 
 def test_global_counts_only_include_successful_real_account_logins_strictly_before(db_session):
     user = _user(db_session)
     _mk(db_session, minutes=0, user_id=user.id, success=True, country="VN")
-    _mk(db_session, minutes=1, user_id=user.id, success=False, country="US")  # thất bại: không tính
-    _mk(db_session, minutes=1, user_id=None, success=True, country="JP")  # tên không tồn tại: không tính
+    _mk(db_session, minutes=1, user_id=user.id, success=False, country="US")
+    _mk(db_session, minutes=1, user_id=None, success=True, country="JP")
     current = _mk(db_session, minutes=2, user_id=user.id, success=True, country="VN")
 
     cache = GlobalCountsCache()
     summary = build_history_summary(db_session, event_record_for(current), cache=cache)
-    assert summary.global_counts.total == 1  # chỉ dòng phút 0 (thành công, tài khoản thật)
+    assert summary.global_counts.total == 1
 
 
 def test_global_counts_cache_is_reused_within_the_ttl_and_refreshed_after(db_session):
@@ -98,35 +96,31 @@ def test_global_counts_cache_is_reused_within_the_ttl_and_refreshed_after(db_ses
     cache = GlobalCountsCache(ttl_seconds=1000.0, out_of_order_seconds=5.0)
     before = BASE + timedelta(minutes=5)
     first = cache.get(db_session, before)
-    _mk(db_session, minutes=1, user_id=user.id, success=True)  # thêm một dòng thành công mới, vẫn trước `before`
-    assert cache.get(db_session, before) is first  # cùng mốc, còn trong TTL: không quét lại
+    _mk(db_session, minutes=1, user_id=user.id, success=True)
+    assert cache.get(db_session, before) is first
     assert first.total == 1 and cache.refreshes == 1
 
     cache.invalidate()
     refreshed = cache.get(db_session, before)
-    assert refreshed is not first and refreshed.total == 2  # sau invalidate: quét lại, thấy cả hai
+    assert refreshed is not first and refreshed.total == 2
 
-    assert cache.get(db_session, before + timedelta(seconds=1)) is refreshed  # mốc cắt vẫn trước mốc mới hỏi, trong TTL: dùng lại
-    # Lần thử đến muộn (request đồng thời): mốc cắt đã lùi 5 giây nên vẫn dùng chung bản đếm.
+    assert cache.get(db_session, before + timedelta(seconds=1)) is refreshed
     assert cache.get(db_session, before - timedelta(seconds=4)) is refreshed
-    # Sớm hơn mốc cắt thì bản đếm có thể thừa dòng, phải tính lại.
     assert cache.get(db_session, before - timedelta(seconds=6)) is not refreshed and cache.refreshes == 3
 
 
 def test_global_counts_never_include_rows_at_or_after_the_cutoff_even_inside_the_margin(db_session):
-    """Dòng ngay trước lần thử có thể chưa được đếm, nhưng chính lần thử và dòng sau nó thì không bao giờ."""
     user = _user(db_session)
     current_ts = BASE + timedelta(minutes=10)
     for offset_s in (-3, 0, 2):
         db_session.add(LoginEvent(user_id=user.id, attempted_username="alice", success=True, ip_address="1.1.1.1", user_agent="ua", is_synthetic=True, created_at=current_ts + timedelta(seconds=offset_s)))
     _mk(db_session, minutes=0, user_id=user.id, success=True)
     db_session.flush()
-    assert GlobalCountsCache(out_of_order_seconds=5.0).get(db_session, current_ts).total == 1  # chỉ dòng phút 0
-    assert GlobalCountsCache(out_of_order_seconds=0.0).get(db_session, current_ts).total == 2  # không lùi: thêm dòng -3 giây
+    assert GlobalCountsCache(out_of_order_seconds=5.0).get(db_session, current_ts).total == 1
+    assert GlobalCountsCache(out_of_order_seconds=0.0).get(db_session, current_ts).total == 2
 
 
 def test_global_counts_cache_lets_only_one_thread_refresh_at_a_time(monkeypatch):
-    """10 luồng cùng hỏi khi bộ đếm hết hạn: chỉ một luồng quét bảng, các luồng khác dùng chung kết quả."""
     import threading
     import time
 
@@ -158,8 +152,8 @@ def test_compute_rba_features_returns_all_50_names_and_is_consistent_with_the_pu
 
     features = compute_rba_features(db_session, event_record_for(current))
     assert features is not None and set(features) == set(FEATURE_NAMES)
-    assert features["new_country"] == 0.0  # đã thấy VN ở lần thành công trước
-    assert features["u_n_success"] == 1.0  # không tính chính nó
+    assert features["new_country"] == 0.0
+    assert features["u_n_success"] == 1.0
 
 
 def test_compute_rba_features_returns_none_instead_of_raising_on_error(db_session, monkeypatch):
@@ -174,7 +168,6 @@ def test_compute_rba_features_returns_none_instead_of_raising_on_error(db_sessio
 
 
 def test_build_features_and_summary_returns_both_and_matches_the_separate_calls(db_session):
-    """`build_features_and_summary` phải khớp khi gọi riêng `build_history_summary` và `compute_rba_features`."""
     user = _user(db_session)
     _mk(db_session, minutes=0, user_id=user.id, success=True, country="VN", ua="Mozilla/5.0 A")
     current_a = _mk(db_session, minutes=10, user_id=user.id, success=True, country="VN", ua="Mozilla/5.0 A")

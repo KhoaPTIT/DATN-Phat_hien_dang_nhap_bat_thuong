@@ -1,5 +1,3 @@
-"""Quản lý WebSocket admin đang kết nối và broadcast cảnh báo."""
-
 from __future__ import annotations
 
 import asyncio
@@ -26,7 +24,7 @@ class WebSocketManager:
         for connection in list(self._connections):
             try:
                 await connection.send_json(payload)
-            except Exception:  # noqa: BLE001 - client đã đóng kết nối theo kiểu bất kỳ
+            except Exception:  # noqa: BLE001
                 stale.append(connection)
         for connection in stale:
             self.disconnect(connection)

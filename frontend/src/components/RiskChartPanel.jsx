@@ -4,7 +4,6 @@ import { CartesianGrid, Cell, ReferenceArea, ResponsiveContainer, Scatter, Scatt
 
 import { ACTION_COLORS, ACTION_LABELS, actionLabel } from "../services/risk";
 
-// Biểu đồ điểm rủi ro: mỗi lần thử là một chấm, màu theo hành động, nền là 3 vùng ngưỡng.
 const BAND_AREAS = [
   { from: "alert_at", to: "step_up_at", label: "cảnh báo", color: ACTION_COLORS.alert },
   { from: "step_up_at", to: "lock_at", label: "xác thực thêm", color: ACTION_COLORS.step_up },
@@ -20,8 +19,7 @@ function formatTime(ms, spanMs) {
   return spanMs <= DAY_MS ? time : `${d.getDate()}/${d.getMonth() + 1} ${time}`;
 }
 
-// Các lần thử chỉ nằm trong một đoạn ngắn của khoảng đang chọn (ví dụ vài phút trong 7 ngày) thì phóng to trục thời gian
-// vào đoạn đó; nếu không, các chấm dồn vào một mép và chồng lên nhau.
+// Phóng to trục thời gian khi các lần thử chỉ nằm trong một đoạn ngắn để chấm không dồn vào một mép.
 function timeDomain(overview, scored) {
   const since = Date.parse(overview.since);
   const now = Date.parse(overview.now);
@@ -61,7 +59,7 @@ export default function RiskChartPanel({ overview, error, windowLabel }) {
     ? overview.points.filter((p) => p.score !== null && p.action !== null).map((p) => ({ ...p, t: Date.parse(p.created_at) }))
     : [];
   const shown = hideAllowed ? scored.filter((p) => p.action !== "allow") : scored;
-  // Dùng một Scatter và tô màu từng chấm: chia nhiều Scatter thì tooltip của Recharts hiện nhầm chấm.
+  // Dùng một Scatter và tô màu từng chấm vì nhiều Scatter làm tooltip hiện nhầm chấm.
   const counts = Object.keys(ACTION_LABELS).map((action) => ({ action, n: scored.filter((p) => p.action === action).length }));
   const bands = overview?.action_bands;
   const { domain, zoomed } = overview ? timeDomain(overview, scored) : { domain: [0, 1], zoomed: false };

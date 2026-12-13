@@ -91,7 +91,6 @@
   color: var(--warning);
 }
 
-/* Nhãn hành động tối thiểu của luật */
 .rule-card__min-action {
   font-size: 0.7rem;
   font-weight: 600;

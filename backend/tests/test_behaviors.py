@@ -1,5 +1,3 @@
-"""Bộ đánh giá hành vi vững: chỉ tín hiệu riêng của hành vi được dùng để chấm lại."""
-
 from app.detection.hybrid import ActionBands, HybridProfile, MonotonicCalibrator, RuleWeightEntry, RuleWeights
 from ml.corpus import behaviors as B
 
@@ -16,10 +14,10 @@ def _step(hits=(), malicious=False, ml_geo=None, ml_raw=None, success=True, pool
 def test_own_action_keeps_only_the_behavior_signals():
     step = _step(hits=[("tor_exit", False), ("brute_force", False)], ml_geo=0.382, ml_raw=3.0)
     assert B.own_action(step, ("tor_exit",), PROFILE) == "alert"
-    assert B.own_action(step, ("vpn_ip",), PROFILE) == "allow"  # luật không khớp -> không bằng chứng
-    assert B.own_action(step, ("brute_force",), PROFILE) == "alert"  # hành động tối thiểu của luật vẫn áp dụng
-    assert B.own_action(_step(hits=[("brute_force", True)]), ("brute_force",), PROFILE) == "allow"  # shadow không ép
-    assert B.own_action(_step(hits=[("credential_stuffing", False, False)]), ("credential_stuffing",), PROFILE) == "allow"  # phạm vi ASN không ép
+    assert B.own_action(step, ("vpn_ip",), PROFILE) == "allow"
+    assert B.own_action(step, ("brute_force",), PROFILE) == "alert"
+    assert B.own_action(_step(hits=[("brute_force", True)]), ("brute_force",), PROFILE) == "allow"
+    assert B.own_action(_step(hits=[("credential_stuffing", False, False)]), ("credential_stuffing",), PROFILE) == "allow"
     assert B.own_action(step, ("ml_geo",), PROFILE) == "alert" and B.own_action(step, ("ml",), PROFILE) == "step_up"
 
 

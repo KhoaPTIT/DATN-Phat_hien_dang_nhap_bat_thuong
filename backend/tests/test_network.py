@@ -1,5 +1,3 @@
-"""`resolve_client_ip` chỉ tin X-Forwarded-For khi bật TRUST_FORWARDED_FOR và kết nối đến từ proxy tin cậy."""
-
 from types import SimpleNamespace
 
 import pytest
@@ -29,13 +27,12 @@ def test_uses_real_tcp_ip_by_default(settings):
 
 def test_trusts_forwarded_header_only_when_enabled_and_from_a_trusted_proxy(settings):
     settings(True)
-    assert resolve_client_ip(_fake_request("1.2.3.4")) == "1.2.3.4"            # script demo trên chính máy chạy backend
-    assert resolve_client_ip(_fake_request("1.2.3.4", peer="9.9.9.9")) == "9.9.9.9"  # máy khác trong mạng tự khai header: bỏ qua
+    assert resolve_client_ip(_fake_request("1.2.3.4")) == "1.2.3.4"
+    assert resolve_client_ip(_fake_request("1.2.3.4", peer="9.9.9.9")) == "9.9.9.9"
 
 
 def test_reads_right_to_left_so_client_cannot_choose_its_ip_behind_a_proxy(settings):
     settings(True, proxies=frozenset({"127.0.0.1", "10.0.0.2"}))
-    # client tự khai "1.2.3.4", proxy nối IP thật 5.6.7.8 vào cuối, rồi qua một proxy nội bộ tin cậy
     assert resolve_client_ip(_fake_request("1.2.3.4, 5.6.7.8, 10.0.0.2")) == "5.6.7.8"
 
 

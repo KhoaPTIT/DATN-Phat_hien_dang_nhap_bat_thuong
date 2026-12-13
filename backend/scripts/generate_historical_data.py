@@ -18,7 +18,6 @@ DAYS_BACK = 30
 LOGINS_PER_USER_RANGE = (15, 40)
 DEFAULT_PASSWORD = "Demo@12345"
 
-# Đa số tài khoản ở Việt Nam, một số ở nước ngoài.
 LOCATIONS = [
     ("VN", "Hanoi", 21.03, 105.85),
     ("VN", "Ho Chi Minh City", 10.78, 106.70),
@@ -27,7 +26,6 @@ LOCATIONS = [
     ("SG", "Singapore", 1.35, 103.82),
     ("JP", "Tokyo", 35.68, 139.69),
 ]
-# 85% rơi vào nhóm VN (3 thành phố đầu).
 LOCATION_WEIGHTS = [28, 28, 22, 12, 5, 5]
 
 
@@ -38,7 +36,7 @@ def random_ip() -> str:
 def make_user_profile(index: int) -> dict:
     return {
         "username": f"user{index:03d}",
-        "home_hour": random.uniform(6, 22),  # giờ đăng nhập quen thuộc, ban ngày
+        "home_hour": random.uniform(6, 22),
         "home_ip": random_ip(),
         "home_location": random.choices(LOCATIONS, weights=LOCATION_WEIGHTS, k=1)[0],
     }
@@ -51,7 +49,6 @@ def make_login_events(user: User, profile: dict, count: int) -> list[LoginEvent]
 
     for _ in range(count):
         day_offset = random.uniform(0, DAYS_BACK)
-        # Phần lớn quanh home_hour (độ lệch chuẩn ~1.2h).
         hour = profile["home_hour"] + random.gauss(0, 1.2)
         hour = min(max(hour, 0), 23.98)
 
@@ -105,12 +102,12 @@ def main(reset: bool) -> None:
             username = profile["username"]
 
             if db.query(User).filter(User.username == username).first():
-                print(f"Bỏ qua {username} (đã tồn tại — dùng --reset để tạo lại từ đầu).")
+                print(f"Bỏ qua {username} (đã tồn tại, dùng --reset để tạo lại từ đầu).")
                 continue
 
             user = User(username=username, password_hash=hash_password(DEFAULT_PASSWORD))
             db.add(user)
-            db.flush()  # cần user.id trước khi tạo login_events
+            db.flush()
             created_users += 1
 
             count = random.randint(*LOGINS_PER_USER_RANGE)

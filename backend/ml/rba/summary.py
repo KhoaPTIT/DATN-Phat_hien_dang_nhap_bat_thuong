@@ -1,5 +1,3 @@
-"""In ma trận mô hình × bài từ các báo cáo đã lưu trong ml/artifacts/rba_reports/."""
-
 from __future__ import annotations
 
 import json
@@ -37,7 +35,7 @@ def matrix_markdown(reports: list[dict], metric: str, title: str, pct: bool, wit
         for name in task_names:
             task = by_task.get(name)
             if task is None:
-                cells.append("—")
+                cells.append("-")
                 continue
             m = task["metrics"][metric]
             v, (lo, hi) = m["value"], m["ci95"]
@@ -50,8 +48,7 @@ def matrix_markdown(reports: list[dict], metric: str, title: str, pct: bool, wit
 
 
 def history_markdown(reports: list[dict], task: str) -> str:
-    """Recall và báo nhầm theo mức lịch sử tại ngưỡng chung cho FPR 1%."""
-    lines = [f"**Theo mức lịch sử của tài khoản — bài `{task}`, ngưỡng chung cho FPR 1%** (recall / báo nhầm)", "", "| Mô hình | Chưa có lịch sử | Mỏng (1–4) | Dày (≥5) |", "|---|---|---|---|"]
+    lines = [f"**Theo mức lịch sử của tài khoản, bài `{task}`, ngưỡng chung cho FPR 1%** (recall / báo nhầm)", "", "| Mô hình | Chưa có lịch sử | Mỏng (1–4) | Dày (≥5) |", "|---|---|---|---|"]
     for report in reports:
         t = next((x for x in report["tasks"] if x["task"] == task), None)
         if t is None:
@@ -59,7 +56,7 @@ def history_markdown(reports: list[dict], task: str) -> str:
         cells = []
         for bucket in t["by_history"]:
             if bucket["recall"] is None or bucket["n_pos"] == 0:
-                cells.append(f"— / {bucket['false_alert_rate']:.2%}" if bucket["false_alert_rate"] is not None else "—")
+                cells.append(f"- / {bucket['false_alert_rate']:.2%}" if bucket["false_alert_rate"] is not None else "-")
             else:
                 cells.append(f"{bucket['recall']:.0%} / {bucket['false_alert_rate']:.2%}")
         lines.append(f"| `{report['scorer']}` | " + " | ".join(cells) + " |")
@@ -70,7 +67,7 @@ def main() -> int:
     names = sys.argv[1:] or None
     reports = load_reports(names=names)
     if not reports:
-        print("Chưa có báo cáo — chạy `python -m ml.rba.report all` trước.")
+        print("Chưa có báo cáo, chạy `python -m ml.rba.report all` trước.")
         return 1
     for metric, title, pct in MATRICES:
         print(matrix_markdown(reports, metric, title, pct), "\n")

@@ -7,8 +7,7 @@ const LIMIT = 20;
 const OUTCOME_LABELS = { success: "Thành công", failed: "Sai mật khẩu", rejected: "Bị từ chối" };
 const SCOPE_LABELS = { ip: "quá nhiều lần sai từ IP này", account: "quá nhiều lần sai vào tài khoản này" };
 
-// Nhật ký đăng nhập quản trị (GET /admin/login-attempts).
-// "IP quen" là IP đã từng đăng nhập quản trị thành công bằng tên đó.
+// IP quen là IP đã từng đăng nhập quản trị thành công bằng tên đó.
 export default function AdminLoginPanel() {
   const [attempts, setAttempts] = useState(null);
   const [error, setError] = useState(null);
@@ -21,7 +20,7 @@ export default function AdminLoginPanel() {
       .then((res) => {
         if (cancelled) return;
         setAttempts(res.data);
-        setError(null); // xoá lỗi của lần tải trước
+        setError(null);
       })
       .catch(() => {
         if (!cancelled) setError("Không tải được nhật ký đăng nhập quản trị.");

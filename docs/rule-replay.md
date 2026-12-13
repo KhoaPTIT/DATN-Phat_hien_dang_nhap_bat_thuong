@@ -1,20 +1,21 @@
 # Replay rule engine v2 trên RBA
 
-> **Ghi chép theo thời điểm**: mô tả thiết kế và số đo tại thời điểm thực hiện; hệ thống đã thay đổi sau đó. Bản hiện hành: [`architecture.md`](architecture.md) · mục lục: [`README.md`](README.md).
+> Báo cáo thực nghiệm theo giai đoạn: thiết kế và số đo được ghi tại thời điểm thực hiện, hệ thống đã thay đổi sau đó. Mô tả hệ thống
+> hiện hành: [`architecture.md`](architecture.md).
 
-> Báo cáo tự SINH, đừng sửa tay. Sinh lại: `python -m app.detection.engine.replay rba --start 2020-02-03 --end 2020-08-01 --out <tệp.md>`
+> Tệp được sinh tự động; chỉnh sửa thủ công sẽ bị ghi đè khi chạy lại. Lệnh sinh lại: `python -m app.detection.engine.replay rba --start 2020-02-03 --end 2020-08-01 --out <tệp.md>`
 
 ## 1. Dữ liệu và cách chạy
 
-- **Nguồn:** RBA (tổng hợp, không phải log thật), rba_full.parquet
-- **Khoảng thời gian:** 2020-02-03 12:43:30 → 2020-07-31 23:59:50 (UTC), 179.5 ngày
-- **Số lần thử:** 12,957,314 (5,919,605 thành công, 7,037,709 thất bại); không nhãn 11,728,367 (trong đó 5,559,076 đăng nhập thành công không nhãn, mẫu số của cột "/10.000")
-- **Nhãn `is_attack_ip`:** 1,228,909 dòng từ 46,780 IP khác nhau
-- **Nhãn `is_ato`:** 86 dòng từ 71 IP khác nhau
-- **Thứ tự thời gian:** 0 lần thử có thời gian nhỏ hơn lần trước (nguồn đã sắp đúng thứ tự)
-- **Tốc độ:** 7,204 lần thử/giây trên một tiến trình Python (1,799 giây); độ trễ engine mỗi lần thử: trung bình 0.12 ms, p50 0.10, p95 0.20, p99 0.30, lớn nhất 1396.1 ms
-- **Bộ nhớ khi kết thúc:** 571,810 khoá cửa sổ còn giữ (khoá quá hạn được dọn), 2,492,848 tài khoản trong lịch sử, tiến trình 1,539 MB
-- **Cấu hình:** mặc định của sổ đăng ký (chưa tinh chỉnh)
+- Nguồn: RBA (tổng hợp, không phải log thật), rba_full.parquet
+- Khoảng thời gian: 2020-02-03 12:43:30 → 2020-07-31 23:59:50 (UTC), 179.5 ngày
+- Số lần thử: 12,957,314 (5,919,605 thành công, 7,037,709 thất bại); không nhãn 11,728,367 (trong đó 5,559,076 đăng nhập thành công không nhãn, mẫu số của cột "/10.000")
+- Nhãn `is_attack_ip`: 1,228,909 dòng từ 46,780 IP khác nhau
+- Nhãn `is_ato`: 86 dòng từ 71 IP khác nhau
+- Thứ tự thời gian: 0 lần thử có thời gian nhỏ hơn lần trước (nguồn đã sắp đúng thứ tự)
+- Tốc độ: 7,204 lần thử/giây trên một tiến trình Python (1,799 giây); độ trễ engine mỗi lần thử: trung bình 0.12 ms, p50 0.10, p95 0.20, p99 0.30, lớn nhất 1396.1 ms
+- Bộ nhớ khi kết thúc: 571,810 khoá cửa sổ còn giữ (khoá quá hạn được dọn), 2,492,848 tài khoản trong lịch sử, tiến trình 1,539 MB
+- Cấu hình: mặc định của sổ đăng ký (chưa tinh chỉnh)
 - RBA là bộ dữ liệu tổng hợp (Wiefling và cộng sự, CC BY 4.0), không phải log thật: IP, nhà mạng và User-Agent đều là giá trị tổng hợp/ẩn danh. `is_attack_ip` = IP thuộc danh sách IP tấn công do người tạo bộ dữ liệu gắn; `is_ato` = 141 vụ chiếm đoạt tài khoản do họ gắn. Dòng không nhãn được coi là hợp lệ, giả định, không chắc chắn: nhà mạng có phần lớn dòng mang nhãn tấn công thì phần còn lại của nó chưa chắc hợp lệ, nên số "báo nhầm" của luật theo nhà mạng (phạm vi ASN) là cận trên.
 - RBA không có tên đăng nhập, chỉ có `user_id`; mọi lần thử vào tên không tồn tại (user_id -4324475583306591935, chiếm 45% số dòng của toàn bộ RBA) được chuyển thành `user_key = None` với tên giả cho từng lần thử (cận trên của số tên khác nhau), vì không biết tên thật. RBA không có toạ độ; có ASN (một phần là ASN nhân tạo ≥ 500000, vẫn dùng như định danh nhà mạng).
 - Theo thẻ dữ liệu (docs/rba-data-card.md): timestamp có thành phần ngẫu nhiên, thứ tự và cửa sổ thô (giờ, ngày) đáng tin, cửa sổ vài phút và nhịp cách nhau vài giây chỉ là gần đúng; quốc gia bị gán ngẫu nhiên theo giá trị nên chỉ dùng được "giống hay khác", không có khoảng cách. Thời gian được coi là UTC (luật chỉ dùng khoảng cách giữa các mốc).
@@ -113,7 +114,7 @@ Luật có nhiều phạm vi (IP, ASN), số lần khớp chia theo phạm vi:
 | `impossible_travel` | Không đánh giá được: RBA không có toạ độ nên luật bị bỏ qua vì thiếu `geo`. |
 | `multi_context_simultaneous` | Quốc gia của RBA gán ngẫu nhiên theo giá trị (chỉ dùng được "khác nhau") và cửa sổ 10 phút chịu thành phần ngẫu nhiên của timestamp. |
 | `country_hop` | Quốc gia của RBA gán ngẫu nhiên theo giá trị: chỉ dùng được "khác nhau", không phản ánh di chuyển thật. |
-| `dormant_account_login` | Điều kiện "thiết bị mới" gần như luôn đúng trên RBA: User-Agent tổng hợp đổi liên tục (khoảng 52% đăng nhập hợp lệ có UA chưa từng thấy ở tài khoản, docs/rba-evaluation.md) nên số báo nhầm bị thổi phồng; luật cần lịch sử ≥ 90 ngày của chính tài khoản trong lần chạy nên chỉ khớp được từ ngày thứ 90 kể từ đầu lần chạy. |
+| `dormant_account_login` | Điều kiện "thiết bị mới" gần như luôn đúng trên RBA: User-Agent tổng hợp đổi liên tục (khoảng 52% đăng nhập hợp lệ có UA chưa từng thấy ở tài khoản, docs/ml-rba-evaluation.md#khung-danh-gia) nên số báo nhầm bị thổi phồng; luật cần lịch sử ≥ 90 ngày của chính tài khoản trong lần chạy nên chỉ khớp được từ ngày thứ 90 kể từ đầu lần chạy. |
 | `rare_network_login` | Đánh giá mang tính vòng tròn: ATO của RBA đến từ nhà mạng hiếm một cách nhân tạo (xem ghi chú luật và docs/rba-data-card.md). Giá trị thật đo bằng mô phỏng. |
 | `tor_exit` | Không đánh giá được: IP trong RBA là tổng hợp nên danh sách Tor công khai không áp dụng (mặc định chưa nạp danh sách → luật bị bỏ qua). |
 | `datacenter_ip` | Không đánh giá được: IP trong RBA là tổng hợp nên danh sách datacenter công khai không áp dụng (mặc định chưa nạp danh sách → luật bị bỏ qua). |

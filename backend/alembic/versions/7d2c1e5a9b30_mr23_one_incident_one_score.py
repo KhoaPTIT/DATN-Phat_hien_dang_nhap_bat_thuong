@@ -2,7 +2,7 @@
 
 Một sự cố = một cảnh báo, một điểm rủi ro:
   - Xoá `alerts.alert_type`; loại gốc lưu trong `explanation.legacy_alert_type`. Cảnh báo cũ của luật brute_force,
-    credential_stuffing, impossible_travel chưa có `rule_id` thì nhận mã luật cùng tên (docs/rule-unification.md).
+    credential_stuffing, impossible_travel chưa có `rule_id` thì nhận mã luật cùng tên (docs/architecture-history.md#mot-bo-luat).
   - Chỉ mục tra sự cố đang mở đổi thành (user_id, status, last_seen_at) vì họ tấn công không còn nằm trong khoá gộp.
   - Xoá `login_events.risk_score` và `login_events.ml_anomaly_score`; điểm duy nhất là `hybrid_risk_score`.
 
@@ -20,13 +20,12 @@ from alembic import op
 import sqlalchemy as sa
 
 
-# revision identifiers, used by Alembic.
 revision: str = '7d2c1e5a9b30'
 down_revision: Union[str, None] = '832bb849e97d'
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
-_RULE_TYPES = ("brute_force", "credential_stuffing", "impossible_travel")  # loại cảnh báo cũ = mã luật cùng tên
+_RULE_TYPES = ("brute_force", "credential_stuffing", "impossible_travel")
 
 _alerts = sa.table(
     "alerts",
@@ -68,7 +67,7 @@ def downgrade() -> None:
         legacy_type = explanation.pop("legacy_alert_type", None)
         values = {"alert_type": legacy_type or "hybrid_risk"}
         if legacy_type is not None:
-            # sa.null(): cột JSON coi None của Python là JSON `null`, cần NULL của SQL.
+            # Dùng sa.null vì cột JSON coi None của Python là JSON null.
             values["explanation"] = explanation if explanation else sa.null()
             if legacy_type in _RULE_TYPES and row.rule_id == legacy_type:
                 values["rule_id"] = None

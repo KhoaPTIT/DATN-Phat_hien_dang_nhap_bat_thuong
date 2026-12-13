@@ -1,5 +1,3 @@
-"""Dựng bài kiểm tra và bảng báo cáo trên bảng đặc trưng tổng hợp nhỏ."""
-
 import numpy as np
 import pandas as pd
 import pytest
@@ -25,7 +23,7 @@ def make_table(n=6000, seed=0):
     ato_rows = df[(df["ts"] > "2020-09-05") & (df["cur_success"] == 1) & ~df["is_attack_ip"]].sample(40, random_state=1).index
     df.loc[ato_rows, "is_ato"] = True
     df.loc[ato_rows, "partition"] = "ato"
-    df.loc[ato_rows, "llr_sum"] += 3.0  # ATO có điểm cao hơn
+    df.loc[ato_rows, "llr_sum"] += 3.0
     df.loc[df["is_attack_ip"], "llr_sum"] += 1.0
     df.loc[df["in_warmup"], "partition"] = "train"
     return df
@@ -69,7 +67,7 @@ def test_evaluate_task_reports_all_metrics_with_intervals_and_history_buckets(ta
     assert result["n_pos"] > 0 and result["n_neg"] > 0
     for name in ("roc_auc", "pr_auc", "recall@fpr=0.01", "recall@fpr=0.001", "reauth@tpr=0.9", "reauth@tpr=0.99"):
         assert set(result["metrics"][name]) == {"value", "ci95"}
-    assert result["metrics"]["roc_auc"]["value"] > 0.8  # ATO có điểm cao hơn hẳn trong dữ liệu tổng hợp
+    assert result["metrics"]["roc_auc"]["value"] > 0.8
     assert [b["bucket"] for b in result["by_history"]] == [b[0] for b in E.HISTORY_BUCKETS]
 
 
@@ -79,7 +77,7 @@ def test_history_breakdown_uses_one_global_threshold(tasks):
     rows = E.breakdown_by_history(frame, score, None, fpr_target=0.05)
     total_neg = (~frame["y"]).sum()
     flagged = sum(r["false_alert_rate"] * r["n_neg"] for r in rows if r["n_neg"])
-    assert flagged / total_neg <= 0.05 + 1e-9  # tổng FPR tại ngưỡng chung không vượt mục tiêu
+    assert flagged / total_neg <= 0.05 + 1e-9
 
 
 def test_random_scorer_gets_chance_level_on_every_task(tasks):
@@ -104,7 +102,6 @@ def test_alert_volume_scales_sample_back_to_population_and_grows_with_recall(tas
     v90, v99 = E.alert_volume(frame, score, 0.90), E.alert_volume(frame, score, 0.99)
     assert v99["alerts_per_1000_logins"] > v90["alerts_per_1000_logins"] > 0
     assert v99["alerts_per_day"] > v90["alerts_per_day"] > 0
-    # dòng "heavy" trọng số 1/0,25, dòng "light" 1/0,10
     rates = E.population_weights(frame.iloc[:2].assign(weight=1.0, stratum=["heavy", "light"], forced=False))
     assert list(rates) == [4.0, 10.0]
     forced = E.population_weights(frame.iloc[:1].assign(weight=1.0, stratum="heavy", forced=True))
@@ -121,7 +118,7 @@ def test_comparison_markdown_puts_every_scorer_side_by_side_per_task(tasks):
     ]
     text = comparison_markdown(reports)
     assert text.count("#### `attack_ip/test`") == 1 and text.count("#### `ato/future`") == 1
-    assert text.count("`mo_hinh_a`") == 2 and text.count("`mo_hinh_b`") == 2  # mỗi mô hình một dòng ở mỗi bảng
+    assert text.count("`mo_hinh_a`") == 2 and text.count("`mo_hinh_b`") == 2
     assert "Xác thực lại @TPR 99%" in text
 
 
@@ -139,7 +136,6 @@ def test_population_weights_correct_the_false_alert_rate_for_uneven_sampling():
     assert set(frame.loc[frame["stratum"] == "single", "pop_weight"]) == {20.0}
 
     result = E.evaluate_task(E.Task("demo", "demo", frame), lambda f: f["s"].to_numpy(), n_boot=10)
-    # user "heavy" chiếm 4.000/24.000 dân số, không phải 1.000/2.000 của mẫu thô
     assert result["metrics"]["reauth@tpr=0.99"]["value"] == pytest.approx(4000 / 24000)
 
 

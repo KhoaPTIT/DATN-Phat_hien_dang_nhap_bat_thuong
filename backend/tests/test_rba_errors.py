@@ -1,5 +1,3 @@
-"""Phân tích lỗi: ATO bị bỏ sót, kiểu báo nhầm và giới hạn với Targeted."""
-
 import numpy as np
 import pandas as pd
 import pytest
@@ -36,21 +34,19 @@ def build(seed=0):
     legit_test = df[(df["partition"] == "test") & (df["cur_success"] == 1)].index.to_numpy()
     rng = np.random.default_rng(seed + 1)
 
-    # Cài sẵn kiểu báo nhầm: 2% đăng nhập hợp lệ ở test có quốc gia mới và nhà mạng cực hiếm.
     planted = rng.choice(legit_test, int(0.02 * len(legit_test)), replace=False)
     df.loc[planted, "new_country"] = 1.0
     df.loc[planted, "u_n_success"] = df.loc[planted, "u_n_success"].clip(lower=3)
     df.loc[planted, "rare_asn"] += 14.0
     rest = np.setdiff1d(legit_test, planted)
 
-    # 60 ca ATO: 25 lộ ở độ hiếm ASN, 15 ở độ hiếm quốc gia, 20 không lộ gì.
     picks = rng.choice(rest, 60, replace=False)
     df.loc[picks, ["is_ato", "partition"]] = [True, "ato"]
     df.loc[picks[:25], "rare_asn"] += 15.0
     df.loc[picks[:25], "u_n_success"] = 8.0
     df.loc[picks[25:40], "rare_country"] += 15.0
     df.loc[picks[25:40], "u_n_success"] = 5.0
-    df.loc[picks[40:], "u_n_success"] = 0.0  # tài khoản mới, IP bị gắn nhãn tấn công, không lộ gì
+    df.loc[picks[40:], "u_n_success"] = 0.0
     df.loc[picks[40:], "is_attack_ip"] = True
     return eval_tasks.add_population_weights(df)
 
@@ -91,7 +87,7 @@ def test_thresholds_give_the_requested_false_alert_rate_on_validation(world):
         w = frame["pop_weight"].to_numpy()
         for target, value in tau.items():
             assert w[score > value].sum() / w.sum() == pytest.approx(target, abs=target * 0.5 + 0.002)
-    assert tau_all[0.001] > tau_all[0.01]  # FPR nhỏ hơn -> ngưỡng cao hơn
+    assert tau_all[0.001] > tau_all[0.01]
 
 
 def test_ato_cases_report_which_component_caught_each_case_and_who_was_missed(world):
@@ -103,12 +99,12 @@ def test_ato_cases_report_which_component_caught_each_case_and_who_was_missed(wo
     assert (caught["thanh_phan_bao"] == "bat_thuong").sum() >= 20 and (caught["thanh_phan_bao"] == "chiem_tai_khoan").sum() >= 12
     missed = cases[~cases["bat_0.01"]]
     assert len(missed) >= 15 and missed["ip_bi_gan_nhan"].mean() > 0.8 and (missed["lich_su"] == "chưa có lịch sử").mean() > 0.8
-    assert cases["bat_0.001"].sum() <= cases["bat_0.01"].sum()  # ngưỡng chặt hơn không thể bắt nhiều hơn
+    assert cases["bat_0.001"].sum() <= cases["bat_0.01"].sum()
 
     segments = {r["lat_cat"]: r for r in Er.ato_segments(cases)}
     assert segments["tất cả (60 ca)"]["n"] == 60 and segments["tất cả (60 ca)"]["bat_duoc"] == len(caught)
     cold, dense = segments["lịch sử: chưa có lịch sử"], segments["lịch sử: dày (≥ 5)"]
-    assert cold["recall"] < 0.1 and dense["recall"] > 0.6  # tài khoản mới không bắt được; tài khoản dày bắt được
+    assert cold["recall"] < 0.1 and dense["recall"] > 0.6
     assert segments["IP bị gắn nhãn tấn công"]["recall"] < 0.1 and segments["IP không gắn nhãn"]["recall"] > 0.6
     assert sum(segments["tất cả (60 ca)"]["theo_thanh_phan"].values()) == segments["tất cả (60 ca)"]["bat_duoc"]
     profile = Er.ato_profile(cases)
@@ -124,19 +120,19 @@ def test_false_alert_archetypes_share_sums_and_show_the_planted_pattern(world):
     assert sum(r["ty_le_dang_nhap"] for r in rows.values()) == pytest.approx(1.0)
     assert sum(r["ty_le_trong_bao_nham"] for r in rows.values()) == pytest.approx(1.0)
     planted = rows["quoc_gia_hoac_mang_moi"]
-    assert planted["ty_le_trong_bao_nham"] > 0.5 and planted["gap_may_lan"] > 3  # kiểu cài sẵn chiếm phần lớn báo nhầm
-    assert planted["theo_thanh_phan"]["bat_thuong"] > 0.8  # do đúng thành phần độ hiếm nhà mạng
+    assert planted["ty_le_trong_bao_nham"] > 0.5 and planted["gap_may_lan"] > 3
+    assert planted["theo_thanh_phan"]["bat_thuong"] > 0.8
     examples = result["vi_du"]["quoc_gia_hoac_mang_moi"]
     assert 0 < len(examples) <= 3 and examples[0]["diem"] >= examples[-1]["diem"]
-    assert all(e["diem"] > tau_all[0.01] for e in examples)  # ví dụ luôn là ca thật sự bị báo (điểm trên ngưỡng)
-    assert all(e["thanh_phan_bao"] in ("bat_thuong", "chiem_tai_khoan") for e in examples)  # hoà ở mức sàn xác suất thì lấy thành phần đứng trước
-    assert result["fpr_thuc_te"] > 0.01  # cài sẵn 2% ở test nên báo nhầm thực tế vượt mục tiêu
+    assert all(e["diem"] > tau_all[0.01] for e in examples)
+    assert all(e["thanh_phan_bao"] in ("bat_thuong", "chiem_tai_khoan") for e in examples)
+    assert result["fpr_thuc_te"] > 0.01
 
 
 def test_archetype_priority_is_first_match_and_covers_every_row():
     frame = make_world(seed=3, n=500)
     frame["u_n_success"] = 0.0
-    frame["new_country"] = 1.0  # vừa "chưa có lịch sử" vừa "quốc gia mới": kiểu đứng trước thắng
+    frame["new_country"] = 1.0
     assert set(Er.assign_archetype(frame)) == {"moi_tai_khoan"}
     frame["u_n_success"] = 5.0
     assert set(Er.assign_archetype(frame)) == {"quoc_gia_hoac_mang_moi"}
@@ -154,8 +150,8 @@ def test_targeted_limits_show_detection_only_when_the_ip_change_is_close_to_the_
     pool["partition"] = "attacker"
     pool["is_attack_ip"] = False
     short = pool["u_secs_since_last_success"] < 3600
-    pool.loc[(pool["attacker_type"] == "targeted") & short, "ip_distinct_users_24h"] += 15.0  # Targeted chỉ lộ khi IP mới xuất hiện sát lần trước
-    pool.loc[pool["attacker_type"] == "naive", "rare_country"] += 15.0  # Naive lộ ở mọi khoảng cách
+    pool.loc[(pool["attacker_type"] == "targeted") & short, "ip_distinct_users_24h"] += 15.0
+    pool.loc[pool["attacker_type"] == "naive", "rare_country"] += 15.0
 
     result = Er.targeted_limits(df, hybrid, pool, tau_history)
     by_gap = {r["lat_cat"]: r for r in result["kieu"]["targeted"]["khoang_cach"]}
@@ -191,8 +187,8 @@ def test_single_feature_rules_recover_the_planted_signal_and_report_by_history(w
     result = Er.single_feature_rules(df)
     rows = {(r["bai"], r["luat"]): r for r in result["rows"]}
     asn = rows[("ato/future", "rare_asn")]
-    assert asn["so_ca"] == 60 and asn["roc_auc"] > 0.65 and asn["recall@fpr=0.01"] > 0.3  # 25 trong 60 ca lộ ở độ hiếm nhà mạng (AUC ≈ 25/60 + 0,5·35/60)
-    assert rows[("ato/future", "rare_ip")]["roc_auc"] < 0.65  # đặc trưng không mang tín hiệu thì gần ngẫu nhiên
+    assert asn["so_ca"] == 60 and asn["roc_auc"] > 0.65 and asn["recall@fpr=0.01"] > 0.3
+    assert rows[("ato/future", "rare_ip")]["roc_auc"] < 0.65
     assert result["rare_asn_trung_vi_ato_future"] > 0 and result["rare_asn_phan_vi_hop_le"]["0.99"] > result["rare_asn_phan_vi_hop_le"]["0.5"]
     assert set(asn["theo_lich_su"]) == {"chưa có lịch sử thành công", "mỏng (1–4)", "dày (≥5)"}
     text = Er.single_rules_markdown(result)
@@ -201,11 +197,11 @@ def test_single_feature_rules_recover_the_planted_signal_and_report_by_history(w
 
 def test_legit_new_ip_rate_follows_the_gap_and_shares_sum_to_one():
     df = make_world(seed=5, n=20000)
-    df["new_ip"] = (np.random.default_rng(1).random(len(df)) < np.clip(np.log10(df["u_secs_since_last_success"]) / 8, 0, 1)).astype(float)  # IP mới hiếm khi vừa đăng nhập, nhiều khi cách lâu
+    df["new_ip"] = (np.random.default_rng(1).random(len(df)) < np.clip(np.log10(df["u_secs_since_last_success"]) / 8, 0, 1)).astype(float)
     df["u_n_success"] = 3.0
     rows = Er.legit_new_ip_by_gap(eval_tasks.add_population_weights(df))
     assert [r["lat_cat"] for r in rows] == [g[0] for g in Er.GAP_BUCKETS if g[0] in {r["lat_cat"] for r in rows}]
     assert sum(r["ty_le_dang_nhap"] for r in rows) == pytest.approx(1.0)
     rates = [r["ty_le_ip_moi"] for r in rows]
-    assert rates == sorted(rates) and rates[-1] > rates[0] + 0.3  # cách càng lâu càng hay đổi IP
+    assert rates == sorted(rates) and rates[-1] > rates[0] + 0.3
     assert "% dùng IP mới" in Er.new_ip_markdown(rows) and rows[0]["lat_cat"] in Er.new_ip_markdown(rows)

@@ -1,5 +1,4 @@
-# Chỉ bật nhóm luật bắt lỗi (pyflakes F: tên chưa định nghĩa, import/biến không dùng; E9: lỗi cú pháp/IO),
-# không bật luật kiểu cách và không dùng `ruff format`. Chạy: venv\Scripts\ruff.exe check .
+# Chỉ bật nhóm luật bắt lỗi F và E9, không dùng ruff format.
 extend-exclude = ["venv", "alembic/versions"]
 
 [lint]

@@ -1,8 +1,4 @@
-"""Đặc tả 50 đặc trưng v2 bằng Python thuần.
-
-Luồng realtime gọi `features_from_summary`; `features_sql.py` tính cùng đặc trưng bằng DuckDB cho toàn bộ dữ liệu,
-test chứng minh hai bên cho kết quả bằng nhau. Mọi đặc trưng chỉ nhìn quá khứ của sự kiện.
-"""
+"""Đặc tả 50 đặc trưng v2; features_sql.py tính cùng đặc trưng bằng DuckDB và test kiểm tra hai bên bằng nhau."""
 
 from __future__ import annotations
 
@@ -19,9 +15,9 @@ W_24H = 24 * W_1H
 W_7D = 7 * W_24H
 DAY_US = W_24H
 
-ALPHA = 1.0  # độ mạnh của prior toàn cục khi làm mịn p_user (Freeman)
-NULL_KEY = "∅"  # giá trị thay cho thiếu dữ liệu khi so sánh/đếm
-RBA_CATCHALL_USER_ID = -4324475583306591935  # tài khoản không tồn tại được gom vào một user trong RBA
+ALPHA = 1.0  # Độ mạnh của prior toàn cục khi làm mịn p_user
+NULL_KEY = "∅"
+RBA_CATCHALL_USER_ID = -4324475583306591935  # Tài khoản không tồn tại được gom vào một user như RBA
 
 NOVELTY_ATTRS = ("country", "asn", "ip", "ua", "browser", "os", "device", "browser_family", "os_family")
 FREEMAN_ATTRS = ("ip", "country", "asn", "ua", "browser", "os", "device")
@@ -55,12 +51,10 @@ FEATURE_VERSION = "v2"
 
 
 def feature_signature() -> str:
-    """Dấu vân tay của danh sách và thứ tự đặc trưng, dùng để phát hiện lệch phiên bản khi nạp mô hình."""
     return hashlib.sha1(",".join(FEATURE_NAMES).encode("utf-8")).hexdigest()[:12]
 
 
 def strip_version(name: str) -> str:
-    """'Chrome Mobile 46.0.2490' -> 'Chrome Mobile'. Không có hậu tố phiên bản thì giữ nguyên."""
     return _VERSION_SUFFIX.sub("", name)
 
 
@@ -79,7 +73,6 @@ class EventRecord:
 
 
 def attr_key(event: EventRecord, attr: str) -> str:
-    """Giá trị so sánh của một thuộc tính (thiếu dữ liệu -> NULL_KEY)."""
     if attr == "ip":
         return event.ip
     if attr == "asn":
@@ -97,8 +90,6 @@ def attr_key(event: EventRecord, attr: str) -> str:
 
 @dataclass
 class GlobalCounts:
-    """Đếm toàn cục các lần thành công trước đó của tài khoản có thật."""
-
     total: int = 0
     by_attr: dict[str, Counter] = field(default_factory=lambda: {a: Counter() for a in FREEMAN_ATTRS})
 
@@ -114,27 +105,23 @@ class GlobalCounts:
 
 @dataclass(frozen=True)
 class UserHistory:
-    """Quá khứ của một tài khoản ở dạng tổng hợp, đủ cho mọi đặc trưng theo user mà không giữ danh sách sự kiện.
-
-    Luồng thật dựng bằng truy vấn gộp trong DB; `from_events` dựng cùng nội dung từ danh sách sự kiện.
-    """
+    """Quá khứ tài khoản dạng tổng hợp, đủ cho mọi đặc trưng mà không giữ danh sách sự kiện."""
 
     n_attempts: int
     n_success: int
-    first_ts_us: int | None  # None nếu chưa có lần nào
+    first_ts_us: int | None
     last_ts_us: int | None
     last_success_ts_us: int | None
-    fail_streak: int  # chưa thành công lần nào thì là mọi lần thử
-    success_counts: dict[str, Counter]  # FREEMAN_ATTRS -> Counter(attr_key -> số lần thành công)
-    attempts_1h: int  # cửa sổ (t - W, t)
+    fail_streak: int
+    success_counts: dict[str, Counter]
+    attempts_1h: int
     attempts_24h: int
     fails_24h: int
     distinct_ips_24h: int
-    distinct_countries_7d: int  # thiếu GeoIP tính là một giá trị
+    distinct_countries_7d: int
 
     @classmethod
     def from_events(cls, t_us: int, events: Sequence[EventRecord]) -> "UserHistory":
-        """`events`: mọi lần thử của tài khoản trước `t_us`, theo thứ tự thời gian."""
         successes = [e for e in events if e.success]
         last_success = max((e.ts_us for e in successes), default=None)
         counts: dict[str, Counter] = {a: Counter() for a in FREEMAN_ATTRS}
@@ -158,7 +145,6 @@ class UserHistory:
         )
 
     def seen(self, attr: str, key: str) -> int:
-        """Số lần thành công trước đó có thuộc tính `attr` mang giá trị `key`."""
         if attr in ("browser_family", "os_family"):
             full = self.success_counts["browser" if attr == "browser_family" else "os"]
             return sum(n for value, n in full.items() if strip_version(value) == key)
@@ -167,20 +153,17 @@ class UserHistory:
 
 @dataclass(frozen=True)
 class InfraStats:
-    """Hành vi gần đây của một IP hoặc ASN (mọi tài khoản) dạng tổng hợp; luồng thật để DB tự đếm."""
-
     attempts_1h: int
     attempts_24h: int
     fails_24h: int
     distinct_users_24h: int
-    unknown_attempts_24h: int  # lần thử vào tên đăng nhập không tồn tại
-    distinct_uas_24h: int  # thiếu UA tính là một giá trị
+    unknown_attempts_24h: int
+    distinct_uas_24h: int
     distinct_ips_24h: int
-    attempts_all: int | None  # chỉ IP cần; ASN để None
+    attempts_all: int | None
 
     @classmethod
     def from_events(cls, t_us: int, events: Sequence[EventRecord], *, with_all_time: bool = True) -> "InfraStats":
-        """`events`: mọi lần thử cùng IP hoặc ASN trước `t_us`."""
         in_24h = [e for e in events if e.ts_us > t_us - W_24H]
         return cls(
             attempts_1h=sum(1 for e in in_24h if e.ts_us > t_us - W_1H),
@@ -196,16 +179,14 @@ class InfraStats:
 
 @dataclass
 class HistorySummary:
-    """Quá khứ cần để tính đặc trưng của một sự kiện, đều trước sự kiện."""
-
-    user: UserHistory | None  # cùng tài khoản, dạng tổng hợp (None nếu tài khoản không tồn tại)
+    user: UserHistory | None
     ip: InfraStats
-    asn: InfraStats | None  # cùng ASN (None nếu ASN không rõ)
+    asn: InfraStats | None
     global_counts: GlobalCounts
 
 
 def summarize_history(event: EventRecord, prior: Sequence[EventRecord]) -> HistorySummary:
-    """Dựng HistorySummary bằng cách lọc toàn bộ sự kiện trước đó (chậm, chỉ dùng cho test)."""
+    """Lọc toàn bộ sự kiện trước đó nên chậm, chỉ dùng cho test."""
     t = event.ts_us
     before = [e for e in prior if e.ts_us < t]
     user = None

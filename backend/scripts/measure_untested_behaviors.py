@@ -1,5 +1,3 @@
-"""Đo 7 hành vi chưa có số đo trong docs/behavior-coverage-matrix.md: luật có khớp không và có tạo alert không."""
-
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -29,10 +27,9 @@ from scripts.attack_scenario_runner import (
 
 REPORT_PATH = Path(__file__).resolve().parents[2] / "docs" / "untested-behaviors-measured.md"
 
-# IP lấy từ danh sách trong backend/threat_intel/.
-TOR_EXIT_IP = "171.25.193.25"  # dòng đầu backend/threat_intel/tor_exit_ips.txt
-DATACENTER_IP = "1.12.0.1"  # trong dải 1.12.0.0/14, dòng đầu backend/threat_intel/datacenter_cidrs.txt
-VPN_IP = "2.26.157.1"  # trong dải 2.26.157.0/24, dòng đầu backend/threat_intel/vpn_cidrs.txt
+TOR_EXIT_IP = "171.25.193.25"
+DATACENTER_IP = "1.12.0.1"
+VPN_IP = "2.26.157.1"
 GOOGLEBOT_UA = "Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)"
 
 
@@ -42,12 +39,11 @@ class RuleCheckOutcome:
     behavior: str
     rule_matched: bool  # record=False để không đếm trùng
     finding_message: str | None
-    visible_alert: bool  # pipeline có tạo Alert nào không
+    visible_alert: bool
     mechanisms: list[str]
 
 
 def _rule_fired_on_last_event(session_factory, *, before_iso_offset_s: float) -> dict[str, bool]:
-    """Chấm LoginEvent cuối bằng build_rule_engine với record=False; trả {rule_id: đã khớp}."""
     from app.detection.engine.types import LoginAttempt
     from app.detection.rule_engine_runtime import build_rule_engine
     from app.models import LoginEvent
@@ -96,7 +92,6 @@ def _run_and_check(spec: ScenarioSpec, rule_id: str, behavior: str) -> RuleCheck
 
 
 def scenario_bot_user_agent() -> ScenarioSpec:
-    """bot_user_agent: UA Googlebot cho device_type "bot"."""
     return ScenarioSpec(
         id="bot_ua_check", title="User-Agent là bot", description="1 lần thử với UA Googlebot thật.",
         rule_hint="bot_user_agent", victim_usernames=(),
@@ -105,7 +100,6 @@ def scenario_bot_user_agent() -> ScenarioSpec:
 
 
 def scenario_regular_rhythm() -> ScenarioSpec:
-    """regular_rhythm (shadow): 10 lần sai cùng IP cách đúng 10 giây (cv=0, mean=10s)."""
     attempts = tuple(
         AttemptSpec(username="victim_rhythm", success=False, ip=ALIBABA_CN_IP, offset_s=i * 10.0, user_agent=CHROME_UA)
         for i in range(10)
@@ -117,7 +111,6 @@ def scenario_regular_rhythm() -> ScenarioSpec:
 
 
 def scenario_tor_exit() -> ScenarioSpec:
-    """tor_exit: IP nằm trong danh sách Tor đã tải."""
     return ScenarioSpec(
         id="tor_exit_check", title="Đăng nhập từ Tor exit node", description="1 lần thử từ IP Tor exit node thật.",
         rule_hint="tor_exit", victim_usernames=(),
@@ -142,7 +135,6 @@ def scenario_vpn_ip() -> ScenarioSpec:
 
 
 def scenario_multi_context_simultaneous() -> ScenarioSpec:
-    """multi_context_simultaneous: 2 lần đăng nhập thành công, 2 quốc gia khác nhau, trong 10 phút."""
     victim = "victim_multictx"
     baseline = _baseline((victim,), HANOI_FPT_IP)
     attack = (
@@ -157,7 +149,6 @@ def scenario_multi_context_simultaneous() -> ScenarioSpec:
 
 
 def scenario_country_hop() -> ScenarioSpec:
-    """country_hop (shadow): 1 username bị thử từ 3 quốc gia trong 24h."""
     victim = "victim_countryhop"
     attack = (
         AttemptSpec(username=victim, success=False, ip=HANOI_FPT_IP, offset_s=0, user_agent=CHROME_UA),
@@ -183,7 +174,6 @@ CHECKS = (
 
 
 def _calibrated_weight(rule_id: str) -> tuple[float, bool, int]:
-    """(trọng số, đã hiệu chỉnh?, cỡ mẫu val) của `rule_id`, để giải thích vì sao luật khớp mà không có alert."""
     import json
 
     profile = json.loads(Path("app/detection/hybrid/profiles/rba_calibrated.json").read_text(encoding="utf-8"))
@@ -196,7 +186,7 @@ def _calibrated_weight(rule_id: str) -> tuple[float, bool, int]:
 
 def render(outcomes: list[RuleCheckOutcome]) -> str:
     lines = [
-        "# Đo 7 hành vi còn \"chưa đo\" (bổ sung sau MR19)",
+        "# Đo bổ sung 7 hành vi chưa có số đo",
         "",
         "Kiểm chứng trực tiếp (không chỉ đọc mã) cho 7 hành vi còn đánh dấu \"chưa đo\" ở "
         "[`behavior-coverage-matrix.md`](behavior-coverage-matrix.md), dùng lại hạ tầng kịch bản thật "
@@ -204,20 +194,20 @@ def render(outcomes: list[RuleCheckOutcome]) -> str:
         "",
         "Mỗi hành vi đo HAI điều khác nhau: **(1) luật có khớp không** (gọi thẳng rule engine, record=False, trả lời "
         "đúng câu hỏi \"logic luật đúng không\" bất kể enforce/shadow) và **(2) có tạo alert nhìn thấy được không** "
-        "(qua pipeline thật, MR12). Với luật `shadow`, (1)=có và (2)=không là kết quả **ĐÚNG THEO THIẾT KẾ**, không "
-        "phải thất bại — shadow chỉ góp bằng chứng cho hybrid risk engine, không tự báo alert riêng (đã xác nhận cho "
-        "`rare_network_login` ở MR18).",
+        "(qua pipeline thật). Với luật `shadow`, (1)=có và (2)=không là kết quả **ĐÚNG THEO THIẾT KẾ**, không "
+        "phải thất bại, shadow chỉ góp bằng chứng cho hybrid risk engine, không tự báo alert riêng (đã xác nhận cho "
+        "`rare_network_login` trong `docs/attack-scenarios-v2.md`).",
         "",
         "| Hành vi | Luật | Luật có khớp? | Trọng số hybrid | Có alert? | Cơ chế alert thật sự (nếu có) |",
         "|---|---|---|---|---|---|",
     ]
     weights = {o.rule_id: _calibrated_weight(o.rule_id) for o in outcomes}
     for o in outcomes:
-        matched = "✅ Có" if o.rule_matched else "❌ KHÔNG"
+        matched = "Có" if o.rule_matched else "Không"
         w, calibrated, n = weights[o.rule_id]
         w_text = f"{w:.1%}" + (f" (hiệu chỉnh, mẫu={n})" if calibrated else " (mặc định CHƯA hiệu chỉnh)")
-        alerted = "✅" if o.visible_alert else ("➖" if o.rule_matched else "❌")
-        mech = "; ".join(sorted(set(o.mechanisms))) or "—"
+        alerted = "Có" if o.visible_alert else ("Không" if o.rule_matched else "Không (luật không khớp)")
+        mech = "; ".join(sorted(set(o.mechanisms))) or "-"
         lines.append(f"| {o.behavior} | `{o.rule_id}` | {matched} | {w_text} | {alerted} | {mech} |")
 
     n_matched = sum(1 for o in outcomes if o.rule_matched)
@@ -225,38 +215,38 @@ def render(outcomes: list[RuleCheckOutcome]) -> str:
         "",
         f"## Tóm tắt: {n_matched}/{len(outcomes)} luật khớp đúng với kịch bản dàn dựng",
         "",
-        "**Cả 7 luật đều khớp đúng logic** — không có bug nào trong RULE LOGIC bản thân chúng. Nhưng chỉ **2/7 kịch bản "
+        "**Cả 7 luật đều khớp đúng logic**, không có bug nào trong RULE LOGIC bản thân chúng. Nhưng chỉ **2/7 kịch bản "
         "có alert nhìn thấy**, và quan trọng: **cả 2 lần alert đó đều KHÔNG phải do luật đang đo**, mà do một luật "
-        "KHÁC cùng khớp (`brute_force`, `impossible_travel` — xem cột \"Cơ chế alert thật sự\"):",
+        "KHÁC cùng khớp (`brute_force`, `impossible_travel`, xem cột \"Cơ chế alert thật sự\"):",
         "",
     ]
     for o in outcomes:
         w, calibrated, n = weights[o.rule_id]
         if w == 0.0 and calibrated:
             lines.append(
-                f"- **`{o.rule_id}`**: trọng số hiệu chỉnh = **0,0%** (mẫu val chỉ {n} dòng) — một mình KHÔNG BAO GIỜ "
-                "đủ vượt ngưỡng `alert_at=32`, dù khớp hoàn hảo. Cùng tình trạng với `distributed_bruteforce` (MR18)."
+                f"- **`{o.rule_id}`**: trọng số hiệu chỉnh = **0,0%** (mẫu val chỉ {n} dòng), một mình KHÔNG BAO GIỜ "
+                "đủ vượt ngưỡng `alert_at=32`, dù khớp hoàn hảo. Cùng tình trạng với `distributed_bruteforce`."
             )
         elif not calibrated:
             lines.append(
-                f"- **`{o.rule_id}`**: chưa có dữ liệu val để hiệu chỉnh, dùng trọng số mặc định **5%** — một mình "
-                "cho điểm hybrid ~5/100, xa ngưỡng `alert_at=32`. Cùng tình trạng với `username_enumeration` (MR18)."
+                f"- **`{o.rule_id}`**: chưa có dữ liệu val để hiệu chỉnh, dùng trọng số mặc định **5%**, một mình "
+                "cho điểm hybrid ~5/100, xa ngưỡng `alert_at=32`. Cùng tình trạng với `username_enumeration`."
             )
     lines += [
         "",
-        "⚠️ **Phát hiện đúng ra ngoài câu hỏi ban đầu**: khi đọc mã mới nhận ra `app/detection/hybrid/combine.py` "
-        "(dòng 10-12) ghi \"chế độ shadow chỉ quyết định RuleEngine có tự tạo cảnh báo hay không\" — nhưng đọc "
+        "**Phát hiện đúng ra ngoài câu hỏi ban đầu**: khi đọc mã mới nhận ra `app/detection/hybrid/combine.py` "
+        "(dòng 10-12) ghi \"chế độ shadow chỉ quyết định RuleEngine có tự tạo cảnh báo hay không\", nhưng đọc "
         "`app/detection/engine/engine.py::evaluate()` thì KHÔNG thấy RuleEngine tự tạo cảnh báo ở đâu cả (chỉ trả "
         "`Evaluation.hits`); alert DUY NHẤT được tạo ở `pipeline.py` dựa trên điểm HYBRID tổng hợp, áp dụng GIỐNG HỆT "
         "cho hit từ luật enforce lẫn shadow. Nói cách khác: **trên luồng `/login` thật, enforce/shadow KHÔNG quyết "
-        "định được có alert hay không — chỉ trọng số hiệu chỉnh mới quyết định** (shadow và enforce với trọng số thấp "
+        "định được có alert hay không, chỉ trọng số hiệu chỉnh mới quyết định** (shadow và enforce với trọng số thấp "
         "cho kết quả giống hệt nhau về mặt alert). Phân biệt enforce/shadow có ý nghĩa cho công cụ tinh chỉnh/replay "
-        "ngoại tuyến (MR10), không phải cho hành vi runtime của `/login`. Không sửa gì (ngoài phạm vi yêu cầu đo), chỉ "
+        "ngoại tuyến, không phải cho hành vi runtime của `/login`. Không sửa gì (ngoài phạm vi yêu cầu đo), chỉ "
         "ghi nhận để tài liệu không còn gây hiểu nhầm nếu đọc riêng docstring mà không đối chiếu code.",
         "",
         "## Giới hạn của phép đo này",
         "",
-        "- Mỗi kịch bản chạy **đúng 1 lần**, tham số dàn dựng để vượt HẲN ngưỡng (không sát biên) — không đo độ nhạy ở biên.",
+        "- Mỗi kịch bản chạy **đúng 1 lần**, tham số dàn dựng để vượt HẲN ngưỡng (không sát biên), không đo độ nhạy ở biên.",
         "- Kết quả \"luật có khớp\" xác nhận LOGIC đúng trên một kịch bản cụ thể, không phải tỉ lệ phát hiện trên nhiều biến thể.",
         "- IP công khai thật (Tor/datacenter/VPN lấy trực tiếp từ `backend/threat_intel/`), không phải hạ tầng tấn công thật.",
         "",

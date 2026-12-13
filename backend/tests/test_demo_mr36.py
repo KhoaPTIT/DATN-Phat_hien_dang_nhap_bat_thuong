@@ -1,5 +1,3 @@
-"""Dữ liệu demo luôn trỏ vào DB `lad_demo`, sinh giống nhau mỗi lần và không có lần đăng nhập ở tương lai."""
-
 from datetime import datetime, timedelta, timezone
 
 import pytest
@@ -36,10 +34,9 @@ def test_seed_is_repeatable_relative_to_now_and_builds_baselines(db_session):
     assert db_session.query(Admin).filter(Admin.username == demo.DEMO_ADMIN[0]).count() == 1
     assert db_session.query(UserBaseline).count() == demo.DEMO_USERS
     times = [ensure_utc(e.created_at) for e in events]
-    assert max(times) <= now - timedelta(hours=11)                       # không có lần đăng nhập ở tương lai
+    assert max(times) <= now - timedelta(hours=11)
     assert min(times) >= now - timedelta(days=demo.HISTORY_DAYS + 2)
     assert all(e.is_synthetic and e.success for e in events)
-    # Trang hồ sơ đọc thiết bị/vị trí quen từ hai bảng này.
     assert db_session.query(KnownDevice).filter(KnownDevice.user_id == events[0].user_id).count() >= 1
     locations = db_session.query(KnownLocation).filter(KnownLocation.user_id == events[0].user_id).all()
     assert locations and all(ensure_utc(loc.first_seen_at) <= ensure_utc(loc.last_seen_at) <= now - timedelta(hours=11) for loc in locations)
@@ -52,4 +49,4 @@ def test_seed_is_repeatable_relative_to_now_and_builds_baselines(db_session):
     db_session.query(Admin).delete()
     db_session.commit()
     _, second = _seeded(db_session)
-    assert second == first                                                # seed cố định: cùng tài khoản, nơi ở, IP mỗi lần reset
+    assert second == first

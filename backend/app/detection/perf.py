@@ -1,7 +1,4 @@
-"""Đo độ trễ p50/p95/p99 trong tiến trình theo từng giai đoạn của pipeline.
-
-Không khoá `deque`: với GIL của CPython sai số tối đa là lỡ vài số đo, chấp nhận được khi đo gần đúng.
-"""
+"""Đo độ trễ theo giai đoạn; không khoá deque vì với GIL sai số chỉ là lỡ vài số đo."""
 
 from __future__ import annotations
 
@@ -24,7 +21,6 @@ def record(stage: str, ms: float) -> None:
 
 @contextmanager
 def timer(stage: str) -> Iterator[None]:
-    """Ghi thời gian thực thi của khối lệnh, kể cả khi khối raise."""
     started = time.perf_counter()
     try:
         yield
@@ -51,10 +47,8 @@ def percentiles(stage: str) -> dict[str, float] | None:
 
 
 def snapshot() -> dict[str, dict[str, float]]:
-    """Percentile của mọi giai đoạn đã ghi."""
     return {stage: stats for stage in list(_samples) if (stats := percentiles(stage)) is not None}
 
 
 def reset() -> None:
-    """Xoá toàn bộ số đo giữa các lần đo."""
     _samples.clear()

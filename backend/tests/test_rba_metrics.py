@@ -1,5 +1,3 @@
-"""Chỉ số có trọng số: khớp scikit-learn, khớp tính vét cạn trên đường cong ROC, bootstrap đúng."""
-
 import numpy as np
 import pytest
 from sklearn.metrics import average_precision_score, roc_auc_score, roc_curve
@@ -10,7 +8,7 @@ from ml.rba import metrics as M
 def make_data(n=4000, prevalence=0.05, seed=0, decimals=1):
     rng = np.random.default_rng(seed)
     y = rng.random(n) < prevalence
-    score = np.round(rng.normal(0, 1, n) + 1.6 * y, decimals)  # làm tròn để có nhiều điểm bằng nhau
+    score = np.round(rng.normal(0, 1, n) + 1.6 * y, decimals)
     weight = np.where(y, rng.uniform(1, 8, n), 1.0)
     return y, score, weight
 
@@ -81,7 +79,7 @@ def test_bootstrap_is_deterministic_and_interval_brackets_the_estimate():
     for name, value in a.values.items():
         lo, hi = a.ci[name]
         assert lo <= hi
-        assert lo - 0.05 <= value <= hi + 0.05  # điểm ước lượng nằm trong (hoặc sát) khoảng
+        assert lo - 0.05 <= value <= hi + 0.05
 
 
 def test_more_positives_give_a_tighter_interval():
@@ -95,9 +93,9 @@ def test_more_positives_give_a_tighter_interval():
 def test_rows_of_the_same_cluster_are_resampled_together():
     y = np.array([True, True, True, True, False, False, False, False])
     score = np.array([9.0, 9.0, 1.0, 1.0, 5.0, 4.0, 3.0, 2.0])
-    same_cluster = np.array([0, 0, 0, 0, 1, 2, 3, 4])  # mọi ca dương tính cùng một cụm
+    same_cluster = np.array([0, 0, 0, 0, 1, 2, 3, 4])
     tight = M.evaluate(y, score, cluster=same_cluster, n_boot=100, seed=0)
-    assert tight.ci["roc_auc"][0] == tight.ci["roc_auc"][1] == tight.values["roc_auc"]  # chỉ có 1 cụm nên không dao động
+    assert tight.ci["roc_auc"][0] == tight.ci["roc_auc"][1] == tight.values["roc_auc"]
 
     independent = M.evaluate(y, score, n_boot=200, seed=0)
     assert independent.ci["roc_auc"][0] < independent.ci["roc_auc"][1]

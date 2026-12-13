@@ -1,5 +1,3 @@
-"""GET /alerts mặc định sắp theo `priority_score`; `sort=recent` sắp mới nhất lên đầu."""
-
 from datetime import datetime, timezone
 
 from app.models import Admin, Alert, LoginEvent, User
@@ -24,7 +22,6 @@ def _seed_two_alerts(db_session):
     db_session.add(event)
     db_session.flush()
 
-    # "low_priority" tạo trước (id nhỏ hơn) nhưng priority_score thấp hơn.
     low_priority = Alert(login_event_id=event.id, user_id=user.id, severity="medium", risk_score=40, message="thap", priority_score=0.5)
     db_session.add(low_priority)
     db_session.flush()
@@ -54,7 +51,6 @@ def test_sort_recent_keeps_the_old_newest_first_behaviour(db_session, client):
 
 
 def test_alerts_older_than_mr13_without_a_priority_score_sort_to_the_bottom_not_the_top(db_session, client):
-    """NULLS LAST: alert chưa có priority_score xếp dưới alert có priority_score."""
     token = _admin_token(db_session, client)
     user = User(username="bob", password_hash="x")
     db_session.add(user)

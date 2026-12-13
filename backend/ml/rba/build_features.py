@@ -1,8 +1,3 @@
-"""Dựng bảng đặc trưng v2 cho mẫu RBA (chạy sau `ml.rba.etl` và `ml.rba.sample`).
-
-Đọc toàn bộ Parquet 31 triệu dòng để tính đặc trưng IP/ASN và đếm toàn cục, nhưng chỉ xuất các dòng của mẫu.
-"""
-
 from __future__ import annotations
 
 import json
@@ -100,7 +95,7 @@ def build(
 def main() -> int:
     for path in (FULL_PARQUET, SAMPLE_PARQUET):
         if not path.is_file():
-            print(f"Thiếu {path} — chạy `python -m ml.rba.etl` và `python -m ml.rba.sample` trước.")
+            print(f"Thiếu {path}, chạy `python -m ml.rba.etl` và `python -m ml.rba.sample` trước.")
             return 1
     report = build()
     FEATURE_REPORT_JSON.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")

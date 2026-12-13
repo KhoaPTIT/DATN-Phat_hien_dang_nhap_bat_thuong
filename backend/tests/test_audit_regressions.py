@@ -1,5 +1,3 @@
-"""Test hồi quy cho các lỗi đã phát hiện ở luồng xác thực và phản ứng tự động."""
-
 from __future__ import annotations
 
 import asyncio
@@ -36,7 +34,6 @@ def _result(action, score, source="test"):
 
 
 def _force(monkeypatch, *results):
-    """Ép bộ chấm trả lần lượt các kết quả (kết quả cuối lặp lại)."""
     queue = list(results)
     engine = hybrid_runtime.get_engine()
     monkeypatch.setattr(engine, "evaluate", lambda features, hits, **kwargs: queue.pop(0) if len(queue) > 1 else queue[0])
@@ -68,7 +65,7 @@ def test_skipping_the_otp_and_logging_in_again_does_not_make_the_ip_or_device_fa
 
     first = _login(client, ua=ATTACKER_UA).json()
     assert first["step_up_required"] is True
-    _login(client, ua=ATTACKER_UA)  # không nhập mã, đăng nhập lại ngay cùng IP và trình duyệt
+    _login(client, ua=ATTACKER_UA)
 
     second = contexts[1]
     assert second.account.n_success == 0
@@ -82,7 +79,7 @@ def test_a_locked_login_with_the_right_password_is_not_history_of_success(client
     contexts = _spy_contexts(monkeypatch)
     _force(monkeypatch, _result("lock", 90), _result("allow", 5))
     assert _login(client, ua=ATTACKER_UA).status_code == 423
-    db_session.query(BlocklistEntry).delete()  # quản trị viên mở khoá
+    db_session.query(BlocklistEntry).delete()
     db_session.commit()
     from app.detection.rule_engine_runtime import invalidate_blocklist_cache
 
@@ -121,7 +118,6 @@ def test_the_pipeline_records_whether_each_attempt_actually_got_in(db_session, m
 
 
 def test_an_otp_guess_uses_up_its_attempt_before_the_code_is_compared(client, db_session, monkeypatch):
-    """Lượt đoán được giữ bằng UPDATE nguyên tử trước khi so mã, nên request song song không dùng chung lượt."""
     _create_user(db_session)
     _force(monkeypatch, _result("step_up", 60))
     login = _login(client).json()
@@ -139,7 +135,7 @@ def test_an_otp_guess_uses_up_its_attempt_before_the_code_is_compared(client, db
     for _ in range(OTP_MAX_ATTEMPTS + 3):
         client.post("/login/verify-otp", json={"challenge_id": login["challenge_id"], "challenge_token": login["challenge_token"], "code": "123456"})
 
-    assert seen_in_db == list(range(1, OTP_MAX_ATTEMPTS + 1))  # đúng OTP_MAX_ATTEMPTS lần so mã, mỗi lần đã thấy lượt của mình
+    assert seen_in_db == list(range(1, OTP_MAX_ATTEMPTS + 1))
     db_session.expire_all()
     assert db_session.get(OtpChallenge, login["challenge_id"]).attempts == OTP_MAX_ATTEMPTS
 
@@ -213,7 +209,7 @@ def test_an_already_blocked_target_is_not_blocked_twice(db_session, monkeypatch)
     base = datetime(2026, 3, 1, 9, 0, tzinfo=timezone.utc)
     _force(monkeypatch, _result("lock", 80))
     _wrong_password_from(db_session, user, "203.0.113.9", 0, base)
-    _wrong_password_from(db_session, user, "203.0.113.9", 1, base)  # pipeline chạy thẳng (bỏ qua cửa), cùng IP còn đang bị chặn
+    _wrong_password_from(db_session, user, "203.0.113.9", 1, base)
 
     assert db_session.query(ResponseAction).filter(ResponseAction.action == "lock").count() == 1
 
@@ -231,7 +227,6 @@ def test_every_executed_step_up_has_its_own_response_record(client, db_session, 
 
 
 def test_an_automatic_lock_on_an_account_with_capitals_in_its_name_is_enforced(client, db_session, monkeypatch):
-    """Pipeline ghi mục khoá theo tên người dùng gõ, `Blocklist.match` tra dạng chữ thường."""
     user = User(username="NguyenVanA", password_hash=hash_password(PASSWORD))
     db_session.add(user)
     db_session.commit()
@@ -324,7 +319,6 @@ class _Req:
 
 
 def test_a_peer_address_that_is_not_an_ip_is_never_used_as_the_source(monkeypatch):
-    """Địa chỉ kết nối không phải IP (do --proxy-headers chép nguyên X-Forwarded-For) không được dùng làm IP nguồn."""
     from app.utils.network import resolve_client_ip
 
     assert resolve_client_ip(_Req("khong-phai-ip")) == "unknown"
@@ -338,21 +332,20 @@ def test_forwarded_for_is_read_right_to_left_only_from_a_trusted_proxy(monkeypat
     from app.utils.network import resolve_client_ip
 
     monkeypatch.setattr(get_settings(), "trust_forwarded_for", True)
-    assert resolve_client_ip(_Req("127.0.0.1", "6.6.6.6, 203.0.113.77")) == "203.0.113.77"  # Cloudflare nối IP thật vào cuối
+    assert resolve_client_ip(_Req("127.0.0.1", "6.6.6.6, 203.0.113.77")) == "203.0.113.77"
     assert resolve_client_ip(_Req("127.0.0.1", "khong-phai-ip")) == "127.0.0.1"
-    assert resolve_client_ip(_Req("198.51.100.9", "203.0.113.77")) == "198.51.100.9"  # kết nối không từ proxy tin cậy
+    assert resolve_client_ip(_Req("198.51.100.9", "203.0.113.77")) == "198.51.100.9"
 
 
 
 
 
 def test_demo_ensure_applies_new_migrations_to_an_existing_demo_db(monkeypatch):
-    """`ensure` giữ dữ liệu demo nhưng vẫn phải áp migration mới."""
     import sqlalchemy
 
     import scripts.demo as demo
 
-    answers = iter([demo.DEMO_USERS, datetime.now(timezone.utc)])  # như Postgres trả: đủ tài khoản demo, lịch sử còn mới
+    answers = iter([demo.DEMO_USERS, datetime.now(timezone.utc)])
 
     class _Conn:
         def __enter__(self):

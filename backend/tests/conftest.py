@@ -1,8 +1,6 @@
-"""Fixture dùng chung: SQLite in-memory và fakeredis riêng cho mỗi test, không đụng Postgres/Redis dev."""
-
 import os
 
-# Luôn dùng chế độ OTP "mock" kể cả khi .env đặt smtp; đặt trước mọi import `app.*` vì cấu hình được cache.
+# Luôn dùng OTP mock và đặt trước mọi import app vì cấu hình được cache.
 os.environ["OTP_DELIVERY_MODE"] = "mock"
 os.environ["OTP_DEMO_RECIPIENT"] = ""
 os.environ["APP_ENV"] = "development"
@@ -19,22 +17,20 @@ from app.main import app
 
 
 class _DevRedisForbidden:
-    """Thay cho client Redis dev thật trong suốt phiên test, mọi lời gọi đều lỗi rõ ràng."""
-
     def __getattr__(self, name):
-        raise RuntimeError("Test đang gọi Redis dev THẬT (app.detection.rate_counter.redis_client) — phải dùng fixture fake_redis")
+        raise RuntimeError("Test đang gọi Redis dev THẬT (app.detection.rate_counter.redis_client), phải dùng fixture fake_redis")
 
 
 @pytest.fixture(autouse=True, scope="session")
 def never_touch_dev_services():
-    """Lưới an toàn: test lỡ rơi về Postgres/Redis dev (vd sau `monkeypatch.undo()`) sẽ lỗi ngay thay vì ghi vào dữ liệu thật."""
+    """Lưới an toàn: test lỡ rơi về Postgres hoặc Redis dev sẽ lỗi ngay thay vì ghi vào dữ liệu thật."""
     from sqlalchemy import event
 
     import app.detection.rate_counter as rate_counter
     from app.database import engine as dev_engine
 
     def refuse_connection(*args, **kwargs):
-        raise RuntimeError("Test đang kết nối Postgres dev THẬT (app.database.engine) — phải dùng SQLite của fixture db_session")
+        raise RuntimeError("Test đang kết nối Postgres dev THẬT (app.database.engine), phải dùng SQLite của fixture db_session")
 
     event.listen(dev_engine, "do_connect", refuse_connection)
     real_redis = rate_counter.redis_client
@@ -46,7 +42,7 @@ def never_touch_dev_services():
 
 class _RealSmtpForbidden:
     def __init__(self, *args, **kwargs):
-        raise RuntimeError("Test đang mở kết nối SMTP THẬT — phải thay app.otp_delivery.smtplib.SMTP bằng bản giả")
+        raise RuntimeError("Test đang mở kết nối SMTP THẬT, phải thay app.otp_delivery.smtplib.SMTP bằng bản giả")
 
 
 @pytest.fixture(autouse=True)
@@ -58,7 +54,6 @@ def never_send_real_email(monkeypatch):
 
 @pytest.fixture(autouse=True)
 def fake_redis(monkeypatch):
-    """Thay redis_client thật bằng fakeredis cho mọi test."""
     client = fakeredis.FakeRedis(decode_responses=True)
     monkeypatch.setattr("app.detection.rate_counter.redis_client", client)
     yield client
@@ -75,22 +70,17 @@ def db_session(monkeypatch):
     Base.metadata.create_all(bind=engine)
     TestingSessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 
-    # Pipeline mở session riêng qua SessionLocal, không qua Depends(get_db), nên phải patch
-    # để không ghi vào Postgres dev.
+    # Pipeline mở session riêng qua SessionLocal nên phải patch để không ghi vào Postgres dev.
     monkeypatch.setattr("app.detection.pipeline.SessionLocal", TestingSessionLocal)
-    # Sự kiện startup của app/main.py cũng mở session riêng qua SessionLocal.
     monkeypatch.setattr("app.main.SessionLocal", TestingSessionLocal)
-    # Cache blocklist và rule config (TTL 15s) là biến module, phải xoá mỗi test
-    # để không đọc dữ liệu của test trước.
+    # Cache là biến module nên phải xoá mỗi test để không đọc dữ liệu của test trước.
     from app.detection.login_context import invalidate_global_counts
     from app.detection.rule_engine_runtime import invalidate_blocklist_cache, invalidate_rule_config_cache
     from app.routers.model_health import invalidate_drift_cache
 
     invalidate_blocklist_cache()
     invalidate_rule_config_cache()
-    # Bộ đếm toàn cục cũng là biến module; các test dùng chung mốc giả nên bản đếm cũ dễ còn hạn.
     invalidate_global_counts()
-    # Cache drift (TTL 600s) dễ rò rỉ giữa các test; giữ _reference_frame_cache vì dữ liệu train không đổi.
     invalidate_drift_cache()
 
     session = TestingSessionLocal()

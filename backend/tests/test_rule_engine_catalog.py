@@ -1,5 +1,3 @@
-"""Danh mục luật trong docs/ phải khớp sổ đăng ký và ví dụ cấu hình phải hợp lệ."""
-
 import json
 import re
 
@@ -9,8 +7,7 @@ from app.detection.engine.registry import CATEGORIES, NEEDS, TECHNIQUES
 
 
 def test_the_committed_catalog_matches_the_registry():
-    """Nếu test này lỗi: chạy `python -m app.detection.engine.catalog --write` để cập nhật tài liệu."""
-    assert catalog.DOC_PATH.is_file(), "chưa có docs/rule-catalog.md — chạy: python -m app.detection.engine.catalog --write"
+    assert catalog.DOC_PATH.is_file(), "chưa có docs/rule-catalog.md, chạy: python -m app.detection.engine.catalog --write"
     assert catalog.DOC_PATH.read_text(encoding="utf-8") == catalog.render(), "docs/rule-catalog.md đã lỗi thời so với sổ đăng ký luật"
     assert catalog.main(["--check"]) == 0
 
@@ -19,7 +16,7 @@ def test_the_catalog_documents_every_rule_parameter_and_technique():
     text = catalog.render()
     assert f"**{len(REGISTRY)} luật**" in text
     for spec in REGISTRY.values():
-        assert f"`{spec.id}` — {spec.title}" in text and f"](#{spec.id})" in text, spec.id
+        assert f"`{spec.id}`: {spec.title}" in text and f"](#{spec.id})" in text, spec.id
         for param in spec.params:
             assert f"| `{param.name}` |" in text, (spec.id, param.name)
         for technique in spec.techniques:
@@ -38,7 +35,7 @@ def test_the_configuration_example_in_the_catalog_is_accepted_by_the_config_load
 
 def test_default_values_are_printed_exactly_as_they_would_be_written_in_json():
     assert catalog.fmt_value(True) == "true" and catalog.fmt_value(False) == "false"
-    assert catalog.fmt_value(0.5) == "0.5" and catalog.fmt_value(2e-5) == "2e-05" and catalog.fmt_value(86_400) == "86400"  # JSON không chấp nhận dấu gạch dưới
+    assert catalog.fmt_value(0.5) == "0.5" and catalog.fmt_value(2e-5) == "2e-05" and catalog.fmt_value(86_400) == "86400"
     assert catalog.fmt_value(("a", "b")) == "a, b" and catalog.fmt_value(tuple(str(i) for i in range(10))).endswith("… (10 mục)")
     spray = {p.name: p for p in REGISTRY["password_spray_slow"].params}
-    assert catalog.fmt_range(spray["min_users"]) == "3–100000" and catalog.fmt_range(REGISTRY["scripted_client"].params[0]) == "—"
+    assert catalog.fmt_range(spray["min_users"]) == "3–100000" and catalog.fmt_range(REGISTRY["scripted_client"].params[0]) == "-"

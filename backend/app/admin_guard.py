@@ -1,9 +1,4 @@
-"""Giới hạn số lần đăng nhập sai ở `POST /admin/login` theo IP và theo tài khoản, đọc từ `audit_log`.
-
-Giới hạn theo tài khoản đếm riêng IP quen và IP lạ để kẻ tấn công không khoá được quản trị viên ở máy quen.
-Lần thử được ghi trước (tạm coi là sai) rồi mới đếm, nên request song song không vượt được giới hạn.
-Không dùng `blocklist` của phần phát hiện vì script tấn công demo chạy cùng máy với quản trị viên.
-"""
+"""Giới hạn đăng nhập sai của quản trị viên theo IP và theo tài khoản."""
 
 from __future__ import annotations
 
@@ -28,7 +23,7 @@ ACTIONS = (SUCCESS, FAILURE, REJECTED)
 
 @dataclass(frozen=True)
 class Refusal:
-    scope: str  # "ip" | "account"
+    scope: str
     retry_after_s: int
 
 
@@ -59,7 +54,6 @@ def _rows(db: Session, since: datetime, actions: tuple[str, ...]) -> list[_Row]:
 
 
 def is_familiar(db: Session, *, username: str, ip: str, now: datetime) -> bool:
-    """IP đã từng đăng nhập quản trị thành công bằng tên này trong `FAMILIAR_LOOKBACK`."""
     return any(r.username == username and r.ip == ip for r in _rows(db, now - FAMILIAR_LOOKBACK, (SUCCESS,)))
 
 
@@ -69,16 +63,14 @@ def _failures_since_last_success(rows: list[_Row]) -> list[_Row]:
 
 
 def _refusal(rows: list[_Row], own_id: int, limit: int, scope: str, now: datetime) -> Refusal | None:
-    """`rows` gồm cả lần thử hiện tại (tạm coi là sai); vượt giới hạn khi số lần sai trước đó đã đủ `limit`."""
     earlier = sorted(r.at for r in _failures_since_last_success(rows) if r.id != own_id)
     if len(earlier) < limit:
         return None
-    unlock_at = earlier[len(earlier) - limit] + WINDOW  # lúc lần sai cũ nhất trong `limit` lần gần nhất ra khỏi cửa sổ
+    unlock_at = earlier[len(earlier) - limit] + WINDOW
     return Refusal(scope, max(1, math.ceil((unlock_at - now).total_seconds())))
 
 
 def begin(db: Session, *, username: str, ip: str, user_agent: str | None, now: datetime) -> Attempt:
-    """Ghi lần thử (tạm là sai) rồi kiểm giới hạn; bị từ chối thì đổi dòng đó thành `admin_login_rejected`."""
     familiar = is_familiar(db, username=username, ip=ip, now=now)
     detail = {"username": username, "ip": ip, "user_agent": (user_agent or "")[:USER_AGENT_MAX], "familiar": familiar}
     row = AuditLog(actor="system", action=FAILURE, target_type="admin", target_id=None, detail=detail, created_at=now)

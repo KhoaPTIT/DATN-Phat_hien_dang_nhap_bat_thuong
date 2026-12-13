@@ -1,5 +1,3 @@
-"""Sổ đăng ký luật: siêu dữ liệu, kiểm tra khai báo, ép kiểu tham số, cấu hình bật/tắt/shadow."""
-
 import json
 
 import pytest
@@ -9,7 +7,6 @@ from app.detection.engine.registry import CATEGORIES, NEEDS, TECHNIQUES, rule
 
 
 def declare(registry, **overrides):
-    """Đăng ký luật thử vào sổ riêng."""
     fields = dict(id="r", title="t", category=CATEGORIES[0], severity="low", description="d", registry=registry)
     fields.update(overrides)
     return rule(**fields)(lambda ctx: None)
@@ -23,16 +20,16 @@ def test_registry_has_at_least_twelve_rules_with_complete_metadata():
         assert set(spec.techniques) <= set(TECHNIQUES) and set(spec.needs) <= set(NEEDS), spec.id
         for param in spec.params:
             assert param.description and param.coerce(param.default) == param.default, (spec.id, param.name)
-    assert {s.category for s in REGISTRY.values()} == set(CATEGORIES)  # mọi nhóm đều có luật
+    assert {s.category for s in REGISTRY.values()} == set(CATEGORIES)
 
 
 def test_registry_covers_the_rules_required_by_the_plan():
     required = {
-        "brute_force", "credential_stuffing", "impossible_travel",  # ba luật gốc giữ nguyên mã
-        "password_spray_slow", "distributed_bruteforce", "username_enumeration",  # đoán mật khẩu
-        "bot_user_agent", "scripted_client", "ua_rotation", "regular_rhythm",  # tự động hoá
-        "tor_exit", "datacenter_ip", "vpn_ip", "blocklist_hit",  # hạ tầng
-        "dormant_account_login", "multi_context_simultaneous", "country_hop", "rare_network_login",  # ngữ cảnh
+        "brute_force", "credential_stuffing", "impossible_travel",
+        "password_spray_slow", "distributed_bruteforce", "username_enumeration",
+        "bot_user_agent", "scripted_client", "ua_rotation", "regular_rhythm",
+        "tor_exit", "datacenter_ip", "vpn_ip", "blocklist_hit",
+        "dormant_account_login", "multi_context_simultaneous", "country_hop", "rare_network_login",
     }
     assert required <= set(REGISTRY)
 
@@ -51,7 +48,6 @@ def test_unvalidated_or_noisy_rules_start_in_shadow_mode():
 
 
 def test_original_tier1_thresholds_are_preserved_as_defaults():
-    """Ngưỡng gốc của ba luật cơ bản (5 lần sai/5 phút; 10 lần sai và 5 tên/5 phút; 900 km/h) vẫn là mặc định."""
     assert REGISTRY["brute_force"].defaults() == {"threshold": 5, "window_s": 300}
     stuffing = REGISTRY["credential_stuffing"].defaults()
     assert (stuffing["min_fails"], stuffing["min_users"], stuffing["window_s"]) == (10, 5, 300)
@@ -62,7 +58,7 @@ def test_a_min_action_must_be_one_of_the_forcing_actions():
     from app.detection.engine.types import MIN_ACTIONS
     from app.detection.hybrid.calibration import ACTIONS
 
-    assert ACTIONS == ("allow", *MIN_ACTIONS)  # hai danh sách ở hai tầng (engine, hybrid) không được lệch nhau
+    assert ACTIONS == ("allow", *MIN_ACTIONS)
     ok = {}
     declare(ok, id="forcing", min_action="step_up")
     assert ok["forcing"].min_action == "step_up"
@@ -83,7 +79,7 @@ def test_declaring_a_rule_validates_its_metadata():
     with pytest.raises(ValueError, match="tên tham số bị trùng"):
         declare({}, params=(Param("x", 1, "a"), Param("x", 2, "b")))
     with pytest.raises(ConfigError):
-        declare({}, params=(Param("x", 50, "mặc định ngoài khoảng", "", 1, 10),))  # giá trị mặc định phải hợp lệ với chính khai báo
+        declare({}, params=(Param("x", 50, "mặc định ngoài khoảng", "", 1, 10),))
 
 
 def test_param_coerces_and_checks_bounds():
@@ -122,7 +118,7 @@ def test_config_overrides_modes_and_parameters_and_leaves_the_rest_default():
     brute, vpn, spray = REGISTRY["brute_force"], REGISTRY["vpn_ip"], REGISTRY["password_spray_slow"]
     assert config.mode_of(brute) == "shadow" and config.mode_of(vpn) == "off" and config.mode_of(spray) == spray.default_mode
     params = config.resolved_params(brute)
-    assert params.threshold == 8 and isinstance(params.threshold, int) and params.window_s == 300  # tham số không nêu giữ mặc định
+    assert params.threshold == 8 and isinstance(params.threshold, int) and params.window_s == 300
     assert config.resolved_params(spray).min_users == spray.defaults()["min_users"]
 
 
@@ -131,8 +127,8 @@ def test_config_rejects_unknown_rules_parameters_modes_and_values():
         {"rules": {"khong_co": {}}},
         {"rules": {"brute_force": {"mode": "loud"}}},
         {"rules": {"brute_force": {"params": {"nguong": 3}}}},
-        {"rules": {"brute_force": {"params": {"threshold": 0}}}},  # dưới mức tối thiểu
-        {"rules": {"brute_force": {"threshold": 3}}},  # sai cấu trúc: thiếu lớp 'params'
+        {"rules": {"brute_force": {"params": {"threshold": 0}}}},
+        {"rules": {"brute_force": {"threshold": 3}}},
         {"luat": {}},
         [],
     ]

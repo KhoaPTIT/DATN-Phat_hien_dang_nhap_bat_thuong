@@ -3,7 +3,6 @@ import { Navigate, Route, Routes } from "react-router-dom";
 import "./App.css";
 import LoginPage from "./pages/LoginPage";
 
-// Bản công khai chỉ có trang đăng nhập của người dùng; mọi đường dẫn khác quay về /login.
 export default function App() {
   return (
     <div>

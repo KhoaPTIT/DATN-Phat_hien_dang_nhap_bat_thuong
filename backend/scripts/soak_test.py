@@ -15,25 +15,25 @@ from pathlib import Path
 
 import httpx
 
-BASE_URL = "http://127.0.0.1:8000"  # 127.0.0.1: Windows thử IPv6 trước khi dùng "localhost"
+BASE_URL = "http://127.0.0.1:8000"
 CHROME_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
-ACCOUNTS = [f"user{i:03d}" for i in range(1, 26)]  # dữ liệu demo chỉ có user001-025
+ACCOUNTS = [f"user{i:03d}" for i in range(1, 26)]
 CORRECT_PASSWORD = "Demo@12345"
 WRONG_PASSWORD = "sai_mat_khau_co_y"
 WRONG_RATE = 0.10
 
 REPORT_PATH = Path(__file__).resolve().parents[2] / "docs" / "soak-test.md"
-RAW_PATH = Path(__file__).resolve().parents[1] / "ml" / "artifacts" / "soak_test_raw.json"  # số liệu thô không vào git
+RAW_PATH = Path(__file__).resolve().parents[1] / "ml" / "artifacts" / "soak_test_raw.json"
 
 
 @dataclass
 class Sample:
     t_sec: float
-    kind: str  # "login" | "health"
+    kind: str
     status: int
     latency_ms: float
     expected_lock: bool = False
-    server_mb: float | None = None  # chỉ có ở mẫu /health khi có --server-pid
+    server_mb: float | None = None
 
 
 @dataclass
@@ -56,7 +56,6 @@ def _one_login(client: httpx.Client, rng: random.Random, t0: float) -> Sample:
 
 
 def _server_memory_mb(pid: int | None) -> float | None:
-    """Working set của tiến trình server (MB) theo `tasklist`; None nếu không đọc được."""
     if pid is None:
         return None
     try:
@@ -134,7 +133,7 @@ def render(samples: list[Sample], minutes: float, rps: float) -> str:
     memory = [s.server_mb for s in healths if s.server_mb is not None]
 
     medians = [b["median_ms"] for b in buckets]
-    trend = "—"
+    trend = "-"
     if len(medians) >= 3:
         first_third = medians[: max(1, len(medians) // 3)]
         last_third = medians[-max(1, len(medians) // 3):]
@@ -142,10 +141,10 @@ def render(samples: list[Sample], minutes: float, rps: float) -> str:
         trend = f"{'+' if delta >= 0 else ''}{delta:.1f} ms (median cửa sổ cuối trừ cửa sổ đầu)"
 
     lines = [
-        "# Soak test — tải nhẹ liên tục (MR19, chạy lại ở MR34)",
+        "# Soak test: tải nhẹ liên tục",
         "",
         f"Chạy thật {minutes:.0f} phút, nhịp mục tiêu {rps:g} request/giây, luân phiên 25 tài khoản demo "
-        f"(user001-025), 90% mật khẩu đúng / 10% sai — không dùng lại một tài khoản như `benchmark_login.py` để "
+        f"(user001-025), 90% mật khẩu đúng / 10% sai, không dùng lại một tài khoản như `benchmark_login.py` để "
         "tránh tự làm phình lịch sử của chính tài khoản đang đo (xem `docs/performance.md`).",
         "",
         "## Tổng quan",
@@ -153,12 +152,12 @@ def render(samples: list[Sample], minutes: float, rps: float) -> str:
         f"- Tổng số request `/login`: **{len(logins)}**",
         f"- Tổng số request `/health` (xen kẽ, 1/10 vòng lặp): **{len(healths)}**",
         f"- Request `/login` có status KHÔNG mong đợi (khác 200/401/423): **{len(unexpected)}**"
-        + (f" — {sorted({s.status for s in unexpected})}" if unexpected else ""),
+        + (f", {sorted({s.status for s in unexpected})}" if unexpected else ""),
         f"- Request `/health` khác 200: **{len(health_bad)}**",
-        f"- Số lần bị khoá (423 — hành vi ĐÚNG như thiết kế nếu brute_force vô tình chạm ngưỡng, không tính là lỗi): "
+        f"- Số lần bị khoá (423, hành vi ĐÚNG như thiết kế nếu brute_force vô tình chạm ngưỡng, không tính là lỗi): "
         f"**{len([s for s in logins if s.status == 423])}**",
         f"- Xu hướng độ trễ median theo thời gian (cửa sổ 2 phút, so cụm đầu với cụm cuối): **{trend}**",
-        (f"- Bộ nhớ tiến trình server (MR34): đầu **{memory[0]} MB**, cuối **{memory[-1]} MB**, thấp nhất {min(memory)} MB, cao nhất "
+        (f"- Bộ nhớ tiến trình server: đầu **{memory[0]} MB**, cuối **{memory[-1]} MB**, thấp nhất {min(memory)} MB, cao nhất "
          f"{max(memory)} MB ({len(memory)} lần đo)") if memory else "- Bộ nhớ tiến trình server: không đo (thiếu `--server-pid`)",
         "",
         "## Theo cửa sổ 2 phút",
@@ -169,18 +168,18 @@ def render(samples: list[Sample], minutes: float, rps: float) -> str:
     for b in buckets:
         lines.append(
             f"| {b['window_start_min']} | {b['n']} | {b['median_ms']} | {b['p95_ms']} | "
-            f"{b['n_locked_423']} | {b['n_unexpected_status']} | {b['server_mb'] if b['server_mb'] is not None else '—'} |"
+            f"{b['n_locked_423']} | {b['n_unexpected_status']} | {b['server_mb'] if b['server_mb'] is not None else '-'} |"
         )
     lines += [
         "",
         "## Đọc kết quả",
         "",
         "- **Tỉ lệ lỗi thật** = status không mong đợi (khác 200 thành công / 401 sai mật khẩu / 423 khoá đúng thiết "
-        "kế) chia cho tổng request — 0 nghĩa là không có request nào thất bại ngoài dự kiến trong suốt phiên.",
-        "- **Rò rỉ/suy giảm** biểu hiện qua median TĂNG DẦN đơn điệu qua các cửa sổ — một vài cửa sổ nhiễu cao hơn "
+        "kế) chia cho tổng request, 0 nghĩa là không có request nào thất bại ngoài dự kiến trong suốt phiên.",
+        "- **Rò rỉ/suy giảm** biểu hiện qua median TĂNG DẦN đơn điệu qua các cửa sổ, một vài cửa sổ nhiễu cao hơn "
         "cửa sổ khác là bình thường (GC, cache miss định kỳ của `GlobalCountsCache`, xem `docs/performance.md`), "
         "xu hướng tăng liên tục nhiều cửa sổ liên tiếp mới đáng lo.",
-        "- Đây là tải THẤP có chủ đích (khác benchmark tải cao ngắn hạn) — mục tiêu là phát hiện suy giảm theo "
+        "- Đây là tải THẤP có chủ đích (khác benchmark tải cao ngắn hạn), mục tiêu là phát hiện suy giảm theo "
         "THỜI GIAN, không phải theo TẢI (đã đo riêng ở `docs/performance.md`).",
     ]
     return "\n".join(lines) + "\n"
@@ -203,7 +202,7 @@ def main() -> None:
         json.dumps([s.__dict__ for s in result.samples], ensure_ascii=False, indent=2), encoding="utf-8"
     )
     REPORT_PATH.write_text(render(result.samples, args.minutes, args.rps), encoding="utf-8")
-    print(f"Xong — {len(result.samples)} mau, bao cao: {REPORT_PATH}", flush=True)
+    print(f"Xong, {len(result.samples)} mau, bao cao: {REPORT_PATH}", flush=True)
 
 
 if __name__ == "__main__":

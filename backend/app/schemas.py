@@ -1,5 +1,3 @@
-"""Pydantic schema cho request/response, theo docs/api-contract.md."""
-
 from datetime import datetime
 from typing import Any, Literal
 
@@ -20,8 +18,7 @@ class LoginRequest(BaseModel):
 class LoginResponse(BaseModel):
     success: bool
     message: str
-    # `challenge_token` gắn challenge với phiên vừa qua mật khẩu, bắt buộc ở verify/resend.
-    # `demo_otp_code` chỉ có ở chế độ `mock`.
+    # challenge_token gắn challenge với phiên vừa qua mật khẩu.
     step_up_required: bool = False
     challenge_id: int | None = None
     challenge_token: str | None = None
@@ -30,6 +27,19 @@ class LoginResponse(BaseModel):
     otp_delivery_failed: bool = False
     resend_after_seconds: int | None = None
     locked: bool = False
+    session_token: str | None = None
+
+
+class UserSessionRequest(BaseModel):
+    """POST /login/session và POST /logout: phiên người dùng nhận được khi đăng nhập hoàn tất."""
+
+    session_token: str = Field(min_length=1, max_length=2048)
+
+
+class UserSessionResponse(BaseModel):
+    success: bool
+    message: str
+    username: str | None = None
 
 
 class OtpVerifyRequest(BaseModel):
@@ -64,12 +74,12 @@ class AdminLoginAttemptOut(BaseModel):
 
     id: int
     created_at: datetime
-    outcome: str  # "success" | "failed" | "rejected"
+    outcome: str
     username: str
     ip: str
     user_agent: str | None = None
-    familiar_ip: bool  # IP quen, được đếm riêng khi khoá
-    refused_scope: str | None = None  # "ip" | "account" khi bị từ chối
+    familiar_ip: bool
+    refused_scope: str | None = None
 
 
 class LoginEventOut(BaseModel):
@@ -93,9 +103,7 @@ class LoginEventOut(BaseModel):
     device_type: str | None = None
     hybrid_risk_score: int | None = None
     hybrid_action: str | None = None
-    # `success`: mật khẩu đúng; `authenticated`: đã thật sự vào được (None: không theo dõi).
     authenticated: bool | None = None
-    # None khi khối chấm điểm lỗi.
     risk_evidence: dict[str, Any] | None = None
 
 
@@ -112,28 +120,28 @@ class PaginatedLoginEvents(BaseModel):
     total: int
     page: int
     page_size: int
-    action_bands: ActionBandsOut  # Biểu đồ vẽ theo ngưỡng đang dùng thay vì 40/70 cố định
+    action_bands: ActionBandsOut
 
 
 class DashboardTotals(BaseModel):
     """Đếm lần thử trong cửa sổ của GET /dashboard/overview, theo hành động đã quyết định (`hybrid_action`)."""
 
-    attempts: int  # lần thử thật (không tính lịch sử giả lập)
+    attempts: int
     failed: int
     allow: int
     alert: int
     step_up: int
     lock: int
-    unscored: int  # lần thử thật nhưng không có điểm (khối chấm điểm lỗi)
-    synthetic_history: int  # lịch sử giả lập nạp sẵn trong cửa sổ, không qua bộ chấm điểm
-    rejected_while_blocked: int  # bị từ chối ở cửa (423), không có hàng login_events, đếm từ audit_log
+    unscored: int
+    synthetic_history: int
+    rejected_while_blocked: int
 
 
 class DashboardActiveBlocks(BaseModel):
     total: int
     ip: int
     username: int
-    other: int  # cidr | asn, chỉ quản trị viên thêm tay
+    other: int
 
 
 class DashboardPoint(BaseModel):
@@ -141,7 +149,7 @@ class DashboardPoint(BaseModel):
 
     id: int
     created_at: datetime
-    user_id: int | None  # None: tên đăng nhập không tồn tại
+    user_id: int | None
     username: str
     ip_address: str
     success: bool
@@ -159,7 +167,7 @@ class DashboardOverview(BaseModel):
     now: datetime
     totals: DashboardTotals
     active_blocks: DashboardActiveBlocks
-    points: list[DashboardPoint]  # tối đa 500 lần thử gần nhất, tăng dần theo thời gian
+    points: list[DashboardPoint]
     points_truncated: bool
     action_bands: ActionBandsOut
 
@@ -193,7 +201,7 @@ class AlertOut(BaseModel):
 class AlertFeedbackRequest(BaseModel):
     """POST /alerts/{id}/feedback, quản trị viên xác nhận cảnh báo đúng hay báo nhầm."""
 
-    correct: bool  # True = "Đúng" (cảnh báo hợp lý), False = "Báo nhầm"
+    correct: bool
     note: str | None = Field(default=None, max_length=500)
 
 
@@ -214,7 +222,7 @@ class CampaignOut(BaseModel):
     attack_family: str | None
     status: str
     alert_count: int
-    targeted_accounts: int  # tính lúc truy vấn
+    targeted_accounts: int
     first_seen_at: datetime
     last_seen_at: datetime
 
@@ -231,7 +239,7 @@ class CampaignTimelineItem(BaseModel):
 
     alert_id: int
     user_id: int | None
-    username: str | None  # None nếu tên đăng nhập không tồn tại
+    username: str | None
     attack_family: str | None
     severity: str
     risk_score: int
@@ -240,8 +248,8 @@ class CampaignTimelineItem(BaseModel):
 
 
 class CampaignGraphNode(BaseModel):
-    id: str  # "user:alice" | "ip:1.2.3.4" | "asn:15169" | "device:mobile"
-    kind: str  # "user" | "ip" | "asn" | "device"
+    id: str
+    kind: str
     label: str
 
 
@@ -269,11 +277,11 @@ class BlocklistEntryOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: int
-    kind: str  # ip | cidr | asn | username
+    kind: str
     value: str
     reason: str | None
     added_by: str
-    expires_at: datetime | None  # None = vĩnh viễn, chỉ quản trị viên đặt tay
+    expires_at: datetime | None
     created_at: datetime
 
 
@@ -295,13 +303,13 @@ class PaginatedBlocklist(BaseModel):
 
 class RuleParamOut(BaseModel):
     name: str
-    kind: str  # suy từ kiểu của giá trị mặc định
+    kind: str
     description: str
     unit: str
     minimum: float | None
     maximum: float | None
     default: Any
-    value: Any  # override nếu có, mặc định nếu không
+    value: Any
 
 
 class RuleOut(BaseModel):
@@ -317,7 +325,7 @@ class RuleOut(BaseModel):
     needs: list[str]
     default_mode: str
     mode: str
-    min_action: str | None = None  # None = chỉ là bằng chứng
+    min_action: str | None = None
     is_overridden: bool
     params: list[RuleParamOut]
     updated_by: str | None = None
@@ -346,7 +354,7 @@ class ModelVersionOut(BaseModel):
 
 class FeatureDriftOut(BaseModel):
     feature: str
-    psi: float | None  # None = không đủ dữ liệu (NaN)
+    psi: float | None
     verdict: str
     n_reference: int
     n_current: int
@@ -357,8 +365,8 @@ class ScoreDriftOut(BaseModel):
 
     psi: float | None
     verdict: str
-    ml_alert_share_reference: float | None  # tỉ lệ lần thử mà riêng hybrid_cp2 đủ cảnh báo, cửa sổ đầu
-    ml_alert_share_current: float | None  # cửa sổ gần nhất
+    ml_alert_share_reference: float | None
+    ml_alert_share_current: float | None
 
 
 class DomainShiftOut(BaseModel):
@@ -374,8 +382,7 @@ class DomainShiftOut(BaseModel):
 
 class ModelHealthOut(BaseModel):
     versions: list[ModelVersionOut]
-    # Trôi: cửa sổ đầu so với cửa sổ gần nhất của log thật; khoảng cách với dữ liệu train RBA nằm ở rba_gap_*.
-    drift_computed_at: datetime | None  # None = chưa từng tính
+    drift_computed_at: datetime | None
     drift_low_confidence: bool
     drift_n_reference: int
     drift_n_current: int
@@ -383,10 +390,10 @@ class ModelHealthOut(BaseModel):
     drift_reference_to: datetime | None = None
     drift_current_from: datetime | None = None
     drift_current_to: datetime | None = None
-    drift_top_features: list[FeatureDriftOut]  # tối đa 15 đặc trưng trôi nhiều nhất, PSI giảm dần
-    score_drift: ScoreDriftOut | None = None  # None = mô hình chưa nạp
+    drift_top_features: list[FeatureDriftOut]
+    score_drift: ScoreDriftOut | None = None
     rba_gap_n_reference: int = 0
-    rba_gap_top_features: list[FeatureDriftOut] = []  # khoảng cách train RBA -> cửa sổ gần nhất, không phải trôi
+    rba_gap_top_features: list[FeatureDriftOut] = []
     domain_shift: DomainShiftOut | None = None
 
 
@@ -428,9 +435,9 @@ class UserProfileOut(BaseModel):
     username: str
     created_at: datetime
     importance: float
-    timeline: list[LoginEventOut]  # giới hạn số lượng trong router
+    timeline: list[LoginEventOut]
     alerts: list[AlertOut]
     known_devices: list[KnownDeviceOut]
     known_locations: list[KnownLocationOut]
-    risk_profile: UserRiskProfileOut | None  # None = chưa đủ phản hồi, dùng ngưỡng nhóm
-    action_bands: ActionBandsOut  # ngưỡng nhóm + phần nới riêng nếu có
+    risk_profile: UserRiskProfileOut | None
+    action_bands: ActionBandsOut

@@ -1,5 +1,3 @@
-"""Ablation theo nhóm đặc trưng: cấu hình đúng và tìm ra đúng nhóm mang tín hiệu."""
-
 import numpy as np
 import pandas as pd
 import pytest
@@ -10,7 +8,6 @@ from ml.rba.features import FEATURE_GROUPS, FEATURE_NAMES
 
 
 def make_world(n=9000, seed=0, n_ato=60):
-    """Dòng tấn công và ATO chỉ khác đăng nhập thường ở nhóm `rarity` (rare_asn, rare_country)."""
     rng = np.random.default_rng(seed)
     df = pd.DataFrame({name: rng.gamma(2.0, 1.0, n) for name in FEATURE_NAMES})
     for name in [f"new_{a}" for a in ("country", "asn", "ip", "ua", "browser", "os", "device", "browser_family", "os_family")] + ["cur_success"]:
@@ -50,8 +47,8 @@ def test_feature_configs_drop_or_keep_exactly_one_group_and_the_top_features():
         assert len(configs[f"bo:{group}"]) + len(members) == len(FEATURE_NAMES)
     assert configs["bo_top1"] == [f for f in FEATURE_NAMES if f != "rare_asn"]
     assert set(FEATURE_NAMES) - set(configs["bo_top3"]) == {"rare_asn", "u_fail_streak", "llr_ip"}
-    assert list(Ab.feature_configs()) == [k for k in configs if k not in ("bo_top1", "bo_top3")]  # không có top thì không có hai cấu hình đó
-    for features in configs.values():  # thứ tự đặc trưng luôn theo FEATURE_NAMES
+    assert list(Ab.feature_configs()) == [k for k in configs if k not in ("bo_top1", "bo_top3")]
+    for features in configs.values():
         assert features == [f for f in FEATURE_NAMES if f in features]
 
 
@@ -60,11 +57,11 @@ def test_gbm_ablation_finds_the_group_that_carries_the_attack_signal(world):
     rows = {r["config"]: r for r in result["rows"]}
     recall = lambda name: rows[name]["results"]["attack_ip/test"]["recall@fpr=0.01"]["value"]
     assert len(rows) == 1 + 2 * len(FEATURE_GROUPS) + 2 and result["top_features"][0] in ("rare_asn", "rare_country")
-    assert recall("tat_ca") > 0.8 and recall("chi:rarity") > 0.8  # tín hiệu nằm ở nhóm độ hiếm và một mình nó đủ
-    assert recall("bo:rarity") < 0.2 and recall("chi:cur") < 0.2 and recall("chi:history") < 0.2  # bỏ nó hoặc chỉ dùng nhóm khác thì mất
-    assert recall("bo:infra_ip") > 0.8 and recall("bo:cur") > 0.8  # bỏ nhóm không liên quan không đổi
-    assert recall("bo_top1") > 0.8  # còn đặc trưng thứ hai cùng nhóm nên không phụ thuộc một đặc trưng
-    assert recall("bo_top3") < recall("tat_ca")  # nhưng bỏ cả ba đặc trưng đầu (đủ cả hai của nhóm) thì mất
+    assert recall("tat_ca") > 0.8 and recall("chi:rarity") > 0.8
+    assert recall("bo:rarity") < 0.2 and recall("chi:cur") < 0.2 and recall("chi:history") < 0.2
+    assert recall("bo:infra_ip") > 0.8 and recall("bo:cur") > 0.8
+    assert recall("bo_top1") > 0.8
+    assert recall("bo_top3") < recall("tat_ca")
     assert rows["tat_ca"]["removed"] == [] and set(rows["bo:rarity"]["removed"]) == set(FEATURE_GROUPS["rarity"]) and rows["chi:rarity"]["removed"] is None
 
 
@@ -73,16 +70,16 @@ def test_isolation_forest_ablation_shows_which_group_makes_it_catch_the_takeover
     rows = {r["config"]: r for r in result["rows"]}
     auc = lambda name: rows[name]["results"]["ato/future"]["roc_auc"]["value"]
     assert set(rows) == set(Ab.feature_configs()) and result["tasks"] == ["ato/future", "ato/all"]
-    assert auc("chi:rarity") > 0.95  # ATO khác thường ở đúng nhóm độ hiếm
-    assert auc("bo:rarity") < 0.7  # bỏ nhóm ấy thì Isolation Forest không còn thấy gì
-    assert auc("chi:rarity") > auc("tat_ca") > auc("bo:rarity") - 0.05  # thêm nhiều chiều không liên quan làm loãng tín hiệu
+    assert auc("chi:rarity") > 0.95
+    assert auc("bo:rarity") < 0.7
+    assert auc("chi:rarity") > auc("tat_ca") > auc("bo:rarity") - 0.05
 
 
 def test_ablation_markdown_reports_changes_against_the_control_row(world):
     result = Ab.run_gbm_ablation("attack_ip", world, None, None, n_boot=10, rounds=40, log=lambda m: None)
     text = Ab.ablation_markdown(result)
     assert "tất cả (đối chứng)" in text and "bỏ nhóm `rarity`" in text and "chỉ nhóm `rarity`" in text
-    assert "bỏ đặc trưng quan trọng nhất" in text and "(+0.0)" in text  # đối chứng so với chính nó
+    assert "bỏ đặc trưng quan trọng nhất" in text and "(+0.0)" in text
     assert "0.0" in Ab.ablation_markdown(result, "roc_auc") and "(" in Ab.ablation_markdown(result, "roc_auc")
 
 

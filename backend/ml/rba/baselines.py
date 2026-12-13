@@ -1,8 +1,3 @@
-"""Baseline để so sánh: Freeman, luật Tier 2, luật đã tinh chỉnh, Isolation Forest.
-
-Mọi tham số chỉ học từ `train`, chọn biến thể trên `val`, `test` chỉ để báo cáo. Điểm cao hơn = đáng ngờ hơn.
-"""
-
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -44,7 +39,6 @@ def tier2_scorer() -> Scorer:
     return score
 
 
-# "flag" = đặc trưng 0/1, "eq0" = bằng 0, "ge" = ngưỡng chọn từ phân vị của train
 RULE_CANDIDATES = [
     ("new_country", "flag"), ("new_asn", "flag"), ("new_ip", "flag"), ("new_ua", "flag"),
     ("new_browser_family", "flag"), ("new_os_family", "flag"), ("new_device", "flag"),
@@ -64,7 +58,7 @@ def _youden(y: np.ndarray, fired: np.ndarray, w: np.ndarray) -> float:
 
 @dataclass
 class TunedRules:
-    rules: list[tuple[str, str, float | None]]  # (đặc trưng, kiểu, ngưỡng; None nếu không có ngưỡng)
+    rules: list[tuple[str, str, float | None]]
     model: LogisticRegression
 
     def _indicators(self, frame: pd.DataFrame) -> np.ndarray:
@@ -97,7 +91,6 @@ class TunedRules:
 
 
 def fit_tuned_rules(df: pd.DataFrame) -> TunedRules:
-    """Chọn ngưỡng từng luật để tối đa hoá Youden J (recall − FPR) có trọng số trên train, rồi học trọng số."""
     train = training_rows(df)
     y = train["is_attack_ip"].to_numpy()
     w = train["weight"].to_numpy()
@@ -132,14 +125,12 @@ _COUNT_LIKE = [
 
 
 class IsolationForestScorer:
-    """Isolation Forest học trên đăng nhập bình thường của train, không dùng nhãn."""
-
     def __init__(self, n_estimators: int = 300, max_samples: int = 2048, sample_rows: int = 400_000, features=None):
         self.n_estimators, self.max_samples, self.sample_rows = n_estimators, max_samples, sample_rows
-        self.features = list(features) if features else None  # None = cả 50 đặc trưng
+        self.features = list(features) if features else None
 
     def _names(self) -> list[str]:
-        return getattr(self, "features", None) or FEATURE_NAMES  # artifact cũ không có thuộc tính `features`
+        return getattr(self, "features", None) or FEATURE_NAMES  # Artifact cũ không có thuộc tính features
 
     def _prepare(self, frame: pd.DataFrame) -> np.ndarray:
         names = self._names()
@@ -154,7 +145,6 @@ class IsolationForestScorer:
         return list(self._names())
 
     def standardize(self, frame: pd.DataFrame) -> np.ndarray:
-        """Đặc trưng trong không gian rừng nhìn thấy (log1p, điền thiếu, chuẩn hoá theo train), dùng để giải thích."""
         return self._prepare(frame)
 
     def fit(self, df: pd.DataFrame) -> "IsolationForestScorer":
@@ -177,7 +167,6 @@ class IsolationForestScorer:
         return self
 
     def __call__(self, frame: pd.DataFrame) -> np.ndarray:
-        # `_fast_forest` chỉ được gắn khi nạp ở luồng thật; đối tượng huấn luyện ngoại tuyến không có
-        # thuộc tính này nên dùng sklearn.
+        # _fast_forest chỉ gắn khi nạp ở luồng thật nên đối tượng huấn luyện ngoại tuyến dùng sklearn.
         forest = getattr(self, "_fast_forest", None) or self.forest_
         return -forest.score_samples(self._prepare(frame))

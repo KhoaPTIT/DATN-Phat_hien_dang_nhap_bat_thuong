@@ -1,9 +1,3 @@
-"""Nhóm luật đoán và dò mật khẩu: dò một tài khoản, nhồi thông tin đăng nhập, rải mật khẩu, dò phân tán,
-dò danh sách tài khoản, thành công sau chuỗi sai.
-
-Luật xác định mang `min_action` để vẫn tự cảnh báo được dù trọng số hiệu chỉnh trên RBA thấp.
-"""
-
 from __future__ import annotations
 
 from app.detection.engine import indexes as K
@@ -33,7 +27,7 @@ CATEGORY = "Đoán và dò mật khẩu"
         "trở đi; cảnh báo trùng được gộp thành một sự cố. Hành động tối thiểu `alert`: chỉ hiện cho quản trị, không cản người dùng. Cái giá "
         "đo trên bộ kịch bản có nhãn: 1,85% lần thử hợp lệ, toàn bộ là chính chủ quên mật khẩu (sai 5–6 lần), ca mà số lần sai một mình không phân "
         "biệt được với dò mật khẩu ngắn (5–12 lần). Bỏ mức ép thì 30% biến thể dò mật khẩu từ IP dân cư Việt Nam bằng trình duyệt thường không còn "
-        "được luật tự cảnh báo, và \"nhập sai 5 lần\" không còn ra cảnh báo nào (docs/rule-recalibration.md)."
+        "được luật tự cảnh báo, và \"nhập sai 5 lần\" không còn ra cảnh báo nào (docs/calibration.md#trong-so-luat)."
     ),
 )
 def brute_force(ctx: RuleContext) -> Finding | None:
@@ -106,7 +100,7 @@ def credential_stuffing(ctx: RuleContext) -> Finding | None:
         return Finding(
             f"ASN {a.asn} thử {asn_users} tài khoản khác nhau, {asn_fails} lần sai/{window_text(p.window_s)} (ngưỡng {p.asn_min_users} TK / {p.asn_min_fails} lần).",
             {"scope": "asn", "asn": a.asn, "fails": asn_fails, "distinct_users": asn_users, "successes": asn_oks},
-            forces=False,  # Phạm vi nhà mạng: chỉ là bằng chứng, không ép cảnh báo
+            forces=False,  # Phạm vi nhà mạng chỉ là bằng chứng, không ép cảnh báo
         )
     return None
 
@@ -136,7 +130,7 @@ def credential_stuffing(ctx: RuleContext) -> Finding | None:
         "Đếm tài khoản khác nhau bị chặn ở 200 (K.CAP) nên tỉ lệ lần sai/tài khoản là cận trên; IP tấn công khổng lồ do `credential_stuffing` bắt. thêm điều "
         "kiện tỉ lệ thành công (0,2, đặt trước khi đo), NAT văn phòng lớn có vài chục người gõ sai mỗi ngày nhưng phần lớn lần thử thành công, IP rải mật khẩu thì gần "
         "như không bao giờ; hành động tối thiểu `alert` chỉ ở phạm vi IP (phạm vi ASN không ép, như `credential_stuffing`). Số đo RBA và bộ kịch bản có nhãn: "
-        "docs/behavior-expansion-1.md."
+        "docs/calibration.md#mo-rong-1."
     ),
 )
 def password_spray_slow(ctx: RuleContext) -> Finding | None:
@@ -167,7 +161,7 @@ def password_spray_slow(ctx: RuleContext) -> Finding | None:
             return Finding(
                 f"ASN {a.asn} thử {asn_users} tài khoản trong {window_text(p.window_s)}, mỗi tài khoản ≤ {p.max_fails_per_user:g} lần: rải mật khẩu qua nhiều IP.",
                 {"scope": "asn", "asn": a.asn, "distinct_users": asn_users, "fails": asn_fails, "fails_last_hour": asn_hourly},
-                forces=False,  # Phạm vi nhà mạng: chỉ là bằng chứng, không ép cảnh báo
+                forces=False,  # Phạm vi nhà mạng chỉ là bằng chứng, không ép cảnh báo
             )
     return None
 
@@ -283,7 +277,7 @@ def success_after_failures(ctx: RuleContext) -> Finding | None:
         "Lần nhập sai mã được ghi từ `POST /login/verify-otp`; mã hết lượt buộc đăng nhập lại "
         "để lấy mã mới, nên luật chấm ở lần đăng nhập kế tiếp và ép khoá, mỗi mã cho 5 lần đoán, sau hai mã là khoá 30 phút: đoán 6 chữ số trở thành "
         "bất khả thi. Ngưỡng 10 đặt trước khi đo: một mã hết lượt có thể là chính chủ đọc nhầm mã cũ, hai mã liên tiếp thì gần như chắc là kẻ có mật "
-        "khẩu. Không đo được trên RBA (không có bước OTP); số đo trên bộ kịch bản có nhãn: docs/behavior-expansion-2.md."
+        "khẩu. Không đo được trên RBA (không có bước OTP); số đo trên bộ kịch bản có nhãn: docs/calibration.md#mo-rong-2."
     ),
 )
 def otp_guessing(ctx: RuleContext) -> Finding | None:
@@ -319,7 +313,7 @@ def otp_guessing(ctx: RuleContext) -> Finding | None:
         "Lần thử bị từ chối vì khoá không qua pipeline (`POST /login` trả 423 ngay, trước cả bước kiểm tra mật khẩu), chỉ được ghi vào bộ đếm, "
         "nên luật chấm ở lần thử đầu tiên sau khi khoá hết hạn. Ép xác thực thêm chứ không khoá lại: chủ tài khoản có mã OTP qua được, kẻ chỉ có mật "
         "khẩu thì không; khoá lại sẽ cho kẻ tấn công cách giữ chủ tài khoản bị khoá mãi. Ngưỡng 10 đặt trước khi đo. Không đo được trên RBA (không có "
-        "khoá); số đo trên bộ kịch bản có nhãn: docs/behavior-expansion-2.md."
+        "khoá); số đo trên bộ kịch bản có nhãn: docs/calibration.md#mo-rong-2."
     ),
 )
 def blocked_retry(ctx: RuleContext) -> Finding | None:
@@ -358,7 +352,7 @@ def blocked_retry(ctx: RuleContext) -> Finding | None:
     notes=(
         "NAT văn phòng (IP quen với từng người) và wifi hội nghị (thiết bị của chính mình) không tính; chỉ báo khi chính lần thử này cũng lạ cả "
         "IP lẫn thiết bị. Giới hạn đã biết: phòng máy đào tạo (IP và máy đều lạ với mọi người) trông giống hệt, cần danh sách mạng nội bộ đáng tin. "
-        "Ngưỡng 5 tài khoản/giờ đặt trước khi đo; số đo: docs/behavior-expansion-2.md."
+        "Ngưỡng 5 tài khoản/giờ đặt trước khi đo; số đo: docs/calibration.md#mo-rong-2."
     ),
 )
 def multi_account_success(ctx: RuleContext) -> Finding | None:

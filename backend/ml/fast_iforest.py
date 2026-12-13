@@ -1,7 +1,4 @@
-"""Chấm Isolation Forest nhanh cho vài dòng, kết quả trùng `IsolationForest.score_samples` của sklearn.
-
-sklearn tốn ~20-30 ms cho rừng 300 cây khi chấm một dòng, phần lớn do điều phối joblib và kiểm tra đầu vào.
-"""
+"""Chấm Isolation Forest nhanh cho vài dòng, kết quả trùng score_samples của sklearn."""
 
 from __future__ import annotations
 
@@ -40,7 +37,7 @@ class FastIsolationForest:
 
 
 def build_verified(forest, *, seed: int = 0) -> FastIsolationForest | None:
-    """`FastIsolationForest` nếu kết quả trùng từng bit với `forest.score_samples` trên lô dòng thử, ngược lại `None`."""
+    """Chỉ trả bộ chấm nhanh nếu kết quả trùng từng bit với sklearn trên lô dòng thử."""
     try:
         fast = FastIsolationForest(forest)
         rng = np.random.default_rng(seed)
@@ -49,7 +46,7 @@ def build_verified(forest, *, seed: int = 0) -> FastIsolationForest | None:
         probe[1, ::2] = np.nan
         if np.array_equal(fast.score_samples(probe), forest.score_samples(probe), equal_nan=True):
             return fast
-        logger.warning("chấm điểm Isolation Forest nhanh lệch với sklearn trên lô thử — dùng sklearn")
-    except Exception:  # noqa: BLE001 - sklearn đổi nội bộ thì rơi về đường chậm nhưng đúng, không làm hỏng việc chấm
-        logger.exception("không dựng được bộ chấm Isolation Forest nhanh — dùng sklearn")
+        logger.warning("chấm điểm Isolation Forest nhanh lệch với sklearn trên lô thử, dùng sklearn")
+    except Exception:  # noqa: BLE001 - sklearn đổi nội bộ thì rơi về đường chậm nhưng đúng
+        logger.exception("không dựng được bộ chấm Isolation Forest nhanh, dùng sklearn")
     return None

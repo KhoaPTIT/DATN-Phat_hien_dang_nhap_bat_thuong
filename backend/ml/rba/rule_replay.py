@@ -1,8 +1,3 @@
-"""Sinh `LoginAttempt` từ `rba_full.parquet` theo thứ tự thời gian để replay rule engine v2.
-
-Chi tiết về giới hạn của RBA với từng luật: docs/rule-replay.md.
-"""
-
 from __future__ import annotations
 
 from pathlib import Path
@@ -14,7 +9,7 @@ from ml.rba.features import RBA_CATCHALL_USER_ID
 from ml.rba.paths import RBA_DATA_DIR
 
 BATCH_ROWS = 50_000
-DUCKDB_MEMORY_LIMIT = "1GB"  # sort=True có thể tràn ra đĩa; phần RAM còn lại dành cho engine
+DUCKDB_MEMORY_LIMIT = "1GB"
 UNKNOWN_NAME_MODES = ("attempt", "ip")
 
 # Dùng chung bốn tổ hợp nhãn thay vì tạo dict mới cho hàng chục triệu dòng.
@@ -24,24 +19,22 @@ _COLUMNS = "row_id, epoch_us(ts) AS ts_us, user_id, ip, country, asn, ua, browse
 
 
 def rba_notes(unknown_names: str = "attempt") -> tuple[str, ...]:
-    """Lưu ý chung của bộ dữ liệu, in ở đầu báo cáo."""
     if unknown_names == "attempt":
         naming = "cho từng lần thử (cận TRÊN của số tên khác nhau)"
     else:
         naming = "chung cho mọi lần thử từ cùng một IP (cận DƯỚI của số tên khác nhau; thử nghiệm độ nhạy, không phải cấu hình mặc định)"
     return (
         "RBA là bộ dữ liệu TỔNG HỢP (Wiefling và cộng sự, CC BY 4.0), không phải log thật: IP, nhà mạng và User-Agent đều là giá trị tổng hợp/ẩn danh. "
-        "`is_attack_ip` = IP thuộc danh sách IP tấn công do người tạo bộ dữ liệu gắn; `is_ato` = 141 vụ chiếm đoạt tài khoản do họ gắn. Dòng không nhãn được coi là hợp lệ — "
+        "`is_attack_ip` = IP thuộc danh sách IP tấn công do người tạo bộ dữ liệu gắn; `is_ato` = 141 vụ chiếm đoạt tài khoản do họ gắn. Dòng không nhãn được coi là hợp lệ, "
         "giả định, không chắc chắn: nhà mạng có phần lớn dòng mang nhãn tấn công thì phần còn lại của nó chưa chắc hợp lệ, nên số \"báo nhầm\" của luật theo nhà mạng (phạm vi ASN) là CẬN TRÊN.",
         "RBA không có tên đăng nhập, chỉ có `user_id`; mọi lần thử vào tên KHÔNG tồn tại (user_id -4324475583306591935, chiếm 45% số dòng của toàn bộ RBA) được chuyển thành "
         f"`user_key = None` với tên giả {naming}, vì không biết tên thật. RBA không có toạ độ; có ASN (một phần là ASN nhân tạo ≥ 500000, vẫn dùng như định danh nhà mạng).",
-        "Theo thẻ dữ liệu (docs/rba-data-card.md): timestamp có thành phần ngẫu nhiên — thứ tự và cửa sổ thô (giờ, ngày) đáng tin, cửa sổ vài phút và nhịp cách nhau vài giây chỉ là "
+        "Theo thẻ dữ liệu (docs/rba-data-card.md): timestamp có thành phần ngẫu nhiên, thứ tự và cửa sổ thô (giờ, ngày) đáng tin, cửa sổ vài phút và nhịp cách nhau vài giây chỉ là "
         "gần đúng; quốc gia bị gán ngẫu nhiên theo giá trị nên chỉ dùng được \"giống hay khác\", không có khoảng cách. Thời gian được coi là UTC (luật chỉ dùng khoảng cách giữa các mốc).",
     )
 
 
 def rba_caveats(unknown_names: str = "attempt") -> dict[str, str]:
-    """Lưu ý riêng cho từng luật: phần không đánh giá được hoặc bị méo trên RBA."""
     caveats = {
         "impossible_travel": "Không đánh giá được: RBA không có toạ độ nên luật bị bỏ qua vì thiếu `geo`.",
         "tor_exit": "Không đánh giá được: IP trong RBA là tổng hợp nên danh sách Tor công khai không áp dụng (mặc định chưa nạp danh sách → luật bị bỏ qua).",
@@ -55,8 +48,8 @@ def rba_caveats(unknown_names: str = "attempt") -> dict[str, str]:
         "country_hop": "Quốc gia của RBA gán ngẫu nhiên theo giá trị: chỉ dùng được \"khác nhau\", không phản ánh di chuyển thật.",
         "scripted_client": "User-Agent của RBA gồm chuỗi trình duyệt tổng hợp và một số chuỗi công cụ/bot có thật (python-requests, Java, các bot thu thập) do bộ dữ liệu gắn cho lưu lượng bot; tỉ lệ và cách dùng công cụ trong log thật sẽ khác nên kết quả không suy ra được cho lưu lượng thật.",
         "bot_user_agent": "`device_type = bot` do thư viện phân tích UA của bộ dữ liệu gán (~6,5% số dòng trên toàn bộ RBA); không đồng nghĩa với tấn công.",
-        "rare_network_login": "Đánh giá mang tính VÒNG TRÒN: ATO của RBA đến từ nhà mạng hiếm một cách nhân tạo (xem ghi chú luật và docs/rba-data-card.md). Giá trị thật đo bằng mô phỏng ở MR18.",
-        "dormant_account_login": "Điều kiện \"thiết bị mới\" gần như luôn đúng trên RBA: User-Agent tổng hợp đổi liên tục (khoảng 52% đăng nhập hợp lệ có UA chưa từng thấy ở tài khoản, docs/rba-evaluation.md) nên số báo nhầm bị THỔI PHỒNG; "
+        "rare_network_login": "Đánh giá mang tính VÒNG TRÒN: ATO của RBA đến từ nhà mạng hiếm một cách nhân tạo (xem ghi chú luật và docs/rba-data-card.md). Giá trị thật đo bằng kịch bản mô phỏng (docs/attack-scenarios-v2.md).",
+        "dormant_account_login": "Điều kiện \"thiết bị mới\" gần như luôn đúng trên RBA: User-Agent tổng hợp đổi liên tục (khoảng 52% đăng nhập hợp lệ có UA chưa từng thấy ở tài khoản, docs/ml-rba-evaluation.md#khung-danh-gia) nên số báo nhầm bị THỔI PHỒNG; "
         "luật cần lịch sử ≥ 90 ngày của chính tài khoản trong lần chạy nên chỉ khớp được từ ngày thứ 90 kể từ đầu lần chạy.",
     }
     if unknown_names == "attempt":
@@ -81,7 +74,6 @@ RBA_CAVEATS = rba_caveats()
 
 
 def rba_attempts(*args, **kwargs) -> Iterator[LoginAttempt]:
-    """Như `rba_rows` nhưng chỉ trả `LoginAttempt`."""
     for _, attempt in rba_rows(*args, **kwargs):
         yield attempt
 
@@ -96,10 +88,6 @@ def rba_rows(
     sort: bool = False,
     unknown_names: str = "attempt",
 ) -> Iterator[tuple[int, LoginAttempt]]:
-    """Các lần đăng nhập RBA trong [`start`, `end`) theo thứ tự thời gian, kèm `row_id` để nối với bảng đặc trưng ML.
-
-    Đọc từng lô bằng DuckDB. Mặc định (`sort=False`) tin thứ tự vật lý của tệp do `ml.rba.etl` ghi theo thời gian.
-    """
     import duckdb
     import pandas as pd
 
@@ -107,7 +95,7 @@ def rba_rows(
         raise ValueError(f"unknown_names phải là một trong {UNKNOWN_NAME_MODES}, nhận {unknown_names!r}")
     path = Path(parquet) if parquet else FULL_PARQUET
     if not path.is_file():
-        raise FileNotFoundError(f"không thấy {path} — chạy `python -m ml.rba.etl` trước")
+        raise FileNotFoundError(f"không thấy {path}, chạy `python -m ml.rba.etl` trước")
 
     where, params = [], []
     for column_op, value in (("ts >= ?", start), ("ts < ?", end)):

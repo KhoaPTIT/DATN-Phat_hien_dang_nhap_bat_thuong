@@ -1,5 +1,3 @@
-"""`lookup_asn()`: không bao giờ raise, thiếu DB thì trả None/mock."""
-
 import geoip2.errors
 import pytest
 
@@ -8,7 +6,6 @@ from app.detection import geoip
 
 @pytest.fixture()
 def asn_mock_mode(monkeypatch):
-    """Ép chế độ mock bất kể máy có file GeoLite2-ASN.mmdb hay không."""
     monkeypatch.setattr(geoip, "_asn_reader", None)
     monkeypatch.setattr(geoip, "_asn_reader_loaded", True)
     monkeypatch.setattr(geoip, "_asn_cache", {})

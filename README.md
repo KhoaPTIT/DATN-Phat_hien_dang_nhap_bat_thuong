@@ -28,7 +28,7 @@ gửi qua email, hoặc khoá tạm. Cảnh báo hiện tức thời trên dashb
 
 ```
 Trình duyệt (public-web / frontend)
-        │  POST /login, /login/verify-otp, /login/resend-otp
+        │  POST /login, /login/verify-otp, /login/resend-otp, /login/session, /logout
         ▼
 [Cloudflare Pages Functions] ─► [Cloudflare Tunnel] ─► [public_gateway :8080]   (chỉ khi mở ra Internet)
         │

@@ -1,8 +1,3 @@
-"""Mô hình cho bộ RBA: LightGBM có giám sát, kNN-distance và Autoencoder không giám sát.
-
-Mỗi mô hình là hàm `frame -> điểm`. Không dùng 141 ca ATO thật để học hay chọn mô hình.
-"""
-
 from __future__ import annotations
 
 import json
@@ -97,7 +92,6 @@ def train_gbm(
     rounds: int = 1500,
     early_stopping: int = 60,
 ) -> GbmScorer:
-    """`train`/`val` = (đặc trưng, nhãn 0/1, trọng số). Dừng sớm theo average precision có trọng số trên val."""
     merged = {**DEFAULT_GBM_PARAMS, **(params or {})}
     categorical = [f for f in CATEGORICAL_FEATURES if f in features]
     (x_tr, y_tr, w_tr), (x_va, y_va, w_va) = train, val
@@ -133,7 +127,6 @@ def _split_rows(df: pd.DataFrame, partition: str) -> pd.DataFrame:
 
 
 def attack_ip_sets(df: pd.DataFrame):
-    """Nhãn `Is Attack IP` cho mọi dòng của phân vùng, trọng số `pop_weight`."""
     out = []
     for partition in ("train", "val"):
         rows = _split_rows(df, partition)
@@ -142,14 +135,11 @@ def attack_ip_sets(df: pd.DataFrame):
 
 
 def _positive_weights(n_positive: int, negative_weight: float, prior: float) -> np.ndarray:
-    """Trọng số dương tính để tổng trọng số dương = prior/(1−prior) × tổng trọng số âm."""
     return np.full(n_positive, prior / (1.0 - prior) * negative_weight / max(n_positive, 1), dtype=np.float32)
 
 
 def simulated_attacker_sets(df: pd.DataFrame, attackers: pd.DataFrame, prior: float = 0.02, negative_cap: int = 600_000, seed: int = RANDOM_STATE):
-    """Dương tính: kẻ tấn công mô phỏng. Âm tính: đăng nhập hợp lệ thành công của tài khoản đã có lịch sử
-    cùng giai đoạn, để `cur_success` và "tài khoản mới" không thành lối tắt. `prior`: tỉ lệ tấn công giả định.
-    """
+    """Âm tính là đăng nhập hợp lệ của tài khoản đã có lịch sử để tài khoản mới không thành lối tắt."""
     out = []
     for partition in ("train", "val"):
         negatives = _split_rows(df, partition)
@@ -167,7 +157,6 @@ def simulated_attacker_sets(df: pd.DataFrame, attackers: pd.DataFrame, prior: fl
 
 
 def combined_sets(df: pd.DataFrame, attackers: pd.DataFrame, rho: float = 0.5, seed: int = RANDOM_STATE):
-    """Một mô hình cho cả hai kiểu tấn công; kẻ tấn công mô phỏng có tổng trọng số = rho × trọng số dương của IP tấn công."""
     out = []
     for partition in ("train", "val"):
         rows = _split_rows(df, partition)
@@ -189,8 +178,6 @@ _COUNT_LIKE = [
 
 
 class FeaturePreprocessor:
-    """log1p cho đặc trưng đếm, điền thiếu bằng trung vị, chuẩn hoá (như Isolation Forest)."""
-
     def _log(self, x: np.ndarray) -> np.ndarray:
         x = x.copy()
         for i, name in enumerate(FEATURE_NAMES):
@@ -217,11 +204,6 @@ def _legit_train_sample(df: pd.DataFrame, rows: int, seed: int) -> pd.DataFrame:
 
 
 class KnnDistanceScorer:
-    """Điểm = khoảng cách trung bình tới k láng giềng gần nhất trong tập đăng nhập bình thường của train.
-
-    Không chuẩn hoá theo mật độ cục bộ như LOF nên chạy được trên hàng triệu dòng.
-    """
-
     def __init__(self, k: int = 10, reference_rows: int = 30_000, chunk: int = 1500):
         self.k, self.reference_rows, self.chunk = k, reference_rows, chunk
 
@@ -244,8 +226,6 @@ class KnnDistanceScorer:
 
 
 class AutoencoderScorer:
-    """Autoencoder (32-12-32) học tái tạo đăng nhập bình thường; điểm = sai số tái tạo bình phương trung bình."""
-
     def __init__(self, sample_rows: int = 300_000, max_iter: int = 40):
         self.sample_rows, self.max_iter = sample_rows, max_iter
 

@@ -1,5 +1,3 @@
-"""Đo độ trễ trong tiến trình: percentile đúng, không lẫn giữa các giai đoạn, không raise khi rỗng."""
-
 import time
 
 import pytest
@@ -57,7 +55,7 @@ def test_the_ring_buffer_drops_the_oldest_samples_once_full():
         for ms in range(20):
             perf.record("bounded", float(ms))
         stats = perf.percentiles("bounded")
-        assert stats["count"] == small_cap and stats["max_ms"] == 19.0  # chỉ 5 mẫu mới nhất còn lại (15..19)
+        assert stats["count"] == small_cap and stats["max_ms"] == 19.0
     finally:
         perf.MAX_SAMPLES = original
         perf.reset()

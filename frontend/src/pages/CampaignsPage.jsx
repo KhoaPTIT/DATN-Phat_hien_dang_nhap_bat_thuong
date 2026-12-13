@@ -7,8 +7,6 @@ import "./CampaignsPage.css";
 
 const PAGE_SIZE = 20;
 
-// Danh sách chiến dịch: các cảnh báo trên nhiều tài khoản từ cùng IP/ASN trong 24 giờ được gộp thành một dòng.
-// Có lọc theo trạng thái và phân trang.
 export default function CampaignsPage() {
   const [campaigns, setCampaigns] = useState(null);
   const [error, setError] = useState(null);

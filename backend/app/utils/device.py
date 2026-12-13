@@ -1,8 +1,3 @@
-"""Fingerprint thiết bị và phân tích User-Agent.
-
-Dùng hash của User-Agent làm fingerprint xấp xỉ vì không có fingerprint phía client.
-"""
-
 from __future__ import annotations
 
 import hashlib
@@ -24,7 +19,7 @@ class ParsedUserAgent:
     browser_version: str | None
     os: str | None
     os_version: str | None
-    device_type: str  # mobile | desktop | tablet | bot | unknown
+    device_type: str
 
 
 _UNKNOWN_UA = ParsedUserAgent(None, None, None, None, "unknown")
@@ -66,7 +61,6 @@ _DEVICE_TYPES_VI = {"mobile": "di động", "desktop": "máy tính", "tablet": "
 
 
 def describe_device(user_agent: str | None) -> str:
-    """Tên thiết bị dễ đọc, vd "Chrome 120 · Windows 10 · máy tính"; không nhận ra thì trả nguyên UA."""
     if not user_agent:
         return "Không rõ thiết bị"
     parsed = parse_user_agent(user_agent)

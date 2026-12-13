@@ -1,8 +1,3 @@
-"""Cấu hình đã hiệu chỉnh của hybrid risk engine: trọng số luật, đường hiệu chỉnh ML, ngưỡng hành động.
-
-Chỉ chứa dữ liệu và kiểm tra hợp lệ; việc hiệu chỉnh từ RBA nằm ở `ml/rba/hybrid_calibrate.py`.
-"""
-
 from __future__ import annotations
 
 import json
@@ -14,20 +9,17 @@ from typing import Any, Mapping
 import numpy as np
 
 ACTIONS = ("allow", "alert", "step_up", "lock")
-ACTION_RANK = {action: rank for rank, action in enumerate(ACTIONS)}  # so sánh "nặng hơn": lock > step_up > alert > allow
-DEFAULT_WEIGHT = 0.05  # chưa hiệu chỉnh được trên RBA: coi là bằng chứng yếu
+ACTION_RANK = {action: rank for rank, action in enumerate(ACTIONS)}
+DEFAULT_WEIGHT = 0.05
 
 
 class HybridConfigError(ValueError):
-    """Hồ sơ hybrid risk engine sai định dạng hoặc ngoài khoảng hợp lệ."""
+    pass
 
 
 @dataclass(frozen=True)
 class MonotonicCalibrator:
-    """Hàm tuyến tính từng đoạn, đơn điệu không giảm: điểm thô -> xác suất đã hiệu chỉnh.
-
-    Học bằng hồi quy isotonic trên tập val rồi lưu thành dãy điểm gãy (`xs`, `ys`).
-    """
+    """Hàm tuyến tính từng đoạn đơn điệu, học bằng hồi quy isotonic trên tập val."""
 
     xs: tuple[float, ...]
     ys: tuple[float, ...]
@@ -38,12 +30,11 @@ class MonotonicCalibrator:
         if any(b <= a for a, b in zip(self.xs, self.xs[1:])):
             raise HybridConfigError("xs phải tăng NGẶT")
         if any(b < a for a, b in zip(self.ys, self.ys[1:])):
-            raise HybridConfigError("ys phải không giảm (đơn điệu) — hàm phải luôn tăng hoặc giữ nguyên")
+            raise HybridConfigError("ys phải không giảm (đơn điệu), hàm phải luôn tăng hoặc giữ nguyên")
         if min(self.ys) < 0.0 or max(self.ys) > 1.0:
             raise HybridConfigError("ys phải nằm trong [0, 1] (là xác suất)")
 
     def probability(self, scores):
-        """Nội suy `xs -> ys`, giữ giá trị biên ở hai đầu. Nhận số hoặc mảng, trả đúng kiểu đó."""
         scalar = np.isscalar(scores)
         values = np.clip(np.interp(np.atleast_1d(np.asarray(scores, dtype=float)), self.xs, self.ys, left=self.ys[0], right=self.ys[-1]), 0.0, 1.0)
         return float(values[0]) if scalar else values
@@ -61,14 +52,12 @@ class MonotonicCalibrator:
 
 @dataclass(frozen=True)
 class RuleWeightEntry:
-    """Trọng số p_i của luật trong noisy-OR. `calibrated=False`: không đo được trên RBA, dùng `DEFAULT_WEIGHT`."""
+    """Trọng số p_i của luật trong noisy-OR."""
 
     weight: float
     calibrated: bool
-    n: int = 0  # 0 nếu calibrated=False
+    n: int = 0
     ci95: tuple[float, float] | None = None
-    # Nguồn số đo: "rba" (độ chính xác trên RBA), "corpus_mr24" (tỉ số khả năng trên bộ hiệu chỉnh quy về
-    # tỉ lệ tấn công của RBA); None với hồ sơ cũ.
     source: str | None = None
 
     def __post_init__(self) -> None:
@@ -99,8 +88,6 @@ class RuleWeightEntry:
 
 @dataclass(frozen=True)
 class RuleWeights:
-    """Trọng số của mọi luật và trọng số mặc định. Khoá cũ `override_rule_ids` vẫn đọc được nhưng bị bỏ qua."""
-
     entries: Mapping[str, RuleWeightEntry] = field(default_factory=dict)
     default_weight: float = DEFAULT_WEIGHT
 
@@ -127,9 +114,7 @@ class RuleWeights:
 
 @dataclass(frozen=True)
 class ActionBands:
-    """Ba điểm cắt trên thang 0-100: dưới `alert_at` là `allow`; [alert_at, step_up_at) là `alert`;
-    [step_up_at, lock_at) là `step_up`; từ `lock_at` trở lên là `lock`.
-    """
+    """Ba điểm cắt alert_at, step_up_at, lock_at chia thang 0-100 thành bốn hành động."""
 
     alert_at: int
     step_up_at: int
@@ -152,7 +137,6 @@ class ActionBands:
         return "allow"
 
     def floor(self, action: str) -> int:
-        """Điểm thấp nhất của `action`, dùng để nâng điểm hiển thị khi luật ép hành động."""
         return {"allow": 0, "alert": self.alert_at, "step_up": self.step_up_at, "lock": self.lock_at}[action]
 
     def to_dict(self) -> dict[str, int]:
@@ -167,24 +151,15 @@ class ActionBands:
 
 
 def geo_probability(margin: float, slope: float, bands: ActionBands) -> float:
-    """Biên độ của mô hình địa lý-thời gian (điểm Isolation Forest − ngưỡng quyết định) -> xác suất `ml_geo`.
-
-    Đường logistic với độ dốc `slope` học trên điểm ngoài mẫu có nhãn (ml/train.py), neo biên độ 0 tại
-    `alert_at/100` để nguồn này một mình cảnh báo đúng khi mô hình gắn cờ. Không dùng thẳng xác suất hiệu chỉnh
-    trên dữ liệu tự sinh vì tỉ lệ bất thường ở đó cao hơn thực tế. Bị chặn trên bởi `geo_cap(bands)`.
-    """
+    """Biên độ Isolation Forest so với ngưỡng, qua hàm logistic thành xác suất ml_geo."""
     anchor = min(max(bands.alert_at / 100, 1e-6), 1 - 1e-6)
     z = slope * margin + math.log(anchor / (1 - anchor))
-    probability = 1.0 / (1.0 + math.exp(-z)) if z > -700 else 0.0  # z rất âm làm exp tràn số: xác suất coi như 0
+    probability = 1.0 / (1.0 + math.exp(-z)) if z > -700 else 0.0  # z rất âm làm exp tràn số nên coi xác suất bằng 0
     return min(probability, geo_cap(bands))
 
 
 def geo_cap(bands: ActionBands) -> float:
-    """Trần của `ml_geo`: 1 − (1 − step_up)/(1 − alert), không thấp hơn ngưỡng alert (hồ sơ RBA 32/58: 0,382).
-
-    Ở mức này, một mình tầng 3 chỉ cảnh báo; cộng thêm một tín hiệu độc lập đủ cảnh báo mới thành step_up.
-    Trần sát `step_up_at` sẽ khiến nền ~0,2-0,3 của `hybrid_cp2` với IP Việt Nam đẩy ca gắn cờ lên khoá.
-    """
+    """Trần của ml_geo để riêng tầng địa lý thời gian chỉ đủ mức cảnh báo."""
     alert, step_up = bands.alert_at / 100, bands.step_up_at / 100
     if alert >= 1:
         return 1.0
@@ -193,15 +168,7 @@ def geo_cap(bands: ActionBands) -> float:
 
 @dataclass(frozen=True)
 class MlDomainShift:
-    """Độ lệch miền của điểm thô `hybrid_cp2` giữa người dùng hợp lệ RBA và người dùng hợp lệ của hệ thống.
-
-    Đăng nhập hợp lệ kiểu Việt Nam có điểm thô cao hơn RBA một khoảng gần như không đổi ở mọi phân vị
-    (1,6-1,9). Trừ độ lệch này rồi mới qua `MonotonicCalibrator`, không train lại mô hình; trên RBA độ lệch
-    bằng 0. Tách theo kết quả đăng nhập vì phân phối điểm hai nhóm khác hẳn nhau.
-
-    `success`/`failure`: độ lệch ≥ 0, không làm mô hình nhạy hơn bản đo trên RBA.
-    `quantile`: 1 − FPR mục tiêu của `alert`. `rba_median_success`: trung vị tham chiếu để ước lượng lại độ lệch.
-    """
+    """Bù độ lệch miền điểm thô giữa người dùng hợp lệ của RBA và của hệ thống."""
 
     success: float = 0.0
     failure: float = 0.0
@@ -237,15 +204,13 @@ class MlDomainShift:
 
 @dataclass(frozen=True)
 class HybridProfile:
-    """Hồ sơ chấm điểm: trọng số luật, ngưỡng hành động, đường hiệu chỉnh ML (None thì chỉ gộp luật và danh tiếng)."""
-
     weights: RuleWeights
     bands: ActionBands
     ml_calibration: MonotonicCalibrator | None = None
-    ml_domain_shift: MlDomainShift | None = None  # None = dùng thẳng điểm thô (miền RBA)
+    ml_domain_shift: MlDomainShift | None = None
 
     def ml_probability(self, raw: float, success: bool) -> float | None:
-        """Điểm thô `hybrid_cp2` -> xác suất: trừ độ lệch miền rồi qua đường hiệu chỉnh RBA."""
+        """Trừ độ lệch miền rồi qua đường hiệu chỉnh RBA."""
         if self.ml_calibration is None:
             return None
         adjusted = raw if self.ml_domain_shift is None else self.ml_domain_shift.adjust(raw, success)

@@ -1,5 +1,3 @@
-"""Lấy mẫu theo user và kiểm tra bất biến trên dữ liệu tổng hợp nhỏ."""
-
 import numpy as np
 import pandas as pd
 import pyarrow as pa
@@ -11,13 +9,13 @@ from ml.rba import sample, splits
 
 def _user_stats(n_regular=2000):
     rows = [{"user_id": i, "n_events": 1 + (i % 12), "n_ato": 0} for i in range(n_regular)]
-    rows.append({"user_id": 10_000, "n_events": 500, "n_ato": 0})  # khổng lồ
-    rows.append({"user_id": 10_001, "n_events": 3, "n_ato": 2})  # có ATO, ít sự kiện
+    rows.append({"user_id": 10_000, "n_events": 500, "n_ato": 0})
+    rows.append({"user_id": 10_001, "n_events": 3, "n_ato": 2})
     return pd.DataFrame(rows)
 
 
 def test_pick_users_forces_ato_users_and_drops_mega_users():
-    rates = {"single": 0.0, "light": 0.0, "heavy": 0.0}  # tỉ lệ 0 thì chỉ user ATO được chọn
+    rates = {"single": 0.0, "light": 0.0, "heavy": 0.0}
     picked = sample.pick_users(_user_stats(), rates=rates, mega_min=100)
     assert list(picked["user_id"]) == [10_001]
     assert bool(picked.loc[0, "forced"]) and picked.loc[0, "sample_rate"] == 1.0
@@ -37,9 +35,8 @@ def test_pick_users_is_deterministic_and_respects_rates():
 
 
 def _full_frame(seed=0):
-    """Vài nghìn dòng trải 4 giai đoạn, gồm IP tấn công, một user rất lớn và 2 dòng ATO."""
     rng = np.random.default_rng(seed)
-    periods = ["2020-03-10", "2020-08-15", "2020-10-10", "2021-02-10"]  # lần lượt: train / val / test / late
+    periods = ["2020-03-10", "2020-08-15", "2020-10-10", "2021-02-10"]
     rows = []
     row_id = 0
 
@@ -55,13 +52,13 @@ def _full_frame(seed=0):
         )
         row_id += 1
 
-    for user in range(60):  # user bình thường, đăng nhập ở cả 4 giai đoạn
+    for user in range(60):
         for period in periods:
             add(period, user, f"81.0.0.{user}", False)
-    for i in range(400):  # 400 IP tấn công, mỗi IP xuất hiện ở cả 4 giai đoạn
+    for i in range(400):
         for period in periods:
             add(period, int(rng.integers(0, 60)), f"185.7.{i // 250}.{i % 250}", True)
-    for _ in range(300):  # user khổng lồ
+    for _ in range(300):
         add("2020-06-01", 999_999, "81.0.1.1", False)
     add("2021-02-20", 3, "81.0.0.3", False, ato=True)
     add("2020-04-01", 4, "81.0.0.4", False, ato=True)
@@ -81,13 +78,13 @@ def test_build_sample_end_to_end_keeps_full_history_and_invariants(full_parquet,
     report = sample.build_sample(full_parquet, out, rates=rates, mega_min=200)
 
     df = pq.read_table(out).to_pandas()
-    assert 999_999 not in set(df["user_id"])  # user khổng lồ bị loại
+    assert 999_999 not in set(df["user_id"])
     assert report["ato"]["rows"] == 2 and report["ato"]["users"] == 2
     assert set(df.loc[df["is_ato"], "partition"]) == {splits.ATO}
     assert {"ua_hash", "partition", "split_time", "ip_group", "stratum"} <= set(df.columns)
     assert "ua" not in df.columns
     for name in splits.PARTITIONS:
-        assert report["by_partition"][name]["attack_rows"] > 0  # cả 4 tập đều có dòng tấn công
+        assert report["by_partition"][name]["attack_rows"] > 0
 
     attack = df[df["is_attack_ip"] & df["partition"].isin(splits.PARTITIONS)]
     for a, b in (("train", "val"), ("train", "test"), ("val", "test"), ("train", "late"), ("val", "late")):
@@ -103,7 +100,7 @@ def test_verify_detects_attack_ip_leak_between_partitions(full_parquet, tmp_path
 
     attack_train = df[(df["partition"] == "train") & df["is_attack_ip"]].iloc[0]
     leaked = df[(df["partition"] == "test") & df["is_attack_ip"]].index[0]
-    df.loc[leaked, "ip"] = attack_train["ip"]  # cố tình cho 1 IP tấn công xuất hiện ở cả train và test
+    df.loc[leaked, "ip"] = attack_train["ip"]
 
     picked = pd.DataFrame({"user_id": df["user_id"].unique()})
     with pytest.raises(AssertionError, match="trùng"):

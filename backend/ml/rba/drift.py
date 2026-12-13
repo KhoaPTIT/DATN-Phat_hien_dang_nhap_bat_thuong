@@ -15,13 +15,13 @@ from ml.rba.build_features import MODEL_TABLE_PARQUET
 from ml.rba.features import FEATURE_NAMES
 
 DEFAULT_BINS = 10
-MIN_CURRENT_ROWS = 30  # dưới mức này PSI bị đánh dấu low_confidence
-EPSILON = 1e-4  # sàn tỉ lệ, tránh log(0) khi một khoảng rỗng
+MIN_CURRENT_ROWS = 30
+EPSILON = 1e-4  # Sàn tỉ lệ để tránh log 0 khi một khoảng rỗng
 STABLE, MODERATE, SIGNIFICANT = 0.1, 0.25, float("inf")
 
 
 def population_stability_index(reference: np.ndarray, current: np.ndarray, bins: int = DEFAULT_BINS) -> float:
-    """PSI của một đặc trưng. NaN bị loại khỏi cả hai phía trước khi chia khoảng vì thiếu dữ liệu không phải trôi."""
+    """NaN bị loại khỏi cả hai phía vì thiếu dữ liệu không phải là trôi."""
     reference = reference[~np.isnan(reference)]
     current = current[~np.isnan(current)]
     if len(reference) == 0 or len(current) == 0:
@@ -29,9 +29,9 @@ def population_stability_index(reference: np.ndarray, current: np.ndarray, bins:
 
     quantiles = np.linspace(0, 1, bins + 1)
     edges = np.unique(np.quantile(reference, quantiles))
-    if len(edges) < 3:  # đặc trưng gần như hằng số: không chia được khoảng có nghĩa
+    if len(edges) < 3:
         return 0.0 if np.array_equal(np.unique(reference), np.unique(current)) else float("nan")
-    edges[0], edges[-1] = -np.inf, np.inf  # khoảng ngoài cùng hứng giá trị vượt phạm vi tham chiếu
+    edges[0], edges[-1] = -np.inf, np.inf  # Khoảng ngoài cùng hứng giá trị vượt phạm vi tham chiếu
 
     ref_counts, _ = np.histogram(reference, bins=edges)
     cur_counts, _ = np.histogram(current, bins=edges)
@@ -61,18 +61,16 @@ class FeatureDrift:
 
 
 def psi_report(reference: pd.DataFrame, current: pd.DataFrame, feature_names: Sequence[str] = FEATURE_NAMES, bins: int = DEFAULT_BINS) -> list[FeatureDrift]:
-    """PSI từng đặc trưng, sắp giảm dần."""
     low_confidence = len(current) < MIN_CURRENT_ROWS
     rows = []
     for name in feature_names:
         ref_col, cur_col = reference[name].to_numpy(dtype=float), current[name].to_numpy(dtype=float)
         psi = population_stability_index(ref_col, cur_col, bins)
         rows.append(FeatureDrift(name, psi, verdict(psi), int(np.isfinite(ref_col).sum()), int(np.isfinite(cur_col).sum()), low_confidence))
-    return sorted(rows, key=lambda r: float("inf") if np.isnan(r.psi) else -r.psi)  # NaN luôn xuống cuối
+    return sorted(rows, key=lambda r: float("inf") if np.isnan(r.psi) else -r.psi)
 
 
 def reference_frame() -> pd.DataFrame:
-    """Đặc trưng của phân vùng `train` RBA, phân phối mà `hybrid_cp2` được huấn luyện."""
     columns = ["partition", "in_warmup", *FEATURE_NAMES]
     df = pq.read_table(MODEL_TABLE_PARQUET, columns=columns).to_pandas()
     return df[(df["partition"] == "train") & ~df["in_warmup"]]
@@ -80,8 +78,6 @@ def reference_frame() -> pd.DataFrame:
 
 @dataclass
 class Window:
-    """Một cửa sổ log thật: đặc trưng từng lần thử và khoảng thời gian."""
-
     frame: pd.DataFrame
     start: datetime | None
     end: datetime | None
@@ -90,15 +86,12 @@ class Window:
 def _features_of(db, events) -> pd.DataFrame:
     from app.detection.rba_live_features import GlobalCountsCache, compute_rba_features, event_record_for
 
-    cache = GlobalCountsCache(ttl_seconds=3600.0)  # chỉ đếm lượt trước mốc cắt
+    cache = GlobalCountsCache(ttl_seconds=3600.0)
     rows = [f for f in (compute_rba_features(db, event_record_for(e), cache=cache) for e in events) if f is not None]
     return pd.DataFrame(rows, columns=list(FEATURE_NAMES)) if rows else pd.DataFrame(columns=list(FEATURE_NAMES))
 
 
 def system_windows(db, limit: int) -> tuple[Window, Window]:
-    """Cửa sổ đầu và cửa sổ gần nhất của log thật, mỗi cửa sổ tối đa `limit` lần thử.
-    Chưa đủ 2×`limit` thì chia đôi theo thời gian.
-    """
     from sqlalchemy import select
 
     from app.models import LoginEvent
@@ -120,10 +113,6 @@ def system_windows(db, limit: int) -> tuple[Window, Window]:
 
 
 def current_frame(days: int | None = None, db=None, limit: int | None = None) -> pd.DataFrame:
-    """Đặc trưng RBA tính từ `login_events` thật bằng chính hàm của luồng realtime.
-
-    `days`: chỉ lấy log trong chừng đó ngày gần nhất. `limit`: lấy N dòng gần nhất vì mỗi dòng tốn vài round-trip DB.
-    """
     from sqlalchemy import select
 
     from app.models import LoginEvent
@@ -137,7 +126,6 @@ def current_frame(days: int | None = None, db=None, limit: int | None = None) ->
         stmt = select(LoginEvent).where(LoginEvent.is_synthetic.is_(False))
         if days is not None:
             stmt = stmt.where(LoginEvent.created_at >= datetime.now(timezone.utc) - timedelta(days=days))
-        # Lấy N dòng gần nhất rồi đảo lại thứ tự tăng dần.
         stmt = stmt.order_by(LoginEvent.created_at.desc() if limit is not None else LoginEvent.created_at.asc())
         if limit is not None:
             stmt = stmt.limit(limit)
@@ -154,7 +142,7 @@ def render(rows: list[FeatureDrift]) -> str:
     lines = [f"{'Đặc trưng':28} {'PSI':>8}  {'n hiện tại':>10}  Kết luận", "-" * 72]
     for r in rows:
         flag = " (mẫu hiện tại quá ít, không đáng tin)" if r.low_confidence else ""
-        psi_text = "—" if np.isnan(r.psi) else f"{r.psi:.3f}"
+        psi_text = "-" if np.isnan(r.psi) else f"{r.psi:.3f}"
         lines.append(f"{r.feature:28} {psi_text:>8}  {r.n_current:>10,}  {r.verdict}{flag}")
     return "\n".join(lines)
 
@@ -174,7 +162,7 @@ def main(argv: list[str] | None = None) -> int:
     ref, cur = reference_frame(), current_frame(args.days)
     print(f"Tham chiếu (train RBA): {len(ref):,} dòng. Hiện tại (login_events thật, is_synthetic=False{f', {args.days} ngày gần nhất' if args.days else ''}): {len(cur):,} dòng.")
     if len(cur) < MIN_CURRENT_ROWS:
-        print(f"⚠️ Dưới {MIN_CURRENT_ROWS} dòng — PSI dưới đây CHỈ MANG TÍNH MINH HOẠ, chưa đủ để kết luận có trôi hay không.\n")
+        print(f"Dưới {MIN_CURRENT_ROWS} dòng, PSI dưới đây CHỈ MANG TÍNH MINH HOẠ, chưa đủ để kết luận có trôi hay không.\n")
     print(render(psi_report(ref, cur, bins=args.bins)))
     return 0
 

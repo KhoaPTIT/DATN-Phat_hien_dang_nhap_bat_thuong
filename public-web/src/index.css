@@ -1,5 +1,4 @@
 :root {
-  /* Bảng màu: nền trung tính, màu nhấn xanh dương. */
   --text: #334155;
   --text-h: #0f172a;
   --text-muted: #64748b;
@@ -117,7 +116,6 @@ button:disabled {
   cursor: not-allowed;
 }
 
-/* Cột kết quả đăng nhập trong các bảng log */
 .result-ok {
   color: var(--success);
   font-weight: 500;

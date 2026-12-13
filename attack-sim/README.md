@@ -14,7 +14,7 @@ python success_after_fail.py --target user012 --correct-password Demo@12345
 python impossible_travel.py --target user013 --password Demo@12345
 ```
 
-| Script | Kịch bản | Kết quả kỳ vọng ([`docs/acceptance-mr34.md`](../docs/acceptance-mr34.md)) |
+| Script | Kịch bản | Kết quả kỳ vọng ([`docs/testing.md`](../docs/testing.md)) |
 |---|---|---|
 | `brute_force.py` | 6 lần sai mật khẩu, cùng 1 tài khoản | Cảnh báo "Dò mật khẩu" (`brute_force`) - chỉ cảnh báo, không khoá |
 | `credential_stuffing.py` | 12 tên đăng nhập khác nhau, cùng 1 IP | Cảnh báo `username_enumeration` (tên không tồn tại), IP nguồn bị khoá |
@@ -36,7 +36,7 @@ Mọi script nhận:
 Một sự cố trên cùng tài khoản được gộp thành một cảnh báo: chạy lại một kịch bản vào tài khoản vừa dùng sẽ cập nhật cảnh báo cũ
 thay vì tạo cảnh báo mới; muốn thấy cảnh báo mới thì đổi `--target`.
 
-Kết quả kiểm thử end-to-end: [`docs/acceptance-mr34.md`](../docs/acceptance-mr34.md) (bản mới nhất),
-[`docs/e2e-test-report.md`](../docs/e2e-test-report.md) (bản đầu).
+Kết quả kiểm thử end-to-end: [`docs/testing.md`](../docs/testing.md) (bản mới nhất),
+[`docs/testing.md`](../docs/testing.md) mục 3.2 (bản đầu).
 
 `demo_all.py` chạy lần lượt 7 kịch bản cho buổi demo, mỗi kịch bản một tài khoản và một IP giả riêng.

@@ -5,12 +5,10 @@ import { getAdminToken } from "./auth";
 const WS_BASE_URL = import.meta.env.VITE_WS_BASE_URL || "ws://localhost:8000";
 const RECONNECT_DELAY_MS = 3000;
 
-// Kết nối WebSocket /ws/alerts, tự kết nối lại khi mất mạng.
-// Token gửi qua subprotocol "bearer" thay vì đặt trong URL (URL bị ghi vào access log).
+// Token gửi qua subprotocol bearer thay vì đặt trong URL để không lọt vào access log.
 export function useAlertsSocket(onAlert) {
   const [connected, setConnected] = useState(false);
   const onAlertRef = useRef(onAlert);
-  // Cập nhật ref sau mỗi lần render (không ghi ref ngay trong lúc render).
   useEffect(() => {
     onAlertRef.current = onAlert;
   });
@@ -46,7 +44,7 @@ export function useAlertsSocket(onAlert) {
             onAlertRef.current?.(payload.data);
           }
         } catch {
-          // bỏ qua message không phải JSON hợp lệ
+          // Bỏ qua message không phải JSON hợp lệ
         }
       };
     }

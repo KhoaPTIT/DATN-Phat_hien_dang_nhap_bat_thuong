@@ -1,5 +1,3 @@
-"""Danh sách luật kèm cấu hình hiệu lực; bật/tắt luật và chỉnh tham số, lưu ở bảng `rule_overrides`."""
-
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 

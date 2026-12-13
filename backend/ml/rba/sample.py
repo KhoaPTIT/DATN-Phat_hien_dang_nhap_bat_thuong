@@ -1,9 +1,3 @@
-"""Lấy mẫu theo user và gán phân vùng train/val/test cho bộ RBA (chạy sau `ml.rba.etl`).
-
-Giữ nguyên toàn bộ lịch sử của user được chọn vì đặc trưng theo user cần lịch sử đầy đủ.
-Chi tiết: docs/rba-data-card.md.
-"""
-
 from __future__ import annotations
 
 import json
@@ -42,7 +36,6 @@ def pick_users(
     seed: int = RANDOM_SEED,
     mega_min: int = MEGA_USER_MIN_EVENTS,
 ) -> pd.DataFrame:
-    """`user_stats` cần cột user_id, n_events, n_ato; trả user được chọn kèm stratum/sample_rate/forced."""
     stats = user_stats.sort_values("user_id").reset_index(drop=True)
     stats = stats[stats["n_events"] < mega_min].copy()
     stats["stratum"] = stats["n_events"].map(stratum_of)
@@ -102,14 +95,13 @@ def build_sample(
 
 
 def verify_and_summarize(df: pd.DataFrame, expected_events: int, picked: pd.DataFrame, mega: pd.DataFrame) -> dict:
-    """Kiểm tra các bất biến rồi tóm tắt; vi phạm thì AssertionError."""
     assert len(df) == expected_events, "mẫu thiếu/thừa sự kiện so với lịch sử đầy đủ của các user được chọn"
     assert df["user_id"].nunique() == len(picked), "có user được chọn nhưng không có dòng nào"
     assert df["user_id"].isin(mega["user_id"]).sum() == 0, "user khổng lồ lọt vào mẫu"
 
     kept = df[df["partition"].isin(splits.PARTITIONS)]
     attack_ips = {p: set(kept.loc[(kept["partition"] == p) & kept["is_attack_ip"], "ip"]) for p in splits.PARTITIONS}
-    # "late" dùng chung nhóm IP với "test" nên chỉ so với train/val
+    # late dùng chung nhóm IP với test nên chỉ so với train và val
     for a, b in (("train", "val"), ("train", "test"), ("val", "test"), ("train", "late"), ("val", "late")):
         overlap = attack_ips[a] & attack_ips[b]
         assert not overlap, f"IP tấn công trùng giữa {a} và {b}: {len(overlap)} IP"
@@ -170,7 +162,7 @@ def verify_and_summarize(df: pd.DataFrame, expected_events: int, picked: pd.Data
 
 def main() -> int:
     if not FULL_PARQUET.is_file():
-        print(f"Chưa có {FULL_PARQUET} — chạy `python -m ml.rba.etl` trước.")
+        print(f"Chưa có {FULL_PARQUET}, chạy `python -m ml.rba.etl` trước.")
         return 1
     report = build_sample()
     SAMPLE_REPORT_JSON.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")

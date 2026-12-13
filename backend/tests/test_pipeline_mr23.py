@@ -1,8 +1,3 @@
-"""Một sự cố = một cảnh báo, một điểm rủi ro; mỗi khối pipeline chạy trong SAVEPOINT.
-
-Dùng hồ sơ dự phòng và tắt tầng 3 nên mọi hành động đến từ luật xác định.
-"""
-
 import asyncio
 from datetime import datetime, timedelta, timezone
 
@@ -17,14 +12,14 @@ from app.schemas import AlertOut
 from ml.attack_scenarios import CHROME_UA
 
 BASE = datetime(2026, 3, 2, 9, 0, 0, tzinfo=timezone.utc)
-HOME_IP = "198.51.100.7"  # TEST-NET-2: không có GeoIP/ASN
+HOME_IP = "198.51.100.7"
 BLOCKED_IP = "198.51.100.66"
 
 
 @pytest.fixture(autouse=True)
 def rules_only(monkeypatch):
-    monkeypatch.setattr(hybrid_runtime, "_engine", hybrid_runtime.HybridEngine())  # hồ sơ dự phòng: trọng số 5%, không ML
-    monkeypatch.setattr("app.detection.pipeline.ml_model.predict", lambda features: None)  # tầng 3 tắt
+    monkeypatch.setattr(hybrid_runtime, "_engine", hybrid_runtime.HybridEngine())
+    monkeypatch.setattr("app.detection.pipeline.ml_model.predict", lambda features: None)
 
 
 def _user(db, name="alice"):
@@ -46,7 +41,6 @@ def _block(db, ip=BLOCKED_IP):
 
 
 def test_the_e2e_tc1_attack_is_exactly_one_alert_listing_all_its_evidence(db_session):
-    """5 lần sai rồi 1 lần đúng vào một tài khoản: đúng một cảnh báo liệt kê đủ bằng chứng."""
     user = _user(db_session)
     for i in range(5):
         _login("alice", user.id, success=False, minutes=i * 0.5)
@@ -59,14 +53,13 @@ def test_the_e2e_tc1_attack_is_exactly_one_alert_listing_all_its_evidence(db_ses
     assert {"brute_force", "success_after_failures"} <= sources
     assert {"brute_force", "success_after_failures"} <= set(alert.explanation["evidence"])
     assert alert.explanation["evidence"]["success_after_failures"]["fails_before"] == 5
-    assert alert.rule_id == "success_after_failures"  # luật đã ép hành động nặng nhất
+    assert alert.rule_id == "success_after_failures"
     assert "Gồm 2 lần thử" in alert.message
     assert db_session.query(ResponseAction).filter(ResponseAction.action == "step_up").count() == 1
-    AlertOut.model_validate(alert)  # API trả được nguyên cảnh báo
+    AlertOut.model_validate(alert)
 
 
 def test_an_attack_that_changes_technique_midway_stays_one_incident(db_session):
-    """Đổi kỹ thuật giữa chừng (dò mật khẩu rồi dùng IP trong blocklist) vẫn là một sự cố."""
     user = _user(db_session)
     _block(db_session)
     for i in range(5):
@@ -74,14 +67,13 @@ def test_an_attack_that_changes_technique_midway_stays_one_incident(db_session):
     _login("alice", user.id, success=True, minutes=4, ip=BLOCKED_IP)
 
     (alert,) = db_session.query(Alert).all()
-    assert REGISTRY["brute_force"].category != REGISTRY["blocklist_hit"].category  # đúng là hai họ tấn công khác nhau
+    assert REGISTRY["brute_force"].category != REGISTRY["blocklist_hit"].category
     assert alert.explanation["action"] == "lock" and alert.rule_id == "blocklist_hit"
-    assert alert.attack_family == REGISTRY["blocklist_hit"].category  # họ của lần thử điểm cao nhất
+    assert alert.attack_family == REGISTRY["blocklist_hit"].category
     assert {"brute_force", "blocklist_hit"} <= set(alert.explanation["evidence"])
 
 
 def test_the_incident_window_slides_with_the_latest_attempt(db_session):
-    """Tấn công chậm (10 phút một lần trong 1 giờ) vẫn là một sự cố vì cửa sổ trượt; nghỉ quá 15 phút là sự cố mới."""
     user = _user(db_session)
     _block(db_session)
     for i in range(7):
@@ -107,18 +99,15 @@ def test_a_resolved_incident_is_not_reopened_by_a_new_attempt(db_session):
 
 
 def test_a_failure_after_the_alert_is_written_leaves_no_half_written_incident(db_session, monkeypatch):
-    """Lỗi ở bước phản ứng sau khi cảnh báo đã ghi phải huỷ cả cảnh báo lẫn điểm; lần thử vẫn được ghi."""
-
     import app.detection.pipeline as pipeline_module
 
-    # Không dùng monkeypatch.undo() giữa test: nó gỡ luôn patch của db_session/fake_redis
-    # và lần thử sau sẽ ghi vào Postgres/Redis dev.
+    # Không dùng monkeypatch.undo giữa test vì nó gỡ luôn patch của db_session và fake_redis.
     broken = {"on": True}
     real_respond = pipeline_module._respond
 
     def flaky_respond(db, **kwargs):
         if broken["on"]:
-            db.execute(text("SELECT * FROM bang_khong_ton_tai"))  # lỗi SQL thật
+            db.execute(text("SELECT * FROM bang_khong_ton_tai"))
         return real_respond(db, **kwargs)
 
     monkeypatch.setattr("app.detection.pipeline._respond", flaky_respond)
@@ -128,11 +117,11 @@ def test_a_failure_after_the_alert_is_written_leaves_no_half_written_incident(db
 
     assert db_session.query(Alert).count() == 0 and db_session.query(ResponseAction).count() == 0
     (event,) = db_session.query(LoginEvent).all()
-    assert event.hybrid_action is None and event.hybrid_risk_score is None  # không có điểm mà thiếu cảnh báo
+    assert event.hybrid_action is None and event.hybrid_risk_score is None
     assert result.alert_payloads == [] and result.hybrid_action is None
 
     broken["on"] = False
-    assert _login("alice", user.id, success=False, minutes=1, ip=BLOCKED_IP).hybrid_action == "lock"  # lần sau chạy bình thường
+    assert _login("alice", user.id, success=False, minutes=1, ip=BLOCKED_IP).hybrid_action == "lock"
     assert db_session.query(Alert).count() == 1
 
 
@@ -147,12 +136,11 @@ def test_a_broken_campaign_block_does_not_lose_the_alert(db_session, monkeypatch
     _block(db_session)
     result = _login("alice", user.id, success=False, ip=BLOCKED_IP)
 
-    assert db_session.query(Alert).count() == 1 and db_session.query(Campaign).count() == 0  # chiến dịch nửa vời bị huỷ
+    assert db_session.query(Alert).count() == 1 and db_session.query(Campaign).count() == 0
     assert result.hybrid_action == "lock" and len(result.alert_payloads) == 1
 
 
 def test_the_websocket_payload_has_the_same_fields_as_the_alerts_api(db_session):
-    """Payload WebSocket có cùng trường với API cảnh báo."""
     user = _user(db_session)
     _block(db_session)
     first = _login("alice", user.id, success=False, ip=BLOCKED_IP).alert_payloads[0]
@@ -164,14 +152,13 @@ def test_the_websocket_payload_has_the_same_fields_as_the_alerts_api(db_session)
 
 
 def test_a_late_or_back_dated_attempt_never_joins_an_incident_from_its_future(db_session):
-    """Lần thử ghi lùi ngày không được gộp vào sự cố xảy ra sau nó."""
     user = _user(db_session)
     _block(db_session)
-    _login("alice", user.id, success=False, minutes=60 * 24 * 30, ip=BLOCKED_IP)  # sự cố một tháng sau
-    _login("alice", user.id, success=False, minutes=0, ip=BLOCKED_IP)  # lần thử ghi lùi
+    _login("alice", user.id, success=False, minutes=60 * 24 * 30, ip=BLOCKED_IP)
+    _login("alice", user.id, success=False, minutes=0, ip=BLOCKED_IP)
     assert [a.occurrence_count for a in db_session.query(Alert).order_by(Alert.id)] == [1, 1]
 
-    _login("alice", user.id, success=False, minutes=60 * 24 * 30 - 5, ip=BLOCKED_IP)  # đến trễ 5 phút: cùng sự cố, không kéo lùi mốc
+    _login("alice", user.id, success=False, minutes=60 * 24 * 30 - 5, ip=BLOCKED_IP)
     later = db_session.query(Alert).order_by(Alert.id).first()
     assert later.occurrence_count == 2
     assert later.last_seen_at.replace(tzinfo=timezone.utc) == BASE + timedelta(minutes=60 * 24 * 30)

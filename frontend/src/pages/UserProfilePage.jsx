@@ -6,17 +6,14 @@ import { apiClient } from "../services/api";
 import { actionLabel, alertTitle, attemptResult, incidentAction } from "../services/risk";
 import "./UserProfilePage.css";
 
-// Hồ sơ rủi ro của một tài khoản (GET /users/{id}/profile): ngưỡng riêng, thiết bị và quốc gia quen,
-// cảnh báo và lịch sử đăng nhập gần đây.
 export default function UserProfilePage() {
   const { userId } = useParams();
-  // Kết quả gắn với tài khoản đã tải; chuyển sang tài khoản khác thì kết quả cũ không còn khớp nên tự hiện "Đang tải...".
   const [loaded, setLoaded] = useState({ userId: null, profile: null, error: null });
   const current = loaded.userId === userId ? loaded : { profile: null, error: null };
   const { profile, error } = current;
 
   useEffect(() => {
-    // Bỏ kết quả của tài khoản cũ khi đã chuyển sang tài khoản khác (phản hồi đến trễ không được ghi đè hồ sơ đang xem).
+    // Phản hồi đến trễ của tài khoản cũ không được ghi đè hồ sơ đang xem.
     let cancelled = false;
     apiClient
       .get(`/users/${userId}/profile`)

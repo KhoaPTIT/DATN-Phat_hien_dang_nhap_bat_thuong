@@ -1,5 +1,3 @@
-"""Phần offline của nguồn `ml_geo`: độ dốc xác suất, bảng cold-start, điểm làm việc và bộ sinh dữ liệu có seed."""
-
 import random
 from types import SimpleNamespace
 
@@ -18,7 +16,6 @@ BANDS = ActionBands(32, 58, 70)
 
 
 def _frame(n_normal=300, n_anomaly=40, seed=0, successes=10):
-    """Bình thường quanh 0, bất thường lệch xa."""
     rng = np.random.default_rng(seed)
     normal = rng.normal(0.0, 1.0, size=(n_normal, len(FEATURE_NAMES)))
     anomaly = rng.normal(4.0, 1.0, size=(n_anomaly, len(FEATURE_NAMES)))
@@ -47,7 +44,7 @@ def test_cold_start_table_reports_the_flagged_share_of_normal_logins_per_history
     df = pd.DataFrame({name: 0.0 for name in FEATURE_NAMES}, index=range(6))
     df["successful_login_count_so_far"] = [0, 0, 1, 7, 12, 30]
     df["is_anomaly"] = [0, 0, 0, 0, 0, 1]
-    df[FEATURE_NAMES[0]] = [1.0, 0.0, 1.0, 0.0, 0.0, 1.0]  # mô hình giả: gắn cờ khi đặc trưng đầu = 1
+    df[FEATURE_NAMES[0]] = [1.0, 0.0, 1.0, 0.0, 0.0, 1.0]
     forest = SimpleNamespace(predict=lambda X: np.where(X[:, 0] == 1.0, -1, 1))
     scaler = SimpleNamespace(transform=lambda X: X)
 
@@ -55,7 +52,7 @@ def test_cold_start_table_reports_the_flagged_share_of_normal_logins_per_history
 
     assert rows["0"] == {"successes_before": "0", "normal_logins": 2, "flagged_share": 0.5}
     assert rows["1"]["flagged_share"] == 1.0 and rows["5-9"]["flagged_share"] == 0.0 and rows["10-19"]["normal_logins"] == 1
-    assert "20+" not in rows  # bảng chỉ đếm đăng nhập bình thường
+    assert "20+" not in rows
 
 
 def _fit(df):
@@ -67,7 +64,6 @@ def _fit(df):
 
 
 def test_past_the_gate_the_ml_geo_decision_is_exactly_the_models_own_threshold():
-    """Neo xác suất ở ngưỡng alert nên quyết định cảnh báo của tầng 3 không đổi."""
     df = _frame(successes=10)
     forest, X = _fit(df)
     meta = {"contamination": 0.1, "geo_calibration": {"slope": 48.0}, "cold_start_min_successes": 5}
@@ -80,7 +76,7 @@ def test_past_the_gate_the_ml_geo_decision_is_exactly_the_models_own_threshold()
 
 def test_the_gate_removes_accounts_below_the_minimum_history():
     df = _frame(successes=10)
-    df.loc[df.index[-10:], "successful_login_count_so_far"] = 2  # 10 ca bất thường cuối: tài khoản mới
+    df.loc[df.index[-10:], "successful_login_count_so_far"] = 2
     forest, X = _fit(df)
     meta = {"contamination": 0.1, "geo_calibration": {"slope": 48.0}, "cold_start_min_successes": 5}
 
@@ -88,7 +84,7 @@ def test_the_gate_removes_accounts_below_the_minimum_history():
 
     flagged = forest.predict(X) == -1
     anomaly, past_gate = df.is_anomaly.values == 1, df.successful_login_count_so_far.values >= 5
-    assert (flagged & anomaly & ~past_gate).any()  # có ca bị gắn cờ dưới cổng nên test có ý nghĩa
+    assert (flagged & anomaly & ~past_gate).any()
     assert table.loc["ALL (recall)", "ml_geo_mr22"] == pytest.approx((flagged & anomaly & past_gate).sum() / anomaly.sum())
     assert table.loc["ALL (recall)", "model_threshold"] == pytest.approx((flagged & anomaly).sum() / anomaly.sum())
 

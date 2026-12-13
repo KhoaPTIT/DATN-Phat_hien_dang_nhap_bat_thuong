@@ -1,5 +1,3 @@
-"""Proxy công khai: chỉ chuyển tiếp API của web người dùng, CORS theo danh sách, IP lấy từ CF-Connecting-IP."""
-
 import json
 
 import httpx
@@ -56,9 +54,9 @@ def test_cf_header_ignored_from_untrusted_peer():
     seen = []
     settings = GatewaySettings(backend_url="http://backend", allowed_origins=(PAGES,), trusted_peers=frozenset({"127.0.0.1"}))
     transport = httpx.MockTransport(lambda r: seen.append(r) or httpx.Response(200, json={}))
-    client = TestClient(create_app(settings, transport=transport))  # peer của TestClient là "testclient", không tin cậy
+    client = TestClient(create_app(settings, transport=transport))
     client.post("/login/verify-otp", json={}, headers={"CF-Connecting-IP": "203.0.113.9"})
-    assert "x-forwarded-for" not in seen[0].headers  # "testclient" không phải IP hợp lệ nên không gửi XFF
+    assert "x-forwarded-for" not in seen[0].headers
 
 
 def test_unknown_origin_and_wrong_method_rejected(gateway):
@@ -123,3 +121,16 @@ def test_resend_otp_is_forwarded_and_never_carries_a_demo_code():
     preflight = client.options("/login/resend-otp", headers={"Origin": PAGES, "Access-Control-Request-Method": "POST",
                                                              "Access-Control-Request-Headers": "content-type"})
     assert preflight.status_code == 204
+
+
+@pytest.mark.parametrize("path", ["/login/session", "/logout"])
+def test_user_session_routes_are_forwarded_with_the_token_in_the_body_only(gateway, path):
+    client, seen = gateway
+    response = client.post(path, json={"session_token": "abc"}, headers={"Origin": PAGES, "Authorization": "Bearer x", "Cookie": "a=b"})
+    assert response.status_code == 200
+    assert response.headers["access-control-allow-origin"] == PAGES
+    upstream = seen[0]
+    assert upstream.url.path == path and upstream.method == "POST"
+    assert "authorization" not in upstream.headers and "cookie" not in upstream.headers
+    assert json.loads(upstream.content) == {"session_token": "abc"}
+    assert client.get(path).status_code == 405

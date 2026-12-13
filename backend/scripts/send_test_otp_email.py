@@ -1,7 +1,4 @@
-"""Gửi một email OTP thử để kiểm tra cấu hình SMTP trong .env, không cần backend hay DB.
-
-Gửi tới OTP_DEMO_RECIPIENT (hoặc SMTP_FROM_EMAIL nếu không đặt).
-"""
+"""Gửi một email OTP thử để kiểm tra cấu hình SMTP trong .env."""
 
 from __future__ import annotations
 

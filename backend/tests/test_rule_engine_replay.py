@@ -1,5 +1,3 @@
-"""Bộ replay: số đo theo luật và nhãn, luật bị bỏ qua/lỗi, thứ tự thời gian, giới hạn, báo cáo, bảng login_events."""
-
 import json
 from datetime import datetime, timedelta, timezone
 
@@ -21,12 +19,11 @@ def make(t, username="alice", success=False, ip="10.0.0.1", labels=None, **kw):
 
 
 def scenario(attack_labels=ATTACK):
-    """Kẻ nhồi thông tin (12 tên trong 22 giây), người dùng hợp lệ, một người gõ nhầm và một vụ chiếm tài khoản."""
     events = [make(i * 2, username=f"victim{i}", ip="6.6.6.6", labels=attack_labels) for i in range(12)]
     events += [make(100 + i * 60, username="alice", success=True, ip="10.0.0.5", labels=CLEAN) for i in range(4)]
     events += [make(400, username="bob", ip="10.0.0.6", labels=CLEAN), make(410, username="bob", success=True, ip="10.0.0.6", labels=CLEAN)]
     events.append(make(500, username="carol", success=True, ip="7.7.7.7", labels=ATO))
-    return events  # 19 lần thử, 6 thành công; 12 mang nhãn tấn công, 1 mang nhãn ATO, 6 không nhãn (5 thành công)
+    return events
 
 
 def test_tallies_split_the_hits_of_each_rule_by_label():
@@ -35,19 +32,19 @@ def test_tallies_split_the_hits_of_each_rule_by_label():
     assert dict(report.labels) == {"is_attack_ip": 12, "is_ato": 1} and report.label_ips == {"is_attack_ip": 1, "is_ato": 1}
     assert (report.unlabelled, report.unlabelled_success) == (6, 5)
 
-    stuffing = report.rules["credential_stuffing"]  # lần sai thứ 10, 11, 12 của cùng một IP với 10+ tên khác nhau
+    stuffing = report.rules["credential_stuffing"]
     assert stuffing.tally.hits == 3 and dict(stuffing.tally.by_label) == {"is_attack_ip": 3} and stuffing.tally.unlabelled == 0
     assert {name: len(ips) for name, ips in stuffing.tally.ips_by_label.items()} == {"is_attack_ip": 1}
     assert stuffing.tally.success_hits == 0 and report.per_10k(stuffing.tally.unlabelled) == 0.0
     assert dict(stuffing.tally.by_scope) == {"ip": 3} and dict(stuffing.tally.unlabelled_by_scope) == {} and stuffing.tally.unlabelled_ips == set()
 
-    rhythm = report.rules["regular_rhythm"]  # cách đều 2 giây: khớp ở chế độ shadow
+    rhythm = report.rules["regular_rhythm"]
     assert rhythm.mode == "shadow" and rhythm.tally.hits == 3
     assert report.any_enforced.hits == 3 and report.any_rule.hits == 3 and report.any_enforced.unlabelled == 0
 
 
 def test_hits_on_unlabelled_rows_are_counted_as_false_alerts_and_normalised_per_10k_legit_logins():
-    typo_storm = [make(600 + i, username="dave", ip="10.9.9.9", labels=CLEAN) for i in range(5)]  # 5 lần sai liền của một người hợp lệ
+    typo_storm = [make(600 + i, username="dave", ip="10.9.9.9", labels=CLEAN) for i in range(5)]
     report = replay(scenario() + typo_storm)
     brute = report.rules["brute_force"]
     assert brute.tally.hits == 1 and brute.tally.unlabelled == 1 and brute.tally.unlabelled_success == 0 and brute.tally.success_hits == 0
@@ -55,7 +52,7 @@ def test_hits_on_unlabelled_rows_are_counted_as_false_alerts_and_normalised_per_
     sample = brute.tally.samples["unlabelled"][0]
     assert sample["username"] == "dave" and sample["ip"] == "10.9.9.9" and sample["success"] is False and "Dò mật khẩu 'dave'" in sample["message"]
     assert brute.tally.samples["labelled"] == []
-    assert brute.tally.unlabelled_ips == {"10.9.9.9"} and dict(brute.tally.by_scope) == {}  # `brute_force` không có phạm vi; số nguồn báo nhầm = 1 IP
+    assert brute.tally.unlabelled_ips == {"10.9.9.9"} and dict(brute.tally.by_scope) == {}
     assert report.any_enforced.unlabelled_ips == {"10.9.9.9"}
 
 
@@ -79,7 +76,7 @@ def test_evaluated_and_skipped_counts_explain_which_rules_could_run():
     travel = report.rules["impossible_travel"]
     assert travel.evaluated == 0 and travel.skipped == n and any("toạ độ" in reason for reason in travel.skip_reasons)
     tor = report.rules["tor_exit"]
-    assert tor.evaluated == 0 and any("Tor" in reason for reason in tor.skip_reasons)  # chưa nạp danh sách
+    assert tor.evaluated == 0 and any("Tor" in reason for reason in tor.skip_reasons)
     brute = report.rules["brute_force"]
     assert (brute.evaluated, brute.skipped, brute.errors) == (n, 0, 0)
 
@@ -99,13 +96,13 @@ def test_a_failing_rule_is_counted_and_shown_in_the_report():
     broken = report.rules["hong"]
     assert broken.errors == 2 and broken.evaluated == 0 and "ZeroDivisionError" in broken.first_error
     text = to_markdown(report, title="T")
-    assert "## 4. Luật bị bỏ qua hoặc lỗi" in text and "| `hong` | 0 | — | ZeroDivisionError: division by zero (2 lần) |" in text
+    assert "## 4. Luật bị bỏ qua hoặc lỗi" in text and "| `hong` | 0 | - | ZeroDivisionError: division by zero (2 lần) |" in text
 
 
 def test_events_that_go_back_in_time_are_counted():
     report = replay([make(0), make(10), make(5), make(20)])
     assert report.events == 4 and report.out_of_order == 1
-    assert replay([make(0), make(1), make(1), make(2)]).out_of_order == 0  # trùng mốc không phải đi ngược
+    assert replay([make(0), make(1), make(1), make(2)]).out_of_order == 0
 
 
 def test_limit_stops_early_and_progress_is_reported_periodically():
@@ -117,7 +114,7 @@ def test_limit_stops_early_and_progress_is_reported_periodically():
 
 def test_report_records_memory_and_speed_diagnostics():
     report = replay(scenario())
-    assert report.memory["accounts_in_history"] == 12 + 3  # 12 nạn nhân + alice, bob, carol
+    assert report.memory["accounts_in_history"] == 12 + 3
     assert report.memory["window_keys_at_end"] > 0 and report.events_per_second > 0 and report.latency.percentile(0.5) > 0
     assert set(report.latency.to_dict()) == {"mean_ms", "p50_ms", "p95_ms", "p99_ms", "max_ms"}
 
@@ -136,7 +133,7 @@ def test_report_serialises_to_json_and_renders_markdown(tmp_path):
         "## 6. Ví dụ", "Luật có nhiều phạm vi", "| `credential_stuffing` | ip | 3 | 0 | 0.0% |", "IP không nhãn bị khớp",
     ):
         assert expected in text, expected
-    assert "## 3." not in to_markdown(replay([make(0)]), title="T") and "## 5." not in to_markdown(replay([make(0)]), title="T")  # không nhãn, không lưu ý thì bỏ mục
+    assert "## 3." not in to_markdown(replay([make(0)]), title="T") and "## 5." not in to_markdown(replay([make(0)]), title="T")
 
     out = tmp_path / "deep" / "dir" / "report.json"
     report.save_json(out)
@@ -151,9 +148,9 @@ def test_db_adapter_replays_login_events_in_time_order_with_the_synthetic_flag_a
     user = User(username="alice", password_hash="x")
     db_session.add(user)
     db_session.commit()
-    base = datetime(2026, 9, 27, 10, 0, 0)  # SQLite trả thời gian không múi giờ; adapter coi là UTC
+    base = datetime(2026, 9, 27, 10, 0, 0)
     geo = {"country": "VN", "city": "Hanoi", "latitude": 21.03, "longitude": 105.85}
-    events = [_event(user.id, "alice", 10 * i, base, synthetic=i % 2 == 0, **geo) for i in (4, 0, 2, 1, 3)]  # chèn lộn xộn
+    events = [_event(user.id, "alice", 10 * i, base, synthetic=i % 2 == 0, **geo) for i in (4, 0, 2, 1, 3)]
     events.append(_event(None, "ghost", 100, base, ip="5.6.7.8", user_agent=None))
     db_session.add_all(events)
     db_session.commit()
@@ -167,9 +164,9 @@ def test_db_adapter_replays_login_events_in_time_order_with_the_synthetic_flag_a
 
     report = replay(db_attempts(db_session), source="db")
     assert report.events == 6 and report.out_of_order == 0 and report.labels["is_synthetic"] == 3
-    assert report.rules["brute_force"].tally.hits == 1  # lần sai thứ 5 của alice trong 40 giây
-    assert len(list(db_attempts(db_session, start=base + timedelta(seconds=25)))) == 3  # đầu mốc gồm cả
-    assert len(list(db_attempts(db_session, end=base + timedelta(seconds=20)))) == 2  # cuối mốc không gồm
+    assert report.rules["brute_force"].tally.hits == 1
+    assert len(list(db_attempts(db_session, start=base + timedelta(seconds=25)))) == 3
+    assert len(list(db_attempts(db_session, end=base + timedelta(seconds=20)))) == 2
 
 
 def test_attempt_from_event_treats_naive_timestamps_as_utc_and_keeps_aware_ones():

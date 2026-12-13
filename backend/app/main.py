@@ -14,7 +14,6 @@ logger = logging.getLogger("main")
 
 
 def _startup() -> None:
-    """Nạp threat intel và mô hình hybrid khi khởi động; lỗi chỉ ghi log và engine chạy hồ sơ dự phòng không có ML."""
     from app.detection import hybrid_runtime, model_registry
     from app.detection.rule_engine_runtime import load_threat_intel_at_startup
 
@@ -23,7 +22,7 @@ def _startup() -> None:
     try:
         model_registry.ensure_registered(db)
         hybrid_runtime.load_at_startup(db)
-    except Exception:  # noqa: BLE001 - không được chặn khởi động ứng dụng
+    except Exception:  # noqa: BLE001
         logger.exception("lỗi khi khởi tạo danh sách Tor/VPN và bộ chấm điểm")
     finally:
         db.close()

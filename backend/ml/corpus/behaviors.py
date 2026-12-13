@@ -24,8 +24,7 @@ MIN_OWN_DETECTION = 0.5
 MAX_OWN_FP = 0.01
 NEW_RULES = ("success_burst", "otp_guessing", "blocked_retry", "multi_account_success", "anonymizer_new_device")
 
-# hành vi -> (họ tấn công, tín hiệu riêng[, kho IP]). Tín hiệu: mã luật, "ml" (hybrid_cp2) hoặc "ml_geo".
-# Kho IP: chỉ tính biến thể mà lần thử độc hại đi qua kho đó.
+# hành vi -> họ tấn công, tín hiệu riêng và kho IP tuỳ chọn
 BEHAVIORS: dict[str, tuple] = {
     "Dò mật khẩu một tài khoản": (("brute_force",), ("brute_force",)),
     "Nhồi thông tin đăng nhập": (("credential_stuffing",), ("credential_stuffing",)),
@@ -39,9 +38,9 @@ BEHAVIORS: dict[str, tuple] = {
     "Bot / client kịch bản": (("bot_client",), ("bot_user_agent", "scripted_client")),
     "Thử từ nhiều quốc gia": (("country_hop",), ("country_hop",)),
     "Đăng nhập qua Tor": (("anonymizer_login",), ("tor_exit",), ("tor",)),
-    "Đăng nhập qua VPN/datacenter (một mình cố ý không cảnh báo, MR25)": (("anonymizer_login",), ("vpn_ip", "datacenter_ip"), ("vpn", "datacenter")),
-    "Đăng nhập qua VPN/datacenter bằng thiết bị lạ (MR29)": (("anonymizer_login",), ("anonymizer_new_device",), ("vpn", "datacenter")),
-    "Chiếm tài khoản qua VPS trong nước (MR29)": (("vn_vps_takeover",), ("anonymizer_new_device",)),
+    "Đăng nhập qua VPN/datacenter (một mình cố ý không cảnh báo)": (("anonymizer_login",), ("vpn_ip", "datacenter_ip"), ("vpn", "datacenter")),
+    "Đăng nhập qua VPN/datacenter bằng thiết bị lạ": (("anonymizer_login",), ("anonymizer_new_device",), ("vpn", "datacenter")),
+    "Chiếm tài khoản qua VPS trong nước": (("vn_vps_takeover",), ("anonymizer_new_device",)),
     "Di chuyển bất khả thi": (("impossible_travel",), ("impossible_travel",)),
     "Đăng nhập thành công dồn dập": (("login_burst",), ("success_burst",)),
     "Đoán mã OTP liên tục": (("otp_guessing",), ("otp_guessing",)),
@@ -58,7 +57,6 @@ def load(split: str) -> list[dict]:
 
 
 def own_action(step: dict, signals: tuple[str, ...], profile: HybridProfile) -> str:
-    """Hành động khi chỉ giữ tín hiệu riêng `signals`, cùng trọng số, ngưỡng và hành động tối thiểu."""
     hits: list[RuleHit] = [h for h in rule_hits(step) if h.rule_id in signals]
     ml = profile.ml_probability(step["ml_raw"], step["success"]) if "ml" in signals and step.get("ml_raw") is not None else None
     geo = step.get("ml_geo") if "ml_geo" in signals else None
@@ -66,7 +64,6 @@ def own_action(step: dict, signals: tuple[str, ...], profile: HybridProfile) -> 
 
 
 def full_actions(records: list[dict], profile: HybridProfile) -> list[list[str]]:
-    """Hành động của cả hệ thống: mọi luật, `hybrid_cp2` (đã trừ độ lệch miền) và `ml_geo`."""
     out = []
     for r in records:
         out.append([
@@ -89,8 +86,7 @@ def behavior_table(records: list[dict], profile: HybridProfile) -> list[dict]:
                     and (pools is None or any(s["malicious"] and s.get("pool") in pools for s in r["steps"]))]
         own_hit = [any(s["malicious"] and own_action(s, signals, profile) != "allow" for s in r["steps"]) for r in variants]
         own = sum(own_hit)
-        # biến thể đã bị khoá bởi tín hiệu khác trước khi tín hiệu riêng kịp chấm: không tính là phát hiện,
-        # cũng không tính là lọt
+        # Biến thể bị tín hiệu khác khoá trước thì không tính là phát hiện, cũng không tính là lọt
         preempted = sum(1 for r, hit in zip(variants, own_hit) if not hit and r.get("gated_malicious", 0) > 0)
         everything = sum(any(s["malicious"] and a != "allow" for s, a in zip(r["steps"], full[r["id"]])) for r in variants)
         fp = sum(own_action(s, signals, profile) != "allow" for s in benign_steps)
@@ -129,7 +125,7 @@ def main() -> None:
     rows = behavior_table(evaluation, profile)
     system = metrics(evaluation, full_actions(evaluation, profile))
     full_gate = None
-    if (FULL_GATE_DIR / "evaluation.jsonl").is_file():  # như chạy thật: mọi khoá chặn ở cửa `/login`
+    if (FULL_GATE_DIR / "evaluation.jsonl").is_file():
         realistic = load_records(FULL_GATE_DIR / "evaluation.jsonl")
         full_gate = {"system": metrics(realistic, full_actions(realistic, profile)),
                      "behaviors": {row["behavior"]: {k: row[k] for k in ("all_sources_detection", "own_detection", "preempted_by_other_signals")}
@@ -145,7 +141,7 @@ def main() -> None:
         print(f"trọng số {rule}: {e.weight:.3f} (đo trên bộ hiệu chỉnh, n = {e.n}, KTC {e.ci95[0]:.3f}–{e.ci95[1]:.3f}, {e.source})")
     print(f"{'hành vi':44s} {'riêng tín hiệu':>15s} {'mọi nguồn':>10s} {'báo nhầm riêng':>15s}  vững   họ hợp lệ bị báo nhiều nhất")
     for row in rows:
-        worst = f"{row['worst_legit_family']} {row['worst_legit_family_rate']:.1%}" if row["worst_legit_family"] else "—"
+        worst = f"{row['worst_legit_family']} {row['worst_legit_family_rate']:.1%}" if row["worst_legit_family"] else "-"
         print(f"{row['behavior'][:44]:44s} {row['own_detection']:>15.0%} {row['all_sources_detection']:>10.0%} {row['own_legit_alert_rate']:>15.2%}  "
               f"{'✓' if row['robust'] else '✗'}    {worst}")
     print(f"vững {sum(r['robust'] for r in rows)}/{len(rows)} hành vi đo được trên bộ dữ liệu; cả hệ thống: hợp lệ bị cảnh báo "

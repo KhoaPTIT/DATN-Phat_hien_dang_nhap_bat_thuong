@@ -1,5 +1,3 @@
-"""Kiểm tra thuần novelty, gán họ tấn công, ưu tiên và chống trùng lặp."""
-
 from app.detection.alert_intelligence import (
     DEDUP_WINDOW,
     GEO_FAMILY,
@@ -21,7 +19,7 @@ from ml.rba.explain import COMPONENT_LABELS
 from ml.rba.features import EventRecord, GlobalCounts, HistorySummary, InfraStats, UserHistory
 
 US = 1_000_000
-_FAR_FUTURE_US = 10**18  # mốc sau mọi sự kiện test
+_FAR_FUTURE_US = 10**18
 
 
 def _event(ts_us=0, user_id=1, ip="1.1.1.1", asn=100, country="VN", device_type="desktop", success=True) -> EventRecord:
@@ -88,8 +86,7 @@ def test_family_is_none_when_there_is_no_contribution_at_all():
 
 
 def test_every_registered_rule_maps_to_its_own_category_with_full_confidence_when_it_leads():
-    """Mọi luật đã đăng ký phải thuộc một trong các CATEGORIES hiện có."""
-    assert len(REGISTRY) == 24  # đổi số này thì cập nhật kịch bản của alert_intelligence_sim.py
+    assert len(REGISTRY) == 24
     for rule_id, spec in REGISTRY.items():
         group = "reputation" if spec.category == "Danh tiếng hạ tầng" else "rule"
         contribution = Contribution(rule_id, spec.title, 0.77, group)
@@ -99,7 +96,7 @@ def test_every_registered_rule_maps_to_its_own_category_with_full_confidence_whe
 
 
 def test_ml_component_leading_maps_to_its_own_vietnamese_label():
-    assert set(ML_COMPONENT_FAMILY) == set(COMPONENT_LABELS)  # cùng 3 thành phần của HybridMinTail
+    assert set(ML_COMPONENT_FAMILY) == set(COMPONENT_LABELS)
     for component, label in COMPONENT_LABELS.items():
         contribution = Contribution("ml", "mô hình học máy", 0.5, "ml")
         family, confidence = suggest_attack_family(_risk_result([contribution]), ml_component=component)
@@ -119,7 +116,6 @@ def test_family_comes_from_the_leading_contribution_not_a_later_one():
 
 
 def test_rule_evidence_wins_over_ml_even_when_ml_has_a_higher_weight():
-    """ML có thể có trọng số cao hơn luật do ASN/quốc gia hiếm so với RBA, nhưng họ tấn công phải theo luật."""
     contributions = [Contribution("ml", "mô hình học máy", 0.95, "ml"), Contribution("blocklist_hit", "trong blocklist", 0.5, "reputation")]
     family, confidence = suggest_attack_family(_risk_result(contributions), ml_component="bat_thuong")
     assert family == REGISTRY["blocklist_hit"].category and confidence == 0.5
@@ -132,7 +128,6 @@ def test_ml_is_used_only_when_there_is_no_rule_or_reputation_evidence_at_all():
 
 
 def test_the_geo_model_leading_suggests_the_geo_family_not_a_hybrid_cp2_component():
-    """Khi chỉ có hai mô hình, mô hình dẫn đầu quyết định; `ml_component` chỉ áp cho hybrid_cp2."""
     geo = Contribution("ml_geo", "mô hình địa lý-thời gian", 0.38, "ml")
     weaker_rba = Contribution("ml", "mô hình học máy", 0.2, "ml")
     assert suggest_attack_family(_risk_result([geo, weaker_rba]), ml_component="chiem_tai_khoan") == (GEO_FAMILY, 0.38)
@@ -151,7 +146,7 @@ def test_priority_score_scales_with_novelty_count_confidence_and_importance():
     one_fact = [NoveltyFact("country", "RU", "VN", 10)]
     three_facts = [NoveltyFact("country", "RU", "VN", 10), NoveltyFact("asn", "AS1", None, 0), NoveltyFact("device", "di động", "máy tính", 5)]
 
-    assert priority_score([], None, 1.0) == 0.0  # không bằng chứng, không novelty -> ưu tiên thấp nhất
+    assert priority_score([], None, 1.0) == 0.0
     assert priority_score([], 0.8, 1.0) == 1 * 0.8 * 1.0
     assert priority_score(one_fact, 0.8, 1.0) == 2 * 0.8 * 1.0
     assert priority_score(three_facts, 0.8, 1.0) == 4 * 0.8 * 1.0
@@ -161,7 +156,7 @@ def test_priority_score_scales_with_novelty_count_confidence_and_importance():
 def test_action_escalated_only_when_the_new_action_ranks_strictly_higher():
     assert action_escalated("alert", "step_up") is True
     assert action_escalated("alert", "lock") is True
-    assert action_escalated("lock", "alert") is False  # tụt hạng không phải leo thang
+    assert action_escalated("lock", "alert") is False
     assert action_escalated("alert", "alert") is False
     assert DEDUP_WINDOW.total_seconds() == 15 * 60
 
@@ -171,7 +166,7 @@ def test_message_keeps_top_3_reasons_adds_one_novelty_fact_and_the_suggested_fam
         Contribution("blocklist_hit", "trong blocklist", 0.9, "reputation"),
         Contribution("brute_force", "dò mật khẩu", 0.3, "rule"),
         Contribution("ml", "mô hình học máy", 0.2, "ml"),
-        Contribution("bot_user_agent", "UA bot", 0.05, "rule"),  # chỉ top-3 lý do
+        Contribution("bot_user_agent", "UA bot", 0.05, "rule"),
     ]
     message = build_alert_message(
         _risk_result(contributions), novelty_facts=[NoveltyFact("country", "RU", "VN", 41)], family="Danh tiếng hạ tầng", confidence=0.9,
@@ -192,7 +187,6 @@ def test_message_mentions_repeat_count_only_when_deduped():
 
 
 def test_message_states_score_and_action_in_vietnamese_without_double_periods():
-    """Không lộ mã hành động tiếng Anh và không có "...). (57%)"."""
     message = build_alert_message(
         _risk_result([Contribution("username_enumeration", "IP 1.2.3.4 thử 8 tên không tồn tại (ngưỡng 8).", 0.57, "rule")]),
         novelty_facts=[], family=None, confidence=None,
@@ -210,7 +204,6 @@ def _risk(score, action, contributions, overridden_by=None) -> RiskResult:
 
 
 def test_an_incident_keeps_the_peak_score_the_worst_action_and_every_piece_of_evidence():
-    """Dò mật khẩu (alert) rồi thành công sau chuỗi sai (step_up) là một sự cố liệt kê đủ bằng chứng."""
     brute = _risk(32, "alert", [Contribution("brute_force", "dò mật khẩu", 0.10, "rule"), Contribution("ml", "mô hình học máy", 0.05, "ml")], "brute_force")
     success = _risk(58, "step_up", [Contribution("success_after_failures", "thành công sau chuỗi sai", 0.0, "rule"), Contribution("ml", "mô hình học máy", 0.30, "ml")], "success_after_failures")
 
@@ -219,7 +212,7 @@ def test_an_incident_keeps_the_peak_score_the_worst_action_and_every_piece_of_ev
 
     assert (incident.score, incident.action, incident.overridden_by, incident.occurrences) == (58, "step_up", "success_after_failures", 2)
     assert [c.source for c in incident.contributions] == ["ml", "brute_force", "success_after_failures"]
-    assert dict((c.source, c.weight) for c in incident.contributions)["ml"] == 0.30  # mỗi nguồn giữ trọng số lớn nhất
+    assert dict((c.source, c.weight) for c in incident.contributions)["ml"] == 0.30
     assert incident.evidence == {"brute_force": {"fails": 5}, "success_after_failures": {"fails_before": 5}}
     assert incident.rule_id == "success_after_failures"
 
@@ -231,7 +224,7 @@ def test_a_weaker_later_attempt_never_lowers_the_action_or_steals_the_family():
     incident = Incident.start(lock, family="Danh tiếng hạ tầng", confidence=0.05, evidence={}).extend(weak, family="Đoán và dò mật khẩu", confidence=0.10, evidence={})
 
     assert (incident.action, incident.overridden_by, incident.score) == ("lock", "blocklist_hit", 70)
-    assert (incident.family, incident.confidence) == ("Danh tiếng hạ tầng", 0.05)  # họ tấn công của lần thử điểm cao nhất
+    assert (incident.family, incident.confidence) == ("Danh tiếng hạ tầng", 0.05)
     assert incident.rule_id == "blocklist_hit"
 
 
@@ -244,7 +237,7 @@ def test_an_incident_round_trips_through_the_alert_row():
                           attack_family_confidence=incident.confidence, occurrence_count=incident.occurrences)
 
     assert Incident.from_alert(row) == incident
-    assert incident.rule_id == "datacenter_ip"  # bằng chứng luật/danh tiếng mạnh nhất khi không luật nào ép
+    assert incident.rule_id == "datacenter_ip"
 
 
 def test_an_alert_from_before_mr23_still_reads_as_an_incident():
@@ -258,11 +251,10 @@ def test_an_alert_from_before_mr23_still_reads_as_an_incident():
 def test_rule_evidence_is_stored_json_safe():
     hit = RuleHit("multi_context_simultaneous", "high", "x", {"countries": ("VN", "US"), "speed": float("inf"), "seen": {"b", "a"}}, "enforce", ())
     assert evidence_of([hit]) == {"multi_context_simultaneous": {"countries": ["VN", "US"], "speed": None, "seen": ["a", "b"]}}
-    assert json_safe(list(range(50))) == list(range(20))  # danh sách dài bị cắt, cảnh báo không phải nơi lưu nhật ký
+    assert json_safe(list(range(50))) == list(range(20))
 
 
 def test_the_rule_that_forced_the_action_decides_the_family_like_it_decides_rule_id():
-    """Luật đã ép hành động quyết định họ tấn công, giống cách nó quyết định `rule_id`."""
     contributions = [Contribution("brute_force", "dò mật khẩu", 0.30, "rule"), Contribution("blocklist_hit", "blocklist", 0.05, "reputation")]
     forced = RiskResult(
         score=70, action="lock", probability=0.33, ml_probability=None, rule_probability=0.3, reputation_probability=0.05,
@@ -273,7 +265,6 @@ def test_the_rule_that_forced_the_action_decides_the_family_like_it_decides_rule
 
 
 def test_the_representative_rule_comes_from_the_decisive_attempt_not_the_heaviest_weight():
-    """Luật đại diện là luật dẫn đầu của lần thử quyết định, không phải luật có trọng số lớn nhất của các lần trước."""
     brute = _risk(32, "alert", [Contribution("brute_force", "dò mật khẩu", 0.10, "rule")], "brute_force")
     success = _risk(60, "step_up", [Contribution("ml", "mô hình học máy", 0.60, "ml"), Contribution("success_after_failures", "thành công sau chuỗi sai", 0.0, "rule")])
 
@@ -285,7 +276,6 @@ def test_the_representative_rule_comes_from_the_decisive_attempt_not_the_heavies
 
 
 def test_every_family_the_engine_can_suggest_fits_the_database_columns():
-    """Họ tấn công phải vừa cột VARCHAR(64): Postgres từ chối giá trị dài hơn, SQLite thì không kiểm."""
     from app.models import Alert, Campaign
 
     families = {GEO_FAMILY, "đăng nhập bất thường (mô hình học máy)", *CATEGORIES, *ML_COMPONENT_FAMILY.values()}

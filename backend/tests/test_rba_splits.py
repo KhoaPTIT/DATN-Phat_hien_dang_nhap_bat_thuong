@@ -1,5 +1,3 @@
-"""Chia train/val/test/late: không rò rỉ IP tấn công giữa các tập, đúng thứ tự thời gian."""
-
 import pandas as pd
 import pytest
 
@@ -10,10 +8,10 @@ def test_time_split_boundaries():
     ts = pd.Series(
         pd.to_datetime(
             [
-                "2020-02-03", "2020-07-31 23:59:59",  # train
-                "2020-08-01", "2020-08-31",  # val
-                "2020-09-01", "2020-11-30",  # test
-                "2020-12-01", "2021-02-28",  # late
+                "2020-02-03", "2020-07-31 23:59:59",
+                "2020-08-01", "2020-08-31",
+                "2020-09-01", "2020-11-30",
+                "2020-12-01", "2021-02-28",
             ],
             format="mixed",
         )
@@ -31,7 +29,7 @@ def test_time_split_rejects_inverted_cutoffs():
 def test_ip_group_is_stable_and_roughly_70_15_15():
     ips = [f"203.0.{i // 250}.{i % 250}" for i in range(20000)]
     groups = [splits.ip_group_of(ip) for ip in ips]
-    assert groups == [splits.ip_group_of(ip) for ip in ips]  # cùng IP luôn cùng nhóm
+    assert groups == [splits.ip_group_of(ip) for ip in ips]
     share = {g: groups.count(g) / len(groups) for g in ("train", "val", "test")}
     assert share["train"] == pytest.approx(0.70, abs=0.02)
     assert share["val"] == pytest.approx(0.15, abs=0.02)
@@ -56,13 +54,13 @@ def test_attack_row_is_kept_only_when_ip_group_matches_time_split():
     test_ip = _ip_in_group("test", "9.9.8")
     df = _frame(
         [
-            ("2020-03-01", train_ip, True, False),  # nhóm train, thời gian train -> giữ
-            ("2020-03-01", test_ip, True, False),  # nhóm test nhưng thời gian train -> loại
-            ("2020-10-10", test_ip, True, False),  # nhóm test, thời gian test -> giữ
-            ("2020-10-10", train_ip, True, False),  # nhóm train nhưng thời gian test -> loại
-            ("2021-02-01", test_ip, True, False),  # "late" dùng nhóm IP của test -> giữ
-            ("2021-02-01", train_ip, True, False),  # nhóm train, giai đoạn late -> loại
-            ("2020-10-10", "5.5.5.5", False, False),  # bình thường -> chỉ theo thời gian
+            ("2020-03-01", train_ip, True, False),
+            ("2020-03-01", test_ip, True, False),
+            ("2020-10-10", test_ip, True, False),
+            ("2020-10-10", train_ip, True, False),
+            ("2021-02-01", test_ip, True, False),
+            ("2021-02-01", train_ip, True, False),
+            ("2020-10-10", "5.5.5.5", False, False),
         ]
     )
     assert list(df["partition"]) == ["train", "excluded", "test", "excluded", "late", "excluded", "test"]
@@ -77,7 +75,7 @@ def test_no_attack_ip_is_shared_between_training_and_evaluation_partitions():
     rows = []
     for i in range(3000):
         ip = f"198.51.{i // 250}.{i % 250}"
-        for day in ("2020-03-15", "2020-08-15", "2020-10-15", "2021-02-10"):  # mỗi IP tấn công ở cả 4 giai đoạn
+        for day in ("2020-03-15", "2020-08-15", "2020-10-15", "2021-02-10"):
             rows.append((day, ip, True, False))
     df = _frame(rows)
     kept = df[df["partition"].isin(splits.PARTITIONS)]
@@ -86,7 +84,7 @@ def test_no_attack_ip_is_shared_between_training_and_evaluation_partitions():
     for a, b in (("train", "val"), ("train", "test"), ("val", "test"), ("train", "late"), ("val", "late")):
         assert ips[a].isdisjoint(ips[b]), f"IP tấn công trùng giữa {a} và {b}"
     assert all(len(s) > 0 for s in ips.values())
-    assert ips["late"] == ips["test"]  # cùng nhóm IP, đều chỉ để đánh giá
+    assert ips["late"] == ips["test"]
 
     bounds = {p: (kept.loc[kept["partition"] == p, "ts"].min(), kept.loc[kept["partition"] == p, "ts"].max()) for p in splits.PARTITIONS}
     assert bounds["train"][1] < bounds["val"][0] <= bounds["val"][1] < bounds["test"][0] <= bounds["test"][1] < bounds["late"][0]
@@ -97,10 +95,10 @@ def test_row_weights_restore_natural_attack_share():
     test_ip = _ip_in_group("test", "9.9.8")
     df = _frame(
         [
-            ("2020-03-01", train_ip, True, False),  # giữ 70% IP tấn công trong train nên trọng số 1/0.7
-            ("2020-10-10", test_ip, True, False),  # giữ 15% IP tấn công trong test nên trọng số 1/0.15
-            ("2020-03-01", test_ip, True, False),  # bị loại -> trọng số 1
-            ("2020-10-10", "5.5.5.5", False, False),  # bình thường -> 1
+            ("2020-03-01", train_ip, True, False),
+            ("2020-10-10", test_ip, True, False),
+            ("2020-03-01", test_ip, True, False),
+            ("2020-10-10", "5.5.5.5", False, False),
         ]
     )
     weights = splits.row_weights(df)

@@ -1,5 +1,3 @@
-"""Kiểu dữ liệu của hồ sơ hybrid risk engine: hiệu chỉnh đơn điệu, trọng số luật, ngưỡng hành động, round-trip JSON."""
-
 import json
 
 import pytest
@@ -20,7 +18,7 @@ from app.detection.hybrid.combine import noisy_or
 def test_interpolates_linearly_between_breakpoints_and_clamps_outside_the_range():
     cal = MonotonicCalibrator((0.0, 2.0, 4.0), (0.0, 0.5, 1.0))
     assert cal.probability(1.0) == pytest.approx(0.25) and cal.probability(3.0) == pytest.approx(0.75)
-    assert cal.probability(-10.0) == 0.0 and cal.probability(100.0) == 1.0  # giữ nguyên giá trị biên, không ngoại suy
+    assert cal.probability(-10.0) == 0.0 and cal.probability(100.0) == 1.0
 
 
 def test_probability_preserves_scalar_vs_array_input():
@@ -52,7 +50,7 @@ def test_calibrator_round_trips_through_json():
     restored = MonotonicCalibrator.from_dict(json.loads(json.dumps(cal.to_dict())))
     assert restored == cal
     with pytest.raises(HybridConfigError):
-        MonotonicCalibrator.from_dict({"xs": [0.0, 1.0]})  # thiếu "ys"
+        MonotonicCalibrator.from_dict({"xs": [0.0, 1.0]})
 
 
 @pytest.mark.parametrize("kwargs", [{"weight": 1.5}, {"weight": 0.2, "n": -1}, {"weight": 0.2, "ci95": (0.5, 0.1)}])
@@ -78,11 +76,10 @@ def test_rule_weights_round_trips():
     weights = RuleWeights({"brute_force": RuleWeightEntry(0.4, True, 10, (0.2, 0.6)), "blocklist_hit": RuleWeightEntry(1.0, False)}, 0.05)
     restored = RuleWeights.from_dict(json.loads(json.dumps(weights.to_dict())))
     assert restored.entries == weights.entries and restored.default_weight == weights.default_weight
-    assert RuleWeights.from_dict({}).weight_of("anything") == 0.05  # hồ sơ rỗng vẫn nạp được, dùng toàn mặc định
+    assert RuleWeights.from_dict({}).weight_of("anything") == 0.05
 
 
 def test_a_profile_from_before_mr21_with_an_override_list_still_loads():
-    """Hồ sơ cũ còn khoá `override_rule_ids` vẫn phải nạp được, khoá bị bỏ qua."""
     legacy = {"weights": {"brute_force": {"weight": 0.1, "calibrated": True, "n": 5, "ci95": None}}, "override_rule_ids": ["blocklist_hit"], "default_weight": 0.05}
     weights = RuleWeights.from_dict(legacy)
     assert weights.weight_of("brute_force") == 0.1 and "override_rule_ids" not in weights.to_dict()
@@ -115,11 +112,10 @@ def test_bands_round_trip_through_json():
     assert ActionBands.from_dict(json.loads(json.dumps(bands.to_dict()))) == bands
 
 
-RBA_BANDS = ActionBands(32, 58, 70)  # ngưỡng của rba_calibrated.json
+RBA_BANDS = ActionBands(32, 58, 70)
 
 
 def test_geo_probability_is_anchored_at_the_alert_threshold():
-    """Biên độ 0 cho đúng alert_at/100: một mình tầng 3 cảnh báo khi mô hình gắn cờ."""
     for bands in (RBA_BANDS, ActionBands(40, 65, 85)):
         assert geo_probability(0.0, 48.0, bands) == pytest.approx(bands.alert_at / 100)
         assert bands.classify(round(geo_probability(1e-4, 48.0, bands) * 100)) == "alert"
@@ -134,20 +130,19 @@ def test_geo_probability_is_monotonic_and_bounded_by_the_cap():
 
 
 def test_geo_probability_survives_extreme_margins():
-    assert geo_probability(-1e9, 48.0, RBA_BANDS) == 0.0  # không tràn số
+    assert geo_probability(-1e9, 48.0, RBA_BANDS) == 0.0
     assert geo_probability(1e9, 48.0, RBA_BANDS) == pytest.approx(geo_cap(RBA_BANDS))
 
 
 def test_the_geo_cap_means_the_geo_model_plus_one_more_alert_worthy_signal_reaches_step_up():
-    """noisy-OR(trần, alert_at) = step_up_at: một mình chỉ cảnh báo, thêm một tín hiệu đủ cảnh báo mới thành step_up."""
     cap = geo_cap(RBA_BANDS)
-    assert cap == pytest.approx(1 - 0.42 / 0.68)  # 0,382 với ngưỡng 32/58
+    assert cap == pytest.approx(1 - 0.42 / 0.68)
     assert RBA_BANDS.alert_at / 100 < cap < RBA_BANDS.step_up_at / 100
     assert noisy_or([cap, RBA_BANDS.alert_at / 100]) == pytest.approx(RBA_BANDS.step_up_at / 100)
 
 
 def test_the_geo_cap_never_falls_below_the_alert_threshold():
-    narrow = ActionBands(45, 50, 90)  # khi trần < alert_at thì giữ alert_at để tầng 3 một mình vẫn cảnh báo được
+    narrow = ActionBands(45, 50, 90)
     assert geo_cap(narrow) == pytest.approx(0.45)
     assert geo_probability(1.0, 48.0, narrow) == pytest.approx(0.45)
 

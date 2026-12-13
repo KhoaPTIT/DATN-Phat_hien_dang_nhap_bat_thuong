@@ -35,7 +35,7 @@
 .log-table {
   display: flex;
   flex-direction: column;
-  overflow: auto; /* bảng rộng cuộn ngang trong khung, không đẩy vỡ layout trang */
+  overflow: auto;
   padding: 0.5rem;
 }
 

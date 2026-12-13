@@ -1,5 +1,3 @@
-"""Đối chiếu đặc trưng trên 60.000 dòng đầu của RBA thật; tự bỏ qua nếu chưa chạy `ml.rba.etl`."""
-
 import math
 
 import duckdb
@@ -53,7 +51,6 @@ def _records(df):
 
 
 def _pick_rows(df):
-    """Dòng có lịch sử dài, có thành công và thất bại, có tài khoản không tồn tại."""
     rng = np.random.default_rng(3)
     counts = df.groupby("uid").cumcount()
     with_history = df.index[(counts >= 4) & df["uid"].notna() & (df.index >= SLICE_ROWS // 2)].to_list()
@@ -78,8 +75,8 @@ def test_sql_matches_spec_on_real_slice(con, slice_df):
         if not ok.all():
             mismatches.append(f"{name}: {int((~ok).sum())} dòng lệch (SQL={a[~ok][0]}, spec={b[~ok][0]})")
     assert not mismatches, "\n".join(mismatches)
-    assert sql["u_n_attempts"].notna().sum() >= 15  # thật sự có dòng với lịch sử user
-    assert sql["u_n_attempts"].isna().sum() >= 3  # và có dòng tài khoản không tồn tại
+    assert sql["u_n_attempts"].notna().sum() >= 15
+    assert sql["u_n_attempts"].isna().sum() >= 3
 
 
 def test_future_events_do_not_change_earlier_features_on_real_data(con):
@@ -103,5 +100,5 @@ def test_real_data_features_are_informative(con):
     df = con.execute("SELECT * FROM features").df()
     for name in ("llr_sum", "rare_asn", "ip_attempts_24h", "asn_distinct_users_24h"):
         assert df[name].nunique() > 20, f"{name} gần như hằng số trên dữ liệu thật"
-    assert df["u_fail_streak"].nunique() > 5  # đếm số nguyên nhỏ nên ít giá trị khác nhau hơn
+    assert df["u_fail_streak"].nunique() > 5
     assert not math.isnan(df["ip_fail_ratio_24h"].mean())

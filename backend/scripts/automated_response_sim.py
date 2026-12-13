@@ -12,13 +12,13 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
-from app import models  # noqa: F401 - đăng ký toàn bộ bảng vào Base.metadata trước create_all (xem alert_intelligence_sim.py)
+from app import models  # noqa: F401 - đăng ký mọi bảng vào Base.metadata trước create_all
 from app.database import Base
 from app.security import hash_password
 
 CHROME_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
 VICTIM_PASSWORD = "MatKhauNanNhan123!"
-GOOGLE_DNS = "8.8.8.8"  # ASN 15169 thật (GeoLite2-ASN.mmdb)
+GOOGLE_DNS = "8.8.8.8"
 VICTIM_OWN_IP = "203.0.113.10"
 REPORT_PATH = Path(__file__).resolve().parents[2] / "docs" / "automated-response.md"
 PAYLOAD_PATH = Path(__file__).resolve().parent.parent / "ml" / "artifacts" / "automated_response_sim.json"
@@ -29,7 +29,7 @@ class LockScenarioResult:
     victim_baseline_login_ok: bool
     attacker_login_status: int
     attacker_login_locked_field: bool
-    lock_targeted_username: bool  # True nếu BlocklistEntry mới có kind="username"
+    lock_targeted_username: bool
     victim_locked_out_after_attack: bool
     admin_sees_entry_in_list: bool
     admin_unlock_status: int
@@ -54,7 +54,6 @@ class SimReport:
 
 
 def _fresh_env():
-    """SQLite in-memory, fakeredis và mô hình hybrid thật gắn vào app qua TestClient."""
     import app.detection.pipeline as pipeline_module
     import app.detection.rate_counter as rate_counter_module
     import app.main as main_module
@@ -77,7 +76,7 @@ def _fresh_env():
         model_registry.ensure_registered(db)
         hybrid_runtime.load_at_startup(db)
         if not hybrid_runtime.get_engine().ml_available:
-            raise RuntimeError("Không nạp được mô hình hybrid_cp2 thật — script cần model thật, không dùng fallback chỉ luật.")
+            raise RuntimeError("Không nạp được mô hình hybrid_cp2 thật, script cần model thật, không dùng fallback chỉ luật.")
     finally:
         db.close()
 
@@ -90,8 +89,7 @@ def _fresh_env():
 
     fastapi_app.dependency_overrides[get_db] = _override_get_db
 
-    # Kịch bản gửi IP qua X-Forwarded-For nên bật tin header; TestClient kết nối từ "testclient"
-    # nên cần thêm vào danh sách proxy tin cậy.
+    # TestClient kết nối từ testclient nên cần thêm vào danh sách proxy tin cậy.
     from app.config import get_settings
 
     get_settings().trust_forwarded_for = True
@@ -146,14 +144,12 @@ def run_lock_scenario(client: TestClient, session_factory) -> LockScenarioResult
     baseline = client.post("/login", json={"username": "nan_nhan_that", "password": VICTIM_PASSWORD}, headers={"user-agent": CHROME_UA, "x-forwarded-for": VICTIM_OWN_IP})
     victim_baseline_login_ok = baseline.status_code == 200
 
-    # Kẻ tấn công có mật khẩu đúng nhưng đến từ ASN bị chặn: blocklist_hit ép lock.
     _add_blocklist(session_factory, kind="asn", value="15169")
     attacker = client.post("/login", json={"username": "nan_nhan_that", "password": VICTIM_PASSWORD}, headers={"user-agent": "curl/8.0", "x-forwarded-for": GOOGLE_DNS})
 
     lock_entry = _latest_blocklist_entry(session_factory)
     lock_targeted_username = lock_entry is not None and lock_entry.kind == "username" and lock_entry.value == "nan_nhan_that"
 
-    # Chủ tài khoản cũng bị khoá vì khoá áp lên tài khoản, không phải IP.
     victim_retry = client.post("/login", json={"username": "nan_nhan_that", "password": VICTIM_PASSWORD}, headers={"user-agent": CHROME_UA, "x-forwarded-for": VICTIM_OWN_IP})
     victim_locked_out_after_attack = victim_retry.status_code == 423
 
@@ -191,7 +187,6 @@ def _admin_token(client: TestClient, session_factory) -> str:
 
 
 def _force_step_up_action(monkeypatch_target) -> None:
-    """Ép hybrid risk engine trả `action="step_up"`."""
     from app.detection import hybrid_runtime
     from app.detection.hybrid import Contribution, RiskResult
 
@@ -200,7 +195,7 @@ def _force_step_up_action(monkeypatch_target) -> None:
         score=60, action="step_up", probability=0.6, ml_probability=None, rule_probability=0.6, reputation_probability=0.0,
         overridden_by=None, contributions=(Contribution(source="sim", label="ép hành động cho script minh hoạ", weight=0.6, group="rule"),),
     )
-    engine.evaluate = lambda features, hits, **kwargs: result  # noqa: ARG005 - kwargs: bands, ml, ml_geo/ml_geo_label
+    engine.evaluate = lambda features, hits, **kwargs: result  # noqa: ARG005
 
 
 def run_step_up_scenario(client: TestClient, session_factory) -> StepUpScenarioResult:
@@ -235,18 +230,18 @@ def build_payload(report: SimReport) -> dict:
 
 def render(payload: dict) -> str:
     lock, step_up = payload["lock"], payload["step_up"]
-    ok = lambda b: "✅" if b else "❌"  # noqa: E731
+    ok = lambda b: "đạt" if b else "không đạt"  # noqa: E731
 
     lines = [
-        "# Phản ứng tự động — mô phỏng toàn bộ luồng (MR16)",
+        "# Phản ứng tự động: mô phỏng toàn bộ luồng",
         "",
-        "Chạy qua HTTP thật (`TestClient`, không bỏ qua router như các script MR13-15) — mã nguồn: "
+        "Chạy qua HTTP thật (`TestClient`, không bỏ qua router như các script mô phỏng khác), mã nguồn: "
         "[`backend/scripts/automated_response_sim.py`](../backend/scripts/automated_response_sim.py). Cơ chế: "
         "[`app/detection/response_execution.py`](../backend/app/detection/response_execution.py), "
         "[`app/routers/auth.py`](../backend/app/routers/auth.py), "
         "[`app/routers/blocklist.py`](../backend/app/routers/blocklist.py).",
         "",
-        "## Kịch bản 1 — Khoá tự động (lock)",
+        "## Kịch bản 1: Khoá tự động (lock)",
         "",
         "Nạn nhân có tài khoản thật; kẻ tấn công có MẬT KHẨU ĐÚNG (rò rỉ từ nơi khác) nhưng đến từ một ASN đã biết xấu.",
         "",
@@ -255,14 +250,14 @@ def render(payload: dict) -> str:
         f"| 1. Nạn nhân đăng nhập bình thường (trước khi bị tấn công) | {ok(lock['victim_baseline_login_ok'])} thành công |",
         f"| 2. Kẻ tấn công đăng nhập ĐÚNG mật khẩu từ ASN đã bị chặn | HTTP {lock['attacker_login_status']}, `locked={lock['attacker_login_locked_field']}` {ok(lock['attacker_login_status'] == 423)} |",
         f"| 3. Mục khoá mới nhắm vào TÀI KHOẢN (không phải IP kẻ tấn công) | {ok(lock['lock_targeted_username'])} |",
-        f"| 4. ⚠️ Nạn nhân đăng nhập lại (IP RIÊNG của họ, mật khẩu đúng) | {'bị khoá theo (423)' if lock['victim_locked_out_after_attack'] else 'KHÔNG bị khoá theo'} {ok(lock['victim_locked_out_after_attack'])} |",
+        f"| 4. Nạn nhân đăng nhập lại (IP RIÊNG của họ, mật khẩu đúng) | {'bị khoá theo (423)' if lock['victim_locked_out_after_attack'] else 'KHÔNG bị khoá theo'} {ok(lock['victim_locked_out_after_attack'])} |",
         f"| 5. Admin thấy mục khoá trong `GET /blocklist` | {ok(lock['admin_sees_entry_in_list'])} |",
         f"| 6. Admin mở khoá (`DELETE /blocklist/{{id}}`) | HTTP {lock['admin_unlock_status']} {ok(lock['admin_unlock_status'] == 204)} |",
         f"| 7. Nạn nhân đăng nhập lại SAU khi admin mở khoá | {ok(lock['victim_login_after_unlock_ok'])} thành công |",
         "",
-        "## Kịch bản 2 — Xác thực thêm (step_up / OTP giả lập)",
+        "## Kịch bản 2: Xác thực thêm (step_up / OTP giả lập)",
         "",
-        "Không có luật GHI ĐÈ nào ra `step_up` như `blocklist_hit` ra `lock` — ép thẳng qua `hybrid_runtime` (kỹ thuật "
+        "Không có luật GHI ĐÈ nào ra `step_up` như `blocklist_hit` ra `lock`, ép thẳng qua `hybrid_runtime` (kỹ thuật "
         "`_spy_on_evaluate` đã dùng ở `tests/test_pipeline_mr15.py`), xem docstring script.",
         "",
         "| Bước | Kết quả |",
@@ -274,46 +269,46 @@ def render(payload: dict) -> str:
         "",
         "## Diễn giải",
         "",
-        "- **Phát hiện đáng chú ý (bước 4, kịch bản 1)**: khoá tự động MR16 khoá TÀI KHOẢN khi tài khoản có thật "
-        "(`lock_kind_and_value`, `app/detection/response_execution.py`) — nghĩa là SAU một lần bị dò trúng mật khẩu từ "
+        "- **Phát hiện đáng chú ý (bước 4, kịch bản 1)**: khoá tự động khoá TÀI KHOẢN khi tài khoản có thật "
+        "(`lock_kind_and_value`, `app/detection/response_execution.py`), nghĩa là SAU một lần bị dò trúng mật khẩu từ "
         "hạ tầng khả nghi, chính CHỦ tài khoản cũng không đăng nhập được (từ BẤT KỲ IP nào, kể cả IP quen thuộc của họ) "
         "cho tới khi admin mở khoá hoặc hết `LOCK_TTL` (30 phút). Đây là đánh đổi AN TOÀN > TIỆN LỢI có chủ đích (nếu "
-        "mật khẩu đã lộ, phải ngăn TẤT CẢ các lần đăng nhập cho tới khi xác minh qua kênh khác) — nhưng là một CHI PHÍ "
+        "mật khẩu đã lộ, phải ngăn TẤT CẢ các lần đăng nhập cho tới khi xác minh qua kênh khác), nhưng là một CHI PHÍ "
         "thật cho người dùng hợp lệ, không phải tác dụng phụ nên bỏ qua.",
         "- Precheck (`app/routers/auth.py`) không tra ASN (đắt) nên bước 2 CHỈ bị bắt SAU khi mật khẩu đã được xác thực "
-        "và pipeline chấm điểm xong — khác bước 4 (bị bắt NGAY ở precheck, vì lần này là khoá THEO TÊN TÀI KHOẢN, "
-        "loại precheck CÓ kiểm) — cả hai đường đều đúng, chỉ khác chỗ chặn.",
+        "và pipeline chấm điểm xong, khác bước 4 (bị bắt NGAY ở precheck, vì lần này là khoá THEO TÊN TÀI KHOẢN, "
+        "loại precheck CÓ kiểm), cả hai đường đều đúng, chỉ khác chỗ chặn.",
         "- `step_up` không có \"cửa\" xác định nào để tái lập tự nhiên qua toàn bộ rule engine + mô hình thật một cách "
-        "đáng tin cậy (phụ thuộc hiệu chỉnh `ActionBands`, xem `docs/hybrid-risk-engine.md`) — ép thẳng qua "
+        "đáng tin cậy (phụ thuộc hiệu chỉnh `ActionBands`, xem `docs/hybrid-risk-engine.md`), ép thẳng qua "
         "`hybrid_runtime` LÀ kỹ thuật kiểm thử chính thống, không phải né tránh (cùng cách `tests/test_pipeline_mr15.py` "
         "đã làm cho một vấn đề tương tự).",
         "",
         "## Giới hạn",
         "",
-        "- Cả hai kịch bản chạy 1 lần, minh hoạ CƠ CHẾ — không phải khảo sát thống kê trên diện rộng.",
-        "- DB SQLite in-memory + fakeredis (không phải Postgres/Redis dev thật) — số đo ĐỘ TRỄ (khác script này) nằm ở "
+        "- Cả hai kịch bản chạy 1 lần, minh hoạ CƠ CHẾ, không phải khảo sát thống kê trên diện rộng.",
+        "- DB SQLite in-memory + fakeredis (không phải Postgres/Redis dev thật), số đo ĐỘ TRỄ (khác script này) nằm ở "
         "mục riêng bên dưới, đo qua HTTP thật.",
-        "- Kịch bản `step_up` dùng hành động ÉP CỨNG, không phải điểm số tự nhiên — không nói lên được NGƯỠNG thật sự "
+        "- Kịch bản `step_up` dùng hành động ÉP CỨNG, không phải điểm số tự nhiên, không nói lên được NGƯỠNG thật sự "
         "dễ/khó đạt step_up thế nào trong dữ liệu thật (đó là câu hỏi của hiệu chỉnh `ActionBands`, đã bàn ở "
-        "`docs/hybrid-risk-engine.md`, không phải của MR16).",
-        "- Chưa mô phỏng OTP hết hạn / quá số lần thử sai / challenge bị dùng lại — các nhánh đó đã có test đơn vị đầy đủ "
+        "`docs/hybrid-risk-engine.md`).",
+        "- Chưa mô phỏng OTP hết hạn / quá số lần thử sai / challenge bị dùng lại, các nhánh đó đã có test đơn vị đầy đủ "
         "ở `backend/tests/test_auth_mr16.py`, không lặp lại ở đây (script này minh hoạ LUỒNG, không thay thế bộ test).",
         "",
-        "## Độ trễ (đo riêng, HTTP thật, Postgres dev thật — `scripts/benchmark_login.py`)",
+        "## Độ trễ (đo riêng, HTTP thật, Postgres dev thật: `scripts/benchmark_login.py`)",
         "",
-        "30 request TUẦN TỰ mỗi kịch bản, cùng máy, cùng phiên đo (để so sánh công bằng — số tuyệt đối cao hơn baseline "
-        "MR12 vì máy đang chạy nhiều tiến trình khác lúc đo, không phải vì MR16; xem cột chênh lệch để tách hai hiệu ứng):",
+        "30 request TUẦN TỰ mỗi kịch bản, cùng máy, cùng phiên đo (để so sánh công bằng, số tuyệt đối cao hơn baseline "
+        "đo trước đó vì máy đang chạy nhiều tiến trình khác lúc đo, không phải vì thay đổi đang đánh giá; xem cột chênh lệch để tách hai hiệu ứng):",
         "",
         "| Kịch bản | min | median | p95 | max |",
         "|---|---|---|---|---|",
-        "| Sai mật khẩu (nền, KHÔNG đổi từ MR12) | 347,8 ms | 596,0 ms | 1.193,4 ms | 2.366,9 ms |",
-        "| Đúng mật khẩu (MỚI — chờ đồng bộ kết quả chấm điểm) | 641,8 ms | 735,6 ms | 793,9 ms | 2.730,1 ms |",
+        "| Sai mật khẩu (nền, không đổi) | 347,8 ms | 596,0 ms | 1.193,4 ms | 2.366,9 ms |",
+        "| Đúng mật khẩu (MỚI, chờ đồng bộ kết quả chấm điểm) | 641,8 ms | 735,6 ms | 793,9 ms | 2.730,1 ms |",
         "| **Chênh lệch (median)** | | **+139,6 ms** | | |",
         "",
-        "Chênh lệch trung vị (~140 ms) khớp cùng bậc độ lớn với chi phí pipeline TRONG TIẾN TRÌNH đã đo ở MR12 "
-        "(`docs/realtime-integration.md` mục 3.1: mean 28,1 ms, **p99 134,2 ms**) — phần lớn khác biệt TUYỆT ĐỐI giữa "
-        "hai lần đo (735 ms hôm nay so với 280 ms ở MR12) đến từ MÔI TRƯỜNG đo (máy dev đang chạy nhiều tiến trình khác "
-        "khi đo MR16), KHÔNG PHẢI từ thay đổi của MR16 — đo cả hai đường trong CÙNG một phiên (bảng trên) mới là số "
+        "Chênh lệch trung vị (~140 ms) khớp cùng bậc độ lớn với chi phí pipeline TRONG TIẾN TRÌNH đã đo ở `docs/architecture-history.md#tich-hop` "
+        "(`docs/architecture-history.md#tich-hop` mục 3.1: mean 28,1 ms, **p99 134,2 ms**), phần lớn khác biệt TUYỆT ĐỐI giữa "
+        "hai lần đo (735 ms hôm nay so với 280 ms ở lần đo trước) đến từ MÔI TRƯỜNG đo (máy dev đang chạy nhiều tiến trình khác "
+        "khi đo), không phải từ thay đổi đang đánh giá, đo cả hai đường trong CÙNG một phiên (bảng trên) mới là số "
         "đáng tin để đánh giá chi phí thật của việc chuyển sang chờ đồng bộ.",
         "",
     ]

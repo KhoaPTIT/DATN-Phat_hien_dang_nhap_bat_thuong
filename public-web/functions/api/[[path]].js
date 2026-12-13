@@ -4,7 +4,8 @@ export async function onRequest(context) {
 
     const allowed = [
         "/api/login",
-        "/api/login/verify-otp", "/api/login/resend-otp"
+        "/api/login/verify-otp", "/api/login/resend-otp",
+        "/api/login/session", "/api/logout"
     ];
 
     if (!allowed.includes(url.pathname)) {

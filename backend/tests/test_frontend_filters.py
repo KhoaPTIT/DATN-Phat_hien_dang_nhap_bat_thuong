@@ -1,5 +1,3 @@
-"""Danh sách "Loại tấn công" ở frontend phải trùng từng chữ với tên backend ghi vào alerts.attack_family."""
-
 import re
 from pathlib import Path
 

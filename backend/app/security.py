@@ -1,7 +1,4 @@
-"""Hash mật khẩu (bcrypt) và JWT cho admin/WebSocket.
-
-Bcrypt vẫn chạy khi tài khoản không tồn tại để thời gian phản hồi không lộ tài khoản có thật.
-"""
+"""Băm mật khẩu và JWT; bcrypt vẫn chạy khi tài khoản không tồn tại để thời gian phản hồi không lộ tài khoản."""
 
 from __future__ import annotations
 
@@ -12,7 +9,6 @@ import jwt
 
 from app.config import get_settings
 
-# Hash giả cùng độ khó 12 với `bcrypt.gensalt()`.
 _DUMMY_PASSWORD_HASH = b"$2b$12$N7owFpQ4KuzexMdqeW9.H.f4636MPSE8mJFxADutJWKPITzvWKC9u"
 
 
@@ -25,7 +21,6 @@ def verify_password(password: str, password_hash: str) -> bool:
 
 
 def check_password(password: str, password_hash: str | None) -> bool:
-    """Như `verify_password`; `password_hash=None` vẫn tốn đúng một lần bcrypt rồi trả False."""
     if password_hash is None:
         bcrypt.checkpw(password.encode("utf-8"), _DUMMY_PASSWORD_HASH)
         return False
@@ -46,7 +41,6 @@ def create_admin_access_token(admin_id: int, username: str) -> str:
 
 
 def decode_admin_access_token(token: str) -> dict | None:
-    """Payload nếu token hợp lệ và role=admin, ngược lại None. Không raise để dùng chung cho HTTP và WebSocket."""
     settings = get_settings()
     try:
         payload = jwt.decode(token, settings.jwt_secret_key, algorithms=[settings.jwt_algorithm], options={"require": ["exp", "iat", "sub"]})
@@ -54,5 +48,31 @@ def decode_admin_access_token(token: str) -> dict | None:
         return None
 
     if payload.get("role") != "admin":
+        return None
+    return payload
+
+
+def create_user_session_token(user_id: int, username: str, login_event_id: int) -> str:
+    settings = get_settings()
+    now = datetime.now(timezone.utc)
+    payload = {
+        "sub": str(user_id),
+        "username": username,
+        "role": "user",
+        "sid": login_event_id,
+        "iat": now,
+        "exp": now + timedelta(minutes=settings.jwt_expire_minutes),
+    }
+    return jwt.encode(payload, settings.jwt_secret_key, algorithm=settings.jwt_algorithm)
+
+
+def decode_user_session_token(token: str) -> dict | None:
+    settings = get_settings()
+    try:
+        payload = jwt.decode(token, settings.jwt_secret_key, algorithms=[settings.jwt_algorithm], options={"require": ["exp", "iat", "sub", "sid"]})
+    except jwt.PyJWTError:
+        return None
+    # Token quản trị không được dùng làm phiên người dùng và ngược lại.
+    if payload.get("role") != "user" or not isinstance(payload.get("sid"), int) or not str(payload.get("sub", "")).isdigit():
         return None
     return payload

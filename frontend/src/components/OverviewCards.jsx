@@ -2,7 +2,7 @@ import "./OverviewCards.css";
 
 import { ACTION_COLORS } from "../services/risk";
 
-// Hàng thẻ số đầu dashboard. `key` theo giá trị để con số nháy lại khi thay đổi.
+// key theo giá trị để con số nháy lại khi thay đổi.
 function Card({ label, value, note, color }) {
   return (
     <div className="overview-card" style={color ? { borderTopColor: color } : undefined}>

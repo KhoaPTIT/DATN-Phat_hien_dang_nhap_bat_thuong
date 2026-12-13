@@ -1,5 +1,3 @@
-"""Tính lại baseline cho mọi tài khoản từ login_events, dùng khi dữ liệu được nạp thẳng vào DB không qua /login."""
-
 from __future__ import annotations
 
 from app.database import SessionLocal

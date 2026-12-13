@@ -1,7 +1,3 @@
-"""Lịch sử tổng hợp do DB đếm phải giống cách nạp toàn bộ lịch sử rồi đếm trong Python, so từng lần đăng nhập
-trên dữ liệu ngẫu nhiên có seed cố định.
-"""
-
 import math
 import random
 from collections import Counter
@@ -28,11 +24,7 @@ from ml.rba.features import FEATURE_NAMES, compute_features_spec, features_from_
 BASE = datetime(2026, 3, 1, tzinfo=timezone.utc)
 
 
-# cài đặt tham chiếu
-
-
 def _old_account_history(db, user_id, before):
-    """Cài đặt tham chiếu: nạp mọi dòng của tài khoản rồi duyệt trong Python (kèm IP quen)."""
     rows = db.execute(
         select(LoginEvent.created_at, LoginEvent.latitude, LoginEvent.longitude, LoginEvent.success, LoginEvent.country, LoginEvent.user_agent, LoginEvent.ip_address)
         .where(LoginEvent.user_id == user_id, LoginEvent.created_at < before)
@@ -58,7 +50,6 @@ def _old_account_history(db, user_id, before):
 
 
 def _old_novelty(event, user_events):
-    """Cài đặt tham chiếu của novelty: đếm trên danh sách sự kiện thành công theo thời gian."""
     successes = [e for e in (user_events or []) if e.success]
     if not successes:
         return []
@@ -81,14 +72,13 @@ def _same(a: float, b: float) -> bool:
 
 @pytest.fixture()
 def history(db_session):
-    """~260 lần thử của 4 tài khoản và tên không tồn tại trong 12 ngày, có đợt dồn dập và thuộc tính thiếu."""
     rng = random.Random(20)
     users = [User(username=f"user{i}", password_hash="x") for i in range(4)]
     db_session.add_all(users)
     db_session.flush()
 
     offsets_ms = set(rng.sample(range(12 * 86_400_000), 160))
-    for _ in range(5):  # đợt dồn dập: 20 lần thử trong 30 phút
+    for _ in range(5):
         anchor = rng.randrange(12 * 86_400_000 - 1_800_000)
         offsets_ms.update(anchor + rng.randrange(1_800_000) for _ in range(20))
 
@@ -99,7 +89,7 @@ def history(db_session):
     browsers = ["Chrome 120.0", "Chrome 121.0.1", "Firefox 115", "Chrome Mobile 46.0.2490", None]
     systems = ["Windows 10", "Windows 11", "Mac OS X 14.1", "iOS 17", None]
     devices = ["desktop", "desktop", "mobile", "tablet", "unknown", None]
-    for ms in sorted(offsets_ms):  # cách nhau từng mili-giây để "lần gần nhất" không mơ hồ
+    for ms in sorted(offsets_ms):
         user = rng.choice([*users, None])
         located = rng.random() < 0.7
         db_session.add(
@@ -129,7 +119,6 @@ def test_every_rba_feature_equals_the_spec_for_every_login(db_session, history):
         checked["same_family_new_version"] += spec["new_browser"] == 1.0 and spec["new_browser_family"] == 0.0
         checked["known_ip"] += spec["new_ip"] == 0.0
         checked["unknown_user"] += math.isnan(spec["u_n_attempts"])
-    # Mỗi tình huống phải xuất hiện vài lần để test không "qua" chỉ vì dữ liệu không chạm nhánh.
     assert min(checked.values()) >= 5, checked
 
 
@@ -159,8 +148,6 @@ def test_alert_novelty_equals_the_old_list_based_count(db_session, history):
 
 
 class _StatementLog:
-    """Ghi lại mọi câu SQL gửi tới DB trong khối `with`."""
-
     def __init__(self, db):
         self.bind, self.statements = db.get_bind(), []
 
@@ -176,7 +163,6 @@ class _StatementLog:
 
 
 def test_snapshot_lets_the_db_count_instead_of_loading_the_history(db_session):
-    """500 lần thử cũ + 3 lần gần đây: đúng 2 câu truy vấn, không phụ thuộc độ dài lịch sử."""
     user = User(username="heavy", password_hash="x")
     db_session.add(user)
     db_session.flush()
@@ -192,14 +178,13 @@ def test_snapshot_lets_the_db_count_instead_of_loading_the_history(db_session):
 
     assert len(log.statements) == 2
     assert snapshot.n_attempts == 503 and snapshot.n_success == 400
-    assert snapshot.attempts_after_last_success == 3  # 3 lần thất bại gần đây sau lần thành công cuối
+    assert snapshot.attempts_after_last_success == 3
     assert (snapshot.attempts_1h, snapshot.attempts_24h, snapshot.fails_24h, snapshot.distinct_countries_7d) == (1, 2, 2, 1)
-    assert (snapshot.last_latitude, snapshot.last_longitude) == (40.7, -74.0)  # lần thử gần nhất (30 phút trước)
+    assert (snapshot.last_latitude, snapshot.last_longitude) == (40.7, -74.0)
     assert len(snapshot.success_groups) == 1 and snapshot.success_groups[0].count == 400
 
 
 def test_infra_stats_cost_does_not_grow_with_an_attack_from_the_same_ip(db_session):
-    """2.000 lần thử từ một IP trong 24 giờ vẫn chỉ cần một câu truy vấn trả một dòng."""
     from app.detection.login_context import fetch_ip_stats
 
     now = BASE + timedelta(days=1)

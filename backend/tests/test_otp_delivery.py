@@ -1,8 +1,3 @@
-"""Gửi OTP qua SMTP và các bảo đảm an toàn của bước xác thực thêm.
-
-Không test nào gửi email thật: `smtplib.SMTP` được thay bằng `FakeSMTP`.
-"""
-
 from __future__ import annotations
 
 import logging
@@ -28,8 +23,6 @@ SMTP_SECRET = "abcd efgh ijkl mnop"
 
 
 class FakeSMTP:
-    """Thay `smtplib.SMTP`: ghi lại các bước và thư, có thể giả lập lỗi kết nối/đăng nhập."""
-
     sent: list = []
     calls: list = []
     fail_with: BaseException | None = None
@@ -75,7 +68,6 @@ def _smtp_settings(**overrides) -> Settings:
 
 @pytest.fixture()
 def smtp_mode(monkeypatch):
-    """Bật chế độ smtp và thay smtplib.SMTP bằng FakeSMTP; trả hàm đổi cấu hình giữa chừng."""
     FakeSMTP.sent, FakeSMTP.calls, FakeSMTP.fail_with, FakeSMTP.delay = [], [], None, 0.0
     monkeypatch.setattr("smtplib.SMTP", FakeSMTP)
 
@@ -123,7 +115,6 @@ def _code_in(message) -> str:
 
 
 def _age_challenges(db_session, seconds):
-    """Lùi thời điểm phát mọi mã về quá khứ để thử thời gian chờ gửi lại."""
     for challenge in db_session.query(OtpChallenge).all():
         challenge.created_at = challenge.created_at - timedelta(seconds=seconds)
     db_session.commit()
@@ -162,7 +153,6 @@ def test_an_anomalous_login_sends_the_otp_by_email_and_never_returns_or_logs_it(
     assert body["otp_sent_to"] == mask_email(DEMO_INBOX) == "de***x@example.com"
     assert DEMO_INBOX not in response.text
 
-    # smtp.gmail.com:587 + STARTTLS, App Password đã bỏ dấu cách.
     assert len(FakeSMTP.sent) == 1
     assert ("connect", "smtp.gmail.com", 587, 5) in FakeSMTP.calls and ("starttls",) in FakeSMTP.calls
     assert ("login", "sender@example.com", SMTP_SECRET.replace(" ", "")) in FakeSMTP.calls
@@ -170,8 +160,8 @@ def test_an_anomalous_login_sends_the_otp_by_email_and_never_returns_or_logs_it(
     assert message["To"] == DEMO_INBOX and message["Subject"] == EMAIL_SUBJECT
     code = _code_in(message)
 
-    assert code not in response.text  # không có trong response
-    assert code not in caplog.text and SMTP_SECRET.replace(" ", "") not in caplog.text  # không có trong log
+    assert code not in response.text
+    assert code not in caplog.text and SMTP_SECRET.replace(" ", "") not in caplog.text
     audit = db_session.query(AuditLog).filter(AuditLog.action == "otp_sent").one()
     assert code not in str(audit.detail) and audit.detail["to"] == body["otp_sent_to"]
     challenge = db_session.query(OtpChallenge).one()
@@ -204,7 +194,7 @@ def test_a_wrong_code_is_rejected_and_attempts_are_limited(client, db_session, s
     for _ in range(OTP_MAX_ATTEMPTS):
         assert _verify(client, body, wrong).json()["success"] is False
 
-    assert _verify(client, body, code).json()["success"] is False  # hết lượt: mã đúng cũng không dùng được
+    assert _verify(client, body, code).json()["success"] is False
 
 
 def test_an_expired_code_is_rejected(client, db_session, smtp_mode, monkeypatch):
@@ -228,7 +218,6 @@ def test_a_challenge_cannot_be_used_without_the_session_token_of_the_login_that_
     forged = {**body, "challenge_token": "0" * 64}
     assert _verify(client, forged, code).json()["success"] is False
     assert _resend(client, forged).json()["success"] is False
-    # Token sai không tiêu lượt đoán, nếu không người ngoài có thể dò challenge_id để khoá tài khoản khác.
     assert db_session.query(OtpChallenge).one().attempts == 0
     assert _verify(client, body, code).json()["success"] is True
 
@@ -241,9 +230,9 @@ def test_logging_in_again_does_not_skip_the_otp_and_invalidates_the_previous_cod
 
     second = _login(client).json()
 
-    assert second["success"] is False and second["step_up_required"] is True  # vẫn phải OTP, không được cho vào
+    assert second["success"] is False and second["step_up_required"] is True
     assert len(FakeSMTP.sent) == 2
-    assert _verify(client, first, first_code).json()["success"] is False  # mã cũ hết hiệu lực khi phát mã mới
+    assert _verify(client, first, first_code).json()["success"] is False
     assert db_session.query(LoginEvent).filter(LoginEvent.authenticated.is_(True)).count() == 0
     assert _verify(client, second, _code_in(FakeSMTP.sent[1])).json()["success"] is True
 
@@ -267,9 +256,9 @@ def test_resend_is_throttled_then_issues_a_new_code_and_retires_the_old_one(clie
     assert len(FakeSMTP.sent) == 2 and FakeSMTP.sent[1]["To"] == DEMO_INBOX
     new_code = _code_in(FakeSMTP.sent[1])
     assert _verify(client, body, old_code).json()["success"] is False
-    assert _resend(client, body).json()["success"] is False  # phiên cũ đã bị thay thế, không gửi lại từ đó được nữa
+    assert _resend(client, body).json()["success"] is False
     assert _verify(client, new_body, new_code).json()["success"] is True
-    assert _resend(client, new_body).json()["success"] is False  # đã xác thực xong, không gửi lại nữa
+    assert _resend(client, new_body).json()["success"] is False
 
 
 def test_sending_is_capped_per_account_even_by_logging_in_again(client, db_session, smtp_mode, monkeypatch):
@@ -312,14 +301,13 @@ def test_an_smtp_failure_is_reported_and_never_falls_back_to_mock_or_lets_the_lo
     assert body["success"] is False and body["step_up_required"] is True
     assert body["otp_delivery_failed"] is True and body["demo_otp_code"] is None
     assert "Không gửi được mã xác thực" in body["message"]
-    assert "535" not in response.text and "Password" not in response.text  # không lộ phản hồi của máy chủ SMTP
+    assert "535" not in response.text and "Password" not in response.text
     assert SMTP_SECRET.replace(" ", "") not in caplog.text
     assert db_session.query(AuditLog).filter(AuditLog.action == "otp_delivery_failed").count() == 1
     assert db_session.query(LoginEvent).filter(LoginEvent.authenticated.is_(True)).count() == 0
     for guess in ("000000", "123456"):
         assert _verify(client, body, guess).json()["success"] is False
 
-    # SMTP hoạt động lại thì gửi lại mã được.
     FakeSMTP.fail_with = None
     _age_challenges(db_session, 61)
     resent = _resend(client, body).json()
@@ -331,7 +319,7 @@ def test_a_hanging_smtp_server_does_not_hang_the_login(client, db_session, smtp_
     _force_action(monkeypatch, "step_up")
     monkeypatch.setattr("app.routers.auth.delivery_deadline", lambda: 0.2)
     FakeSMTP.delay = 1.5
-    FakeSMTP.fail_with = TimeoutError("treo")  # luồng gửi còn chạy sau hạn chờ: không để nó ghi thư sang test sau
+    FakeSMTP.fail_with = TimeoutError("treo")
 
     started = time.monotonic()
     body = _login(client).json()

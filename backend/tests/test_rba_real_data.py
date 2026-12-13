@@ -1,5 +1,3 @@
-"""Bất biến trên mẫu RBA thật; tự bỏ qua nếu chưa chạy `ml.rba.etl` và `ml.rba.sample`."""
-
 import pyarrow.parquet as pq
 import pytest
 
@@ -45,7 +43,7 @@ def test_all_141_ato_rows_are_holdout_only_and_38_are_in_the_future_test_window(
     ato = df[df["is_ato"]]
     assert len(ato) == 141 and ato["user_id"].nunique() == 138
     assert set(ato["partition"]) == {splits.ATO}
-    assert (ato["ts"] >= splits.VAL_END).sum() == 38  # ATO "tương lai" so với train/val
+    assert (ato["ts"] >= splits.VAL_END).sum() == 38
 
 
 def test_users_keep_their_complete_history_and_giants_are_excluded(df):
@@ -58,4 +56,4 @@ def test_weights_restore_a_realistic_attack_share(df):
     test = df[df["partition"] == "test"]
     raw_share = test["is_attack_ip"].mean()
     weighted_share = (test["weight"] * test["is_attack_ip"]).sum() / test["weight"].sum()
-    assert weighted_share > 3 * raw_share  # giữ 15% IP tấn công nên trọng số ~6,7
+    assert weighted_share > 3 * raw_share

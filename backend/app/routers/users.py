@@ -1,5 +1,3 @@
-"""Hồ sơ rủi ro của một tài khoản: lần đăng nhập gần đây, cảnh báo, thiết bị, quốc gia quen và ngưỡng riêng."""
-
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
@@ -27,7 +25,6 @@ def get_user_profile(user_id: int, db: Session = Depends(get_db), _admin: dict =
     known_devices = db.query(KnownDevice).filter(KnownDevice.user_id == user_id).order_by(KnownDevice.last_seen_at.desc()).all()
     known_locations = db.query(KnownLocation).filter(KnownLocation.user_id == user_id).order_by(KnownLocation.last_seen_at.desc()).all()
     risk_profile = db.get(UserRiskProfile, user_id)
-    # Ngưỡng nhóm cộng phần nới từ phản hồi "báo nhầm" nếu có.
     bands = hybrid_runtime.get_engine().profile.bands
     if risk_profile is not None:
         bands = apply_delta(bands, risk_profile.threshold_delta)

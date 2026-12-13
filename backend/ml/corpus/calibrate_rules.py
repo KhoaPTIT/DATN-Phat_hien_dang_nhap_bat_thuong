@@ -1,6 +1,6 @@
 """Hiệu chỉnh lại trọng số luật trên bộ dữ liệu hiệu chỉnh và báo số trên bộ đánh giá.
 
-Trọng số là P(tấn công | luật khớp) quy về tỉ lệ tấn công của RBA. Chi tiết: docs/rule-recalibration.md.
+Trọng số là P(tấn công | luật khớp) quy về tỉ lệ tấn công của RBA. Chi tiết: docs/calibration.md#trong-so-luat.
 """
 
 from __future__ import annotations
@@ -19,21 +19,17 @@ from app.detection.hybrid.combine import REPUTATION_CATEGORY
 
 CORPUS_DIR = Path(__file__).resolve().parents[1] / "artifacts" / "corpus"
 PROFILE_PATH = Path(__file__).resolve().parents[2] / "app" / "detection" / "hybrid" / "profiles" / "rba_calibrated.json"
-# Tỉ lệ lần thử từ IP tấn công (trọng số dân số) ở val RBA, bỏ warm-up, cùng khung với
-# `hybrid_calibrate.calibrate_rule_weights`.
 RBA_ATTACK_PRIOR = 0.0840
 RBA_VALID = ("brute_force", "credential_stuffing", "password_spray_slow", "dormant_account_login", "rare_network_login")
-# `anonymizer_new_device` chỉ giữ mức của IP: phần "thiết bị mới" đã nằm trong nhóm mô hình, cộng thêm là đếm trùng.
-# Hành động của luật đến từ `min_action="step_up"`.
+# anonymizer_new_device chỉ giữ mức của IP vì phần thiết bị mới đã nằm trong nhóm mô hình.
 CONTEXT_ONLY = ("datacenter_ip", "vpn_ip", "anonymizer_new_device")
 MR21_MIN_ACTIONS = {"brute_force": "alert", "credential_stuffing": "alert", "impossible_travel": "alert", "success_after_failures": "step_up", "blocklist_hit": "lock"}
-MIN_HITS = 20  # dưới mức này không đủ để đo, giữ trọng số cũ
+MIN_HITS = 20  # Dưới mức này không đủ để đo, giữ trọng số cũ
 N_BOOT = 500
 REPORT_PATH = CORPUS_DIR / "mr25_report.json"
 
 
 def rule_hits(step: dict) -> list[RuleHit]:
-    """Luật đã khớp của một lần thử như `combine_risk` nhận; bản ghi dạng `[luật, shadow]` hoặc `[luật, shadow, forces]`."""
     return [
         RuleHit(h[0], "medium", "", {}, "shadow" if h[1] else "enforce", (), bool(h[2]) if len(h) > 2 else True)
         for h in step.get("hits", [])
@@ -41,14 +37,12 @@ def rule_hits(step: dict) -> list[RuleHit]:
 
 
 def load_records(path: Path) -> list[dict]:
-    """Bản ghi của một lần chạy, chỉ giữ lần thử được chấm (`ml.corpus.run.scored`)."""
     from ml.corpus.run import scored
 
     with path.open(encoding="utf-8") as f:
         records = [json.loads(line) for line in f]
     for r in records:
-        # lần thử độc hại bị cửa `/login` từ chối do khoá hệ thống tạo trong biến thể: kẻ tấn công đã bị chặn
-        # bởi tín hiệu khác
+        # Lần thử độc hại bị khoá do tín hiệu khác trong biến thể thì kẻ tấn công đã bị chặn
         r["gated_malicious"] = sum(1 for s in r["steps"] if s.get("gated") and s["malicious"] and s.get("gate") != "setup")
         r["steps"] = [s for s in r["steps"] if scored(s)]
     return records
@@ -59,7 +53,6 @@ def load(split: str) -> list[dict]:
 
 
 def _counts(records: list[dict]) -> dict[str, list[int]]:
-    """rule -> [khớp trên độc hại, số độc hại, khớp trên hợp lệ, số hợp lệ]."""
     n_mal = sum(s["malicious"] for r in records for s in r["steps"])
     n_ben = sum(not s["malicious"] for r in records for s in r["steps"])
     out = {rule: [0, n_mal, 0, n_ben] for rule in REGISTRY}
@@ -76,12 +69,11 @@ def posterior_weight(k_mal: int, n_mal: int, k_ben: int, n_ben: int, prior: floa
 
 
 def caps(bands: ActionBands) -> tuple[float, float]:
-    """(trần chung, trần `CONTEXT_ONLY`): trọng số lớn nhất mà một mình vẫn dưới `step_up` / dưới `alert`."""
+    """Trần là trọng số lớn nhất mà một mình vẫn dưới step_up hoặc dưới alert."""
     return (bands.step_up_at - 1) / 100, (bands.alert_at - 1) / 100
 
 
 def calibrate(records: list[dict], bands: ActionBands, *, n_boot: int = N_BOOT, seed: int = 0) -> dict[str, RuleWeightEntry]:
-    """Trọng số mới đã chặn trần; khoảng tin cậy là của số đo, chưa chặn."""
     general_cap, context_cap = caps(bands)
     counts = _counts(records)
     by_kind = defaultdict(list)
@@ -106,12 +98,10 @@ def calibrate(records: list[dict], bands: ActionBands, *, n_boot: int = N_BOOT, 
 
 
 def registry_with(min_actions: dict[str, str | None]) -> dict:
-    """Sổ đăng ký với mức tối thiểu đúng như `min_actions`, để phát lại cấu hình cũ không lẫn mức thêm sau này."""
     return {rule: dataclasses.replace(spec, min_action=min_actions.get(rule)) for rule, spec in REGISTRY.items()}
 
 
 def replay(records: list[dict], weights: RuleWeights, bands: ActionBands, *, with_models: bool = True, registry=None) -> list[list[str]]:
-    """Hành động từng lần thử khi gộp bằng `combine_risk` với `weights`. `with_models=False`: chỉ luật và danh tiếng."""
     out = []
     for r in records:
         actions = []
@@ -130,7 +120,7 @@ def metrics(records: list[dict], actions: list[list[str]]) -> dict:
     ben = [(r, a) for r, acts in zip(records, actions) for s, a in zip(r["steps"], acts) if not s["malicious"] and r["kind"] == "benign"]
     flagged = sum(a != "allow" for _, a in ben)
     friction = sum(a in ("step_up", "lock") for _, a in ben)
-    by_family = defaultdict(lambda: [0, 0, 0])  # họ hợp lệ -> [bị cảnh báo trở lên, bị xác thực thêm/khoá, số lần thử]
+    by_family = defaultdict(lambda: [0, 0, 0])
     for r, a in ben:
         row = by_family[r["family"]]
         row[0] += a != "allow"
@@ -150,7 +140,6 @@ def metrics(records: list[dict], actions: list[list[str]]) -> dict:
 
 
 def forced_on_legit(records: list[dict]) -> dict[str, dict]:
-    """Với mỗi luật có mức tối thiểu tạm thời: số lần thử hợp lệ bị chính luật đó ép hành động."""
     out = {rule: {"min_action_mr21": action, "legit_forced": 0, "families": defaultdict(int)} for rule, action in MR21_MIN_ACTIONS.items()}
     n_ben = 0
     for r in records:
@@ -166,9 +155,6 @@ def forced_on_legit(records: list[dict]) -> dict[str, dict]:
 
 
 def replay_fidelity(records: list[dict], weights: RuleWeights, bands: ActionBands, registry) -> dict:
-    """Phát lại với cấu hình lúc chạy có ra lại hành động đã ghi không; chỉ cho phép khác ở lần thử khớp
-    từ 2 luật danh tiếng trở lên (nhóm đó gộp bằng max).
-    """
     reputation = {rule for rule, spec in REGISTRY.items() if spec.category == REPUTATION_CATEGORY}
     n = same = explained = 0
     for r, acts in zip(records, replay(records, weights, bands, registry=registry)):
@@ -182,14 +168,12 @@ def replay_fidelity(records: list[dict], weights: RuleWeights, bands: ActionBand
 
 
 def _weights_before(profile: HybridProfile) -> RuleWeights:
-    """Trọng số trước khi hiệu chỉnh; nếu hồ sơ đã ghi bằng `--write` thì lấy từ báo cáo lần trước."""
     if not any((e.source or "").startswith("corpus_mr24") for e in profile.weights.entries.values()):
         return profile.weights
     return RuleWeights.from_dict(json.loads(REPORT_PATH.read_text(encoding="utf-8"))["weights_before"])
 
 
 def with_sources(weights: RuleWeights) -> RuleWeights:
-    """Mọi trọng số kèm nguồn: "rba", "default" hoặc "corpus_mr24*"."""
     return RuleWeights(
         {rule: e if e.source else dataclasses.replace(e, source="rba" if e.calibrated else "default") for rule, e in weights.entries.items()},
         weights.default_weight,
@@ -217,7 +201,7 @@ def main() -> None:
             "before": None if before is None else before.to_dict(), "after": None if after is None else after.to_dict(),
             "eval_fires_on_malicious": km, "eval_fires_on_legit": kb,
         }
-    recorded = [[s["action"] for s in r["steps"]] for r in evaluation]  # hành động thật của pipeline lúc chạy
+    recorded = [[s["action"] for s in r["steps"]] for r in evaluation]
     before_registry = registry_with(MR21_MIN_ACTIONS)
     report["replay_fidelity"] = replay_fidelity(evaluation, before_weights, profile.bands, before_registry)
     report["evaluation"]["before"] = {
@@ -238,13 +222,13 @@ def main() -> None:
         after_txt = f"{a['weight']:.3f} [{a['ci95'][0]:.3f}-{a['ci95'][1]:.3f}] {a.get('source') or 'rba'}" if a and a.get("ci95") else (f"{a['weight']:.3f}" if a else "-")
         print(f"{rule:28s} {('%.3f' % b) if b is not None else '-':>14s} {after_txt:>24s}   {row['eval_fires_on_malicious']} / {row['eval_fires_on_legit']}")
     f = report["replay_fidelity"]
-    print(f"phát lại cấu hình MR24: {f['identical']}/{f['attempts']} lần thử ra đúng hành động thật, {f['differ_only_by_reputation_max']} khác do gộp danh tiếng bằng max, {f['unexplained']} không giải thích được")
+    print(f"phát lại cấu hình của lần chạy bộ kịch bản: {f['identical']}/{f['attempts']} lần thử ra đúng hành động thật, {f['differ_only_by_reputation_max']} khác do gộp danh tiếng bằng max, {f['unexplained']} không giải thích được")
     for label in ("before", "after"):
         e = report["evaluation"][label]
         print(f"[{label}] hợp lệ bị cảnh báo: mọi nguồn {e['all_sources']['legit_alert_rate']:.1%} | chỉ luật {e['rules_only']['legit_alert_rate']:.1%}"
               f"  (OTP/khoá: {e['all_sources']['legit_step_up_or_lock_rate']:.1%} | {e['rules_only']['legit_step_up_or_lock_rate']:.1%})")
     if args.write:
-        updated = dataclasses.replace(profile, weights=with_sources(weights_after))  # giữ nguyên ngưỡng, hiệu chỉnh ML, độ lệch miền
+        updated = dataclasses.replace(profile, weights=with_sources(weights_after))
         PROFILE_PATH.write_text(json.dumps(updated.to_dict(), ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
         print(f"đã ghi {len(new_entries)} trọng số vào {PROFILE_PATH}")
 

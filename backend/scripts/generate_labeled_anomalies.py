@@ -16,13 +16,12 @@ from app.models import LoginEvent, User
 from app.security import hash_password
 from scripts.generate_historical_data import LOCATIONS, LOCATION_WEIGHTS, random_ip
 
-TOTAL_USERS = 25  # 20 tài khoản ban đầu (user001-020) + 5 tài khoản mới (user021-025)
+TOTAL_USERS = 25
 EXTENDED_DAYS_BACK = 60
 NORMAL_LOGINS_PER_USER_RANGE = (20, 45)
 ANOMALIES_PER_USER_RANGE = (3, 6)
 DEFAULT_PASSWORD = "Demo@12345"
 
-# Vị trí lạ chỉ dùng cho ca bất thường.
 FAR_LOCATIONS = [
     ("RU", "Moscow", 55.75, 37.62),
     ("US", "New York", 40.71, -74.01),
@@ -72,7 +71,7 @@ def make_normal_events(user: User, profile: dict, count: int) -> list[LoginEvent
 
 
 def make_anomalous_events(user: User, profile: dict, count: int) -> list[tuple[LoginEvent, str]]:
-    """Trả list (event, anomaly_type); LoginEvent không mang dấu hiệu nào của nhãn."""
+    """LoginEvent không mang dấu hiệu nào của nhãn."""
     events = []
     now = datetime.now(timezone.utc)
     country, city, lat, lon = profile["home_location"]
@@ -82,11 +81,10 @@ def make_anomalous_events(user: User, profile: dict, count: int) -> list[tuple[L
         ts = now - timedelta(days=random.uniform(0, EXTENDED_DAYS_BACK))
 
         if anomaly_type == "unusual_hour":
-            # Giờ đối lập với khung quen thuộc (quen ban ngày -> 2-4h sáng).
             odd_hour = (profile["home_hour"] + 12 + random.uniform(-1, 1)) % 24
             ts = ts.replace(hour=int(odd_hour), minute=random.randint(0, 59), second=random.randint(0, 59), microsecond=0)
             ev_country, ev_city, ev_lat, ev_lon, ev_ip = country, city, lat, lon, profile["home_ip"]
-        else:  # unusual_location
+        else:
             far = random.choice([loc for loc in FAR_LOCATIONS if loc[0] != country])
             ev_country, ev_city, ev_lat, ev_lon = far
             ev_ip = random_ip()
@@ -169,7 +167,7 @@ def main(reset: bool) -> None:
         total = total_normal + total_anomaly
         print(f"Đã tạo {TOTAL_USERS} user, {total} bản ghi login_events ({total_normal} bình thường, {total_anomaly} bất thường).")
         print(f"Tỷ lệ bình thường: {total_normal / total:.1%} (mục tiêu 80-90%, mục 11 tài liệu chính).")
-        print(f"Đã lưu nhãn vào {os.path.abspath(LABELS_PATH)} — tách biệt hoàn toàn khỏi bảng login_events.")
+        print(f"Đã lưu nhãn vào {os.path.abspath(LABELS_PATH)}, tách biệt hoàn toàn khỏi bảng login_events.")
     finally:
         db.close()
 

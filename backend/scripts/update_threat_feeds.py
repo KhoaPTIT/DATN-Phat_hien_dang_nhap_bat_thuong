@@ -1,5 +1,3 @@
-"""Tải danh sách threat intel công khai (Tor exit node, dải datacenter/VPN) về backend/threat_intel/."""
-
 from __future__ import annotations
 
 import hashlib
@@ -21,20 +19,20 @@ class Feed:
     filename: str
     description: str
     url: str
-    kind: str  # "ip" | "cidr"
+    kind: str
 
 
 FEEDS = [
-    Feed("tor_exit_ips.txt", "Tor Project — bulk exit list", "https://check.torproject.org/torbulkexitlist", "ip"),
+    Feed("tor_exit_ips.txt", "Tor Project, bulk exit list", "https://check.torproject.org/torbulkexitlist", "ip"),
     Feed(
         "datacenter_cidrs.txt",
-        "X4BNet lists_vpn — datacenter IPv4",
+        "X4BNet lists_vpn, datacenter IPv4",
         "https://raw.githubusercontent.com/X4BNet/lists_vpn/main/output/datacenter/ipv4.txt",
         "cidr",
     ),
     Feed(
         "vpn_cidrs.txt",
-        "X4BNet lists_vpn — VPN IPv4",
+        "X4BNet lists_vpn, VPN IPv4",
         "https://raw.githubusercontent.com/X4BNet/lists_vpn/main/output/vpn/ipv4.txt",
         "cidr",
     ),
@@ -42,7 +40,6 @@ FEEDS = [
 
 
 def parse_feed_text(text: str, kind: str) -> tuple[list[str], int]:
-    """Trả (các dòng hợp lệ đã chuẩn hoá, số dòng không hợp lệ)."""
     valid: list[str] = []
     invalid = 0
     for raw in text.splitlines():
@@ -63,7 +60,7 @@ def _download(url: str) -> str:
     if not url.startswith("https://"):
         raise ValueError(f"chỉ chấp nhận https: {url}")
     request = urllib.request.Request(url, headers={"User-Agent": "lad-threat-feed-updater/1.0"})
-    with urllib.request.urlopen(request, timeout=_TIMEOUT_SECONDS) as response:  # noqa: S310 - https đã kiểm tra ở trên
+    with urllib.request.urlopen(request, timeout=_TIMEOUT_SECONDS) as response:  # noqa: S310
         body = response.read(_MAX_BYTES + 1)
     if len(body) > _MAX_BYTES:
         raise ValueError("file vượt giới hạn 10MB")
@@ -74,7 +71,7 @@ def update_feed(feed: Feed, feed_dir: str = FEED_DIR) -> dict:
     text = _download(feed.url)
     valid, invalid = parse_feed_text(text, feed.kind)
     if not valid:
-        raise ValueError("không có dòng hợp lệ nào — giữ nguyên file cũ")
+        raise ValueError("không có dòng hợp lệ nào, giữ nguyên file cũ")
 
     os.makedirs(feed_dir, exist_ok=True)
     target = os.path.join(feed_dir, feed.filename)
@@ -103,7 +100,7 @@ def main() -> int:
             info = update_feed(feed)
             results.append(info)
             print(f"[OK]   {feed.filename}: {info['entries']:,} mục ({info['invalid_lines']} dòng bỏ qua)")
-        except Exception as exc:  # noqa: BLE001 - một nguồn lỗi không được chặn các nguồn còn lại
+        except Exception as exc:  # noqa: BLE001
             failed += 1
             print(f"[LỖI]  {feed.filename}: {exc}")
 

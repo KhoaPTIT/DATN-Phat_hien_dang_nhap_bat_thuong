@@ -1,7 +1,3 @@
-"""Chính sách phản ứng theo kết quả mật khẩu qua HTTP thật: mật khẩu đúng thì tối đa hỏi OTP;
-mật khẩu sai ở mức xác thực thêm thì khoá IP nguồn, không khoá tài khoản.
-"""
-
 from app.detection import hybrid_runtime
 from app.detection.hybrid.calibration import RuleWeights
 from app.detection.hybrid.combine import combine_risk
@@ -31,13 +27,13 @@ def _login(client, password):
 
 
 def test_a_wrong_password_at_step_up_locks_the_source_ip_not_the_account(client, db_session, monkeypatch):
-    _setup(db_session, monkeypatch, ml_probability=0.6)  # 60: mức xác thực thêm
+    _setup(db_session, monkeypatch, ml_probability=0.6)
 
     assert _login(client, "sai-mat-khau").status_code == 401
 
     blocks = {(b.kind, b.value) for b in db_session.query(BlocklistEntry).all()}
-    assert blocks == {("ip", ATTACKER_IP)}  # tài khoản alice (nạn nhân) không bị khoá
-    assert _login(client, PASSWORD).status_code == 423  # nguồn tấn công bị chặn ngay ở cửa
+    assert blocks == {("ip", ATTACKER_IP)}
+    assert _login(client, PASSWORD).status_code == 423
 
 
 def test_a_correct_password_at_the_same_risk_is_asked_for_an_otp(client, db_session, monkeypatch):
@@ -50,13 +46,11 @@ def test_a_correct_password_at_the_same_risk_is_asked_for_an_otp(client, db_sess
 
 
 def test_a_wrong_password_scored_at_lock_still_locks_only_the_ip_so_the_owner_can_log_in(client, db_session, monkeypatch):
-    """Script gõ sai vượt ngưỡng khoá cũng chỉ khoá IP, chủ tài khoản vẫn đăng nhập được."""
-    _setup(db_session, monkeypatch, ml_probability=0.9)  # 90: mức khoá
+    _setup(db_session, monkeypatch, ml_probability=0.9)
 
     assert _login(client, "sai-mat-khau").status_code == 401
     assert {(b.kind, b.value) for b in db_session.query(BlocklistEntry).all()} == {("ip", ATTACKER_IP)}
 
-    monkeypatch.setattr("app.routers.auth.resolve_client_ip", lambda request: "198.51.100.20")  # chủ tài khoản, IP khác
+    monkeypatch.setattr("app.routers.auth.resolve_client_ip", lambda request: "198.51.100.20")
     owner = _login(client, PASSWORD)
-    assert owner.status_code == 200 and owner.json()["step_up_required"] is True  # không bị chặn; rủi ro cao nên hỏi OTP
-
+    assert owner.status_code == 200 and owner.json()["step_up_required"] is True

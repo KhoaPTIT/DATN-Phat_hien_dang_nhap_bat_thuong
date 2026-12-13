@@ -11,8 +11,7 @@ function formatExpiry(expiresAt) {
   return new Date(expiresAt).toLocaleString("vi-VN");
 }
 
-// Danh sách khoá tạm/chặn đang hiệu lực và nút mở khoá (DELETE /blocklist/{id}).
-// `externalKey` đổi khi có cảnh báo mới hoặc số mục khoá thay đổi, lúc đó danh sách tự tải lại.
+// externalKey đổi khi có cảnh báo mới hoặc số mục khoá thay đổi để danh sách tự tải lại.
 export default function BlocklistPanel({ externalKey = "" }) {
   const [entries, setEntries] = useState(null);
   const [error, setError] = useState(null);

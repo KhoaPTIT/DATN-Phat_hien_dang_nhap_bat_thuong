@@ -2,8 +2,8 @@
 
 Trang đăng nhập dành cho người dùng của web app mẫu, triển khai trên Cloudflare Pages. Chỉ gồm form đăng nhập và bước xác thực
 OTP (nhập mã, gửi lại mã). Backend, cơ sở dữ liệu và dashboard quản trị chạy trên máy chủ riêng; trang này gọi backend qua
-Cloudflare Tunnel và proxy `backend/public_gateway`, nơi chỉ cho phép `POST /login`, `POST /login/verify-otp` và
-`POST /login/resend-otp`.
+Cloudflare Tunnel và proxy `backend/public_gateway`, nơi chỉ cho phép `POST /login`, `POST /login/verify-otp`,
+`POST /login/resend-otp`, `POST /login/session` và `POST /logout`.
 
 ## Cấu trúc
 
@@ -52,6 +52,6 @@ tới URL tunnel đọc từ KV (`DATN_TUNNEL`, khoá `backend_url`). Cần cấ
 | Secret | `DATN_GATEWAY_SECRET`, gửi kèm header `X-DATN-Gateway-Secret` |
 | Build command / output | `npm run build` / `dist` |
 
-Function chỉ nhận `POST` tới ba đường dẫn đăng nhập, kiểm tra `Origin`, giới hạn thân request 4 KB và gửi IP người dùng qua
+Function chỉ nhận `POST` tới năm đường dẫn đăng nhập và phiên người dùng, kiểm tra `Origin`, giới hạn thân request 4 KB và gửi IP người dùng qua
 `X-DATN-Client-IP`. Khi dùng cách này, phía máy chủ cần kiểm tra `X-DATN-Gateway-Secret` và lấy IP từ `X-DATN-Client-IP`;
 `backend/public_gateway` trong mã nguồn hiện chỉ dùng `CF-Connecting-IP`.

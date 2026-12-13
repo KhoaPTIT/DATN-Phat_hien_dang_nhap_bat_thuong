@@ -16,7 +16,6 @@ from alembic import op
 import sqlalchemy as sa
 
 
-# revision identifiers, used by Alembic.
 revision: str = 'a3f9c2d41b7e'
 down_revision: Union[str, None] = '7d2c1e5a9b30'
 branch_labels: Union[str, Sequence[str], None] = None

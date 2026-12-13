@@ -1,5 +1,3 @@
-"""Tương quan chiến dịch: nối theo cùng IP hoặc ASN trong `window`, gom thành phần liên thông."""
-
 from datetime import timedelta
 
 from app.detection.campaign_correlation import CorrelationNode, correlate, group_by_component
@@ -33,14 +31,12 @@ def test_sharing_the_same_ip_but_outside_the_window_are_different_campaigns():
 
 
 def test_missing_ip_or_asn_never_matches_by_coincidence():
-    """Thiếu ASN (None) không được coi là cùng ASN."""
     nodes = [CorrelationNode(1, 0.0, None, None), CorrelationNode(2, DAY, None, None)]
     result = correlate(nodes, window=WINDOW_7D)
     assert result[1] != result[2]
 
 
 def test_a_chain_bridges_two_events_that_share_nothing_directly():
-    """A-B cùng IP, B-C cùng ASN: A và C vẫn cùng chiến dịch nhờ bắc cầu qua B."""
     a = CorrelationNode(1, 0.0, "1.1.1.1", 100)
     b = CorrelationNode(2, DAY, "1.1.1.1", 200)
     c = CorrelationNode(3, 2 * DAY, "9.9.9.9", 200)
@@ -60,7 +56,7 @@ def test_empty_input_returns_an_empty_map():
 def test_group_by_component_groups_correctly_including_singletons():
     a = CorrelationNode(1, 0.0, "1.1.1.1", None)
     b = CorrelationNode(2, DAY, "1.1.1.1", None)
-    c = CorrelationNode(3, 100 * DAY, "9.9.9.9", None)  # không chung gì, không trong cửa sổ với ai
+    c = CorrelationNode(3, 100 * DAY, "9.9.9.9", None)
     components = correlate([a, b, c], window=WINDOW_7D)
     campaigns = group_by_component(components)
 

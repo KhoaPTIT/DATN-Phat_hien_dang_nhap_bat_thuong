@@ -1,5 +1,3 @@
-"""Bất biến cơ bản của bảng đặc trưng RBA thật; tự bỏ qua nếu chưa chạy `ml.rba.build_features`."""
-
 import numpy as np
 import pyarrow.parquet as pq
 import pytest
@@ -57,4 +55,4 @@ def test_warmup_rows_are_exactly_the_first_two_weeks(table):
 def test_history_grows_with_time_for_each_user(table):
     ordered = table.sort_values(["user_id", "ts", "row_id"])
     grown = ordered.groupby("user_id")["u_n_attempts"].diff().dropna()
-    assert (grown >= 0).all()  # số lần thử trước đó của một tài khoản không bao giờ giảm theo thời gian
+    assert (grown >= 0).all()

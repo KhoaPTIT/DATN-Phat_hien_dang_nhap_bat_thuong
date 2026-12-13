@@ -1,8 +1,3 @@
-"""ETL `auth.txt.gz` (~1,05 tỉ sự kiện) -> parquet chỉ gồm sự kiện của tài khoản người dùng (`U…@DOM…`).
-
-Bỏ tài khoản máy và tài khoản hệ thống vì red team của LANL dùng thông tin đăng nhập của người dùng.
-"""
-
 from __future__ import annotations
 
 import sys

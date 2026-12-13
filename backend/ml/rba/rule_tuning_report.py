@@ -1,8 +1,3 @@
-"""Chọn bậc thang, đo trên val/test/late và ATO, rồi ghi docs/rule-tuning.md, hồ sơ cấu hình luật và JSON số liệu.
-
-Mọi số trong tài liệu lấy từ `build_payload`; `render` chỉ định dạng.
-"""
-
 from __future__ import annotations
 
 import json
@@ -17,12 +12,11 @@ from ml.rba import rule_tuning as RT
 from ml.rba.rule_tuning import LADDERS, Ladder
 
 CI_BOOT = 200
-TRANSFER_FACTOR = 3.0  # "giữ được" = khớp/10.000 trên test không quá 3 lần ngân sách (chỉ để báo cáo)
+TRANSFER_FACTOR = 3.0
 PROCEDURES = {"train_only": ("train",), "train_val": ("train", "val")}
 
 
 def union_flags(frame: pd.DataFrame, chosen: Mapping[str, int], index: np.ndarray, ladders: Sequence[Ladder] = LADDERS) -> np.ndarray:
-    """Cờ "có ít nhất một luật đã chọn khớp" tại `index` của `frame`."""
     by_name = {l.name: l for l in ladders}
     flagged = np.zeros(len(index), dtype=bool)
     for name, rung in chosen.items():
@@ -88,11 +82,11 @@ def build_payload(frame: pd.DataFrame, ladders: Sequence[Ladder] = LADDERS) -> d
 
 
 def _fa(x: float) -> str:
-    return "—" if x is None or (isinstance(x, float) and np.isnan(x)) else f"{x:,.1f}"
+    return "-" if x is None or (isinstance(x, float) and np.isnan(x)) else f"{x:,.1f}"
 
 
 def _pct(x: float) -> str:
-    return "—" if x is None or (isinstance(x, float) and np.isnan(x)) else f"{x:.1%}"
+    return "-" if x is None or (isinstance(x, float) and np.isnan(x)) else f"{x:.1%}"
 
 
 def _ci(pair, fmt) -> str:
@@ -105,11 +99,10 @@ def _ato(counts: Mapping[str, Sequence[int]], key: str) -> str:
 
 
 def _chosen_cells(entry: Mapping[str, Any], procedure: str, budget: float) -> str:
-    """Tham số đã chọn | khớp/10.000 (train → test, kèm khoảng tin cậy) | recall test."""
     rungs, chosen = entry["rungs"], entry["selected"][procedure][str(budget)]
     if chosen is None:
         best = rungs[-1]
-        return f"**không chọn được** (bậc chặt nhất `{best['params']}` vẫn {_fa(best['train']['fa10k'])}) | — | —"
+        return f"**không chọn được** (bậc chặt nhất `{best['params']}` vẫn {_fa(best['train']['fa10k'])}) | - | -"
     row, ci = rungs[chosen - 1], entry["test_ci"].get(procedure, {})
     trail = f"{_fa(row['train']['fa10k'])}" + ("" if procedure == "train_only" else f" / {_fa(row['val']['fa10k'])}") + f" → {_fa(row['test']['fa10k'])}{_ci(ci.get('fa10k'), _fa)}"
     same = " (= mặc định)" if chosen == entry["default_rung"] else ""
@@ -121,24 +114,24 @@ def render(payload: Mapping[str, Any]) -> str:
     excluded = payload["profile_excluded"]
     transfer = payload["transfer"]
     lines = [
-        "# Tinh chỉnh ngưỡng luật trên train RBA (MR10)",
+        "# Tinh chỉnh ngưỡng luật trên train RBA",
         "",
-        "> Báo cáo TỰ SINH bởi `python -m ml.rba.rule_tuning tune` (sau `collect`) — đừng sửa tay. Mã: [`rule_tuning.py`](../backend/ml/rba/rule_tuning.py), [`rule_tuning_report.py`](../backend/ml/rba/rule_tuning_report.py). "
+        "> Báo cáo TỰ SINH bởi `python -m ml.rba.rule_tuning tune` (sau `collect`), đừng sửa tay. Mã: [`rule_tuning.py`](../backend/ml/rba/rule_tuning.py), [`rule_tuning_report.py`](../backend/ml/rba/rule_tuning_report.py). "
         "Hồ sơ cấu hình luật: [`profiles/rba_train_tuned.json`](../backend/app/detection/engine/profiles/rba_train_tuned.json).",
         "",
         "## 1. Cách làm, quy trình sửa và những gì cần đọc kèm",
         "",
-        "- **Đối tượng:** ngưỡng của các luật ở [`rule-catalog.md`](rule-catalog.md) (giá trị mặc định là giá trị đặt trước, chưa từng đo trên dữ liệu — xem [`rule-replay.md`](rule-replay.md)). Mỗi luật có một *bậc thang* tham số từ lỏng đến chặt sao cho lần khớp lồng nhau; "
+        "- **Đối tượng:** ngưỡng của các luật ở [`rule-catalog.md`](rule-catalog.md) (giá trị mặc định là giá trị đặt trước, chưa từng đo trên dữ liệu, xem [`rule-replay.md`](rule-replay.md)). Mỗi luật có một *bậc thang* tham số từ lỏng đến chặt sao cho lần khớp lồng nhau; "
         "luật hai điều kiện (số lần sai và số tên) quét dọc một tia tỉ lệ, luật hai phạm vi (IP, ASN) có hai bậc thang riêng; các tham số còn lại giữ mặc định.",
         "- **Dữ liệu:** một lượt replay toàn bộ RBA, chấm các dòng thuộc mẫu ML (tài khoản có thật; lần thử vào tên không tồn tại nằm ngoài mẫu) với ĐÚNG trọng số dân số và định nghĩa dương/âm của khung đánh giá ML, để số của luật và của mô hình so được ([`rule-ml-overlap.md`](rule-ml-overlap.md)).",
         f"- **Quy trình đặt trước (chỉ train):** bậc LỎNG NHẤT có tỉ lệ khớp trên dòng bình thường ≤ **{budget:g} lần trên 10.000 đăng nhập hợp lệ thành công** ở train (ngân sách đặt trước khi xem kết quả; 2 và 10 chỉ để xem độ nhạy). "
         "Nhãn tấn công và ATO KHÔNG tham gia chọn: chúng chỉ định nghĩa \"dòng bình thường\" và để báo cáo val/test/late.",
-        f"- **Quy trình sửa (train ∧ val):** cùng ngân sách nhưng ở CẢ train và val. ⚠️ Được thêm SAU khi thấy quy trình đặt trước không giữ được ở test/late với {len(transfer['failed'])} bậc thang "
-        f"({', '.join(f'`{n}`' for n in transfer['failed']) or '—'}), nên số của quy trình sửa không còn là ước lượng \"sạch\" về mặt thiết kế quy trình (chưa tham số nào được khớp vào test); số của quy trình đặt trước mới là ước lượng chưa bị ảnh hưởng. "
+        f"- **Quy trình sửa (train ∧ val):** cùng ngân sách nhưng ở CẢ train và val. Được thêm SAU khi thấy quy trình đặt trước không giữ được ở test/late với {len(transfer['failed'])} bậc thang "
+        f"({', '.join(f'`{n}`' for n in transfer['failed']) or '-'}), nên số của quy trình sửa không còn là ước lượng \"sạch\" về mặt thiết kế quy trình (chưa tham số nào được khớp vào test); số của quy trình đặt trước mới là ước lượng chưa bị ảnh hưởng. "
         "Hai bậc thang còn bị loại khỏi hồ sơ cấu hình vì cơ chế, không phải vì điểm (mục 4).",
-        "- **Chỉ số:** *khớp/10.000* = trọng số các lần luật khớp trên dòng bình thường (không thuộc IP tấn công, mọi kết quả đăng nhập) chia cho trọng số đăng nhập hợp lệ thành công, nhân 10.000 — cùng mẫu số với \"cảnh báo nhầm trên 10.000 đăng nhập\" của mô hình; "
+        "- **Chỉ số:** *khớp/10.000* = trọng số các lần luật khớp trên dòng bình thường (không thuộc IP tấn công, mọi kết quả đăng nhập) chia cho trọng số đăng nhập hợp lệ thành công, nhân 10.000, cùng mẫu số với \"cảnh báo nhầm trên 10.000 đăng nhập\" của mô hình; "
         "*recall* = tỉ lệ trọng số dòng thuộc IP tấn công (phân vùng tương ứng) mà luật khớp. Khoảng tin cậy 95% lấy mẫu lại theo cụm IP.",
-        "- ⚠️ Dòng không nhãn coi là bình thường nên *khớp/10.000* là **cận trên** của báo nhầm (nhà mạng có nhiều IP tấn công thì các dòng còn lại chưa chắc hợp lệ). RBA là dữ liệu tổng hợp; ngưỡng ở đây tinh chỉnh cho RBA, không tự nhiên áp cho hệ thống thật. "
+        "- Dòng không nhãn coi là bình thường nên *khớp/10.000* là **cận trên** của báo nhầm (nhà mạng có nhiều IP tấn công thì các dòng còn lại chưa chắc hợp lệ). RBA là dữ liệu tổng hợp; ngưỡng ở đây tinh chỉnh cho RBA, không tự nhiên áp cho hệ thống thật. "
         "Khung mẫu ML chỉ có tài khoản có thật, nên lưu lượng đoán mật khẩu vào tên không tồn tại (45% số dòng của RBA, nơi các luật đoán mật khẩu có nhiều đất dụng võ nhất) nằm NGOÀI phép đo này.",
         "",
         "Cỡ mẫu: " + "; ".join(f"{name}: {s['n_attack']:,} dòng tấn công, {s['legit_success_weight']:,.0f} đăng nhập hợp lệ thành công (đã trọng số)" for name, s in sizes.items()) + f"; ATO: {payload['n_ato']['past']} quá khứ + {payload['n_ato']['future']} tương lai.",
@@ -151,30 +144,30 @@ def render(payload: Mapping[str, Any]) -> str:
     for name, entry in ladders.items():
         rungs, d = entry["rungs"], entry["default_rung"]
         default = rungs[d - 1] if d else None
-        default_cells = f"`{default['params']}` | {_fa(default['train']['fa10k'])} → {_fa(default['test']['fa10k'])}" if default else "— | —"
+        default_cells = f"`{default['params']}` | {_fa(default['train']['fa10k'])} → {_fa(default['test']['fa10k'])}" if default else "- | -"
         revised = entry["selected"]["train_val"][str(budget)]
-        ato_cell = _ato(rungs[revised - 1]["ato"], "future") if revised is not None else "—"
+        ato_cell = _ato(rungs[revised - 1]["ato"], "future") if revised is not None else "-"
         if name in excluded:
             profile_cell = "loại (mục 4)"
         elif revised is None:
             profile_cell = "shadow"
         else:
-            profile_cell = "✔"
+            profile_cell = "Có"
         lines.append(f"| `{name}` | {default_cells} | {_chosen_cells(entry, 'train_only', budget)} | {_chosen_cells(entry, 'train_val', budget)} | {ato_cell} | {profile_cell} |")
     lines += [
         "",
         f"Chuyển giao của quy trình đặt trước (khớp/10.000 trên test ≤ {transfer['factor']:g} lần ngân sách = {transfer['limit']:g}): **giữ được {len(transfer['held'])}**, **không giữ được {len(transfer['failed'])}** "
-        f"({', '.join(f'`{n}`' for n in transfer['failed']) or '—'}).",
+        f"({', '.join(f'`{n}`' for n in transfer['failed']) or '-'}).",
         "",
-        "Bậc chọn được ở ngân sách 2 / 5 / 10 — chỉ train | train ∧ val (số thứ tự bậc từ lỏng đến chặt; — = không chọn được): " + "; ".join(
-            f"`{name}` " + " / ".join("—" if entry["selected"]["train_only"][str(b)] is None else str(entry["selected"]["train_only"][str(b)]) for b in payload["budgets"]) + " | "
-            + " / ".join("—" if entry["selected"]["train_val"][str(b)] is None else str(entry["selected"]["train_val"][str(b)]) for b in payload["budgets"])
+        "Bậc chọn được ở ngân sách 2 / 5 / 10, chỉ train | train ∧ val (số thứ tự bậc từ lỏng đến chặt;, = không chọn được): " + "; ".join(
+            f"`{name}` " + " / ".join("-" if entry["selected"]["train_only"][str(b)] is None else str(entry["selected"]["train_only"][str(b)]) for b in payload["budgets"]) + " | "
+            + " / ".join("-" if entry["selected"]["train_val"][str(b)] is None else str(entry["selected"]["train_val"][str(b)]) for b in payload["budgets"])
             for name, entry in ladders.items()
         ) + ".",
         "",
         "## 3. Bộ luật gộp (có ít nhất một luật khớp)",
         "",
-        "`mặc định (enforce)` = các luật mặc định enforce ở giá trị mặc định (chính là bộ luật của MR9 nhưng đo trên khung mẫu ML); `chỉ train (enforce)` = các luật enforce ở bậc của quy trình đặt trước; "
+        "`mặc định (enforce)` = các luật mặc định enforce ở giá trị mặc định (chính là bộ luật mặc định nhưng đo trên khung mẫu ML); `chỉ train (enforce)` = các luật enforce ở bậc của quy trình đặt trước; "
         "`hồ sơ (enforce)` = quy trình sửa, trừ các bậc thang bị loại; `hồ sơ (cả shadow)` thêm các luật mặc định shadow (`country_hop`, `rare_network_login`) nếu chọn được.",
         "",
         "| Bộ luật | Phân vùng | khớp/10.000 | recall dòng tấn công |",
@@ -213,24 +206,24 @@ def render(payload: Mapping[str, Any]) -> str:
         trail = lambda row: " → ".join(_fa(row[p]["fa10k"]) for p in RT.PARTITIONS)
         d = entry["default_rung"]
         chosen = entry["selected"]["train_val"][str(budget)]
-        default_cell = f"`{entry['rungs'][d - 1]['params']}`: {trail(entry['rungs'][d - 1])}" if d else "—"
+        default_cell = f"`{entry['rungs'][d - 1]['params']}`: {trail(entry['rungs'][d - 1])}" if d else "-"
         chosen_cell = f"`{entry['rungs'][chosen - 1]['params']}`: {trail(entry['rungs'][chosen - 1])}" if chosen is not None else "không chọn được"
         lines.append(f"| `{name}` | {reason} | {default_cell} | {chosen_cell} |")
     unusable = [n for n, e in ladders.items() if e["selected"]["train_val"][str(budget)] is None]
     if unusable:
         lines += ["", "Không chọn được bậc nào ở ngân sách chính (riêng ngưỡng không đủ; cần thêm điều kiện, ví dụ chuẩn hoá theo lưu lượng): " + ", ".join(f"`{n}`" for n in unusable) + ". Trong hồ sơ, luật mất hết phạm vi chuyển sang `shadow`."]
 
-    lines += ["", "## 5. Chi tiết từng bậc thang", "", "◀ = bậc mặc định; ✔ = bậc chọn của quy trình đặt trước (chỉ train); ✅ = bậc chọn của quy trình sửa (train ∧ val). Các cột phân vùng: khớp/10.000 | recall dòng tấn công.", ""]
+    lines += ["", "## 5. Chi tiết từng bậc thang", "", "Cột \"Bậc\" ghi chú: \"mặc định\" là bậc mặc định của sổ đăng ký; \"chọn: chỉ train\" là bậc được quy trình đặt trước chọn; \"chọn: train ∧ val\" là bậc được quy trình sửa chọn. Các cột phân vùng: khớp/10.000 | recall dòng tấn công.", ""]
     for name, entry in ladders.items():
         only, both = entry["selected"]["train_only"][str(budget)], entry["selected"]["train_val"][str(budget)]
         lines += [
-            f"#### `{name}`" + (f" — {entry['note']}" if entry["note"] else ""),
+            f"#### `{name}`" + (f", {entry['note']}" if entry["note"] else ""),
             "",
             "| Bậc | Tham số | train | val | test | late | ATO quá khứ | ATO tương lai |",
             "|---|---|---|---|---|---|---|---|",
         ]
         for r in entry["rungs"]:
-            mark = (" ◀" if r["rung"] == entry["default_rung"] else "") + (" ✔" if r["rung"] == only else "") + (" ✅" if r["rung"] == both else "")
+            mark = (" (mặc định)" if r["rung"] == entry["default_rung"] else "") + (" (chọn: chỉ train)" if r["rung"] == only else "") + (" (chọn: train ∧ val)" if r["rung"] == both else "")
             cells = " | ".join(f"{_fa(r[p]['fa10k'])} \\| {_pct(r[p]['recall'])}" for p in RT.PARTITIONS)
             lines.append(f"| {r['rung']}{mark} | `{r['params']}` | {cells} | {_ato(r['ato'], 'past')} | {_ato(r['ato'], 'future')} |")
         lines.append("")
@@ -243,7 +236,7 @@ def render(payload: Mapping[str, Any]) -> str:
         "",
         "- Quét một chiều cho mỗi luật; tổ hợp nhiều tham số chưa được tối ưu chung. Số tên khác nhau đếm tối đa 200 (`indexes.CAP`) nên bậc chặt nhất của hai luật phạm vi ASN dừng ở 200.",
         "- Bậc chọn được ngay cả ở bậc lỏng nhất (bậc 1) nghĩa là bậc thang chưa đủ lỏng để thấy điểm cân bằng; bậc không chọn được nghĩa là riêng ngưỡng không đủ, luật cần thêm điều kiện (ví dụ chuẩn hoá theo lưu lượng của nhà mạng).",
-        "- Thời gian trong RBA có thành phần ngẫu nhiên, quốc gia gán ngẫu nhiên, User-Agent tổng hợp đổi liên tục (khiến `dormant_account_login` và `rare_network_login` báo nhiều) — xem [`rule-replay.md`](rule-replay.md) mục 1 và 5.",
+        "- Thời gian trong RBA có thành phần ngẫu nhiên, quốc gia gán ngẫu nhiên, User-Agent tổng hợp đổi liên tục (khiến `dormant_account_login` và `rare_network_login` báo nhiều), xem [`rule-replay.md`](rule-replay.md) mục 1 và 5.",
         "- Giai đoạn `late` (12/2020–02/2021) có phân phối đổi so với train (lưu lượng tấn công tăng, tỉ lệ đăng nhập thành công giảm): chênh lệch train → late cho biết ngưỡng chịu trôi phân phối đến đâu.",
     ]
     return "\n".join(lines).rstrip("\n") + "\n"

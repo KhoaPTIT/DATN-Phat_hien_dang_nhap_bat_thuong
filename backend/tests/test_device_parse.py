@@ -1,5 +1,3 @@
-"""Phân tích User-Agent: cùng bộ loại thiết bị với bộ dữ liệu RBA."""
-
 import pytest
 
 from app.utils.device import parse_user_agent
@@ -43,7 +41,6 @@ def test_versions_are_split_from_names():
 
 
 def test_rba_sample_matches_the_dataset_columns():
-    # Dòng đầu bộ RBA ghi: Chrome Mobile 46.0.2490 | Android 4.1 | mobile
     parsed = parse_user_agent(_RBA_SAMPLE)
     assert (parsed.browser, parsed.browser_version) == ("Chrome Mobile", "46.0.2490")
     assert (parsed.os, parsed.os_version) == ("Android", "4.1")

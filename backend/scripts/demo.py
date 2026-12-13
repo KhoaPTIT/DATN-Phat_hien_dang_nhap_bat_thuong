@@ -29,7 +29,7 @@ DEMO_USERS = 25
 DEMO_PASSWORD = "Demo@12345"
 DEMO_ADMIN = ("admin_demo", "Admin@Demo2026")
 HISTORY_DAYS = 60
-MAX_HISTORY_AGE_DAYS = 30  # `ensure` dựng lại khi lịch sử cũ hơn mức này; `check` dùng cùng ngưỡng
+MAX_HISTORY_AGE_DAYS = 30
 PORTS = {"backend": 8000, "frontend": 5173}
 
 
@@ -46,20 +46,19 @@ def _dotenv() -> dict[str, str]:
 
 
 def demo_env() -> dict[str, str]:
-    """Biến môi trường cho backend demo: DB/Redis demo, tin X-Forwarded-For, khoá JWT ổn định."""
     env = _dotenv()
     base_db = env.get("DATABASE_URL", "postgresql+psycopg2://lad_user:lad_password@localhost:5432/lad_db")
     db_url = re.sub(r"/[^/?]+(\?.*)?$", f"/{DEMO_DB}", base_db).replace("@localhost:", "@127.0.0.1:")
     redis_url = re.sub(r"/\d+$", "", env.get("REDIS_URL", "redis://localhost:6379/0")).replace("localhost", "127.0.0.1") + f"/{DEMO_REDIS_DB}"
     out = {"DATABASE_URL": db_url, "REDIS_URL": redis_url, "TRUST_FORWARDED_FOR": "true"}
-    secret_file = ROOT / "demo" / ".jwt_secret"  # khoá riêng của máy demo, không vào git
+    secret_file = ROOT / "demo" / ".jwt_secret"  # Khoá riêng của máy demo, không vào git
     if secret_file.is_file():
         out["JWT_SECRET_KEY"] = secret_file.read_text(encoding="utf-8").strip()
     return out
 
 
 def _apply_demo_env() -> None:
-    """Gọi trước khi import `app.*` để mọi kết nối trỏ vào DB/Redis demo."""
+    """Gọi trước khi import app để mọi kết nối trỏ vào DB và Redis demo."""
     os.environ.update(demo_env())
     if not os.environ["DATABASE_URL"].rstrip("/").endswith("_demo"):
         sys.exit(f"Từ chối: DB đích không phải DB demo ({os.environ['DATABASE_URL']})")
@@ -99,7 +98,7 @@ def _seed(db) -> tuple[int, int]:
         events = make_normal_events(user, profile, random.randint(*NORMAL_LOGINS_PER_USER_RANGE))
         events += [event for event, _ in make_anomalous_events(user, profile, random.randint(*ANOMALIES_PER_USER_RANGE))]
         for event in events:
-            # Bộ sinh gốc có thể đặt giờ rơi vào tương lai nên lùi về trước "hôm qua".
+            # Bộ sinh gốc có thể đặt giờ rơi vào tương lai nên lùi về trước hôm qua.
             while event.created_at > latest:
                 event.created_at -= timedelta(days=1)
         events.sort(key=lambda e: e.created_at)
@@ -107,8 +106,7 @@ def _seed(db) -> tuple[int, int]:
             event.device_fingerprint = event.device_fingerprint or compute_device_fingerprint(event.user_agent)
         db.add_all(events)
         db.flush()
-        # Ghi thiết bị và vị trí quen nhưng giữ mốc thời gian của lịch sử
-        # (record_known_* sẽ lấy thời điểm chạy script).
+        # Giữ mốc thời gian của lịch sử thay vì thời điểm chạy script.
         devices: dict[str, list] = {}
         places: dict[tuple, list] = {}
         for event in events:
@@ -159,20 +157,19 @@ def reset() -> None:
 
 
 def _port_free(port: int) -> bool:
-    """Cổng trống khi không có gì nghe ở cả IPv4 lẫn IPv6; Vite có thể chỉ nghe `[::1]`."""
+    """Vite có thể chỉ nghe [::1] nên kiểm cả IPv4 lẫn IPv6."""
     for family, host in ((socket.AF_INET, "127.0.0.1"), (socket.AF_INET6, "::1")):
         try:
             with socket.socket(family, socket.SOCK_STREAM) as s:
                 s.settimeout(1.0)
                 if s.connect_ex((host, port)) == 0:
                     return False
-        except OSError:  # máy không bật IPv6
+        except OSError:
             continue
     return True
 
 
 def check(expect_running: bool = False) -> bool:
-    """In ✓/✗ cho từng điều kiện của buổi demo kèm cách sửa; trả True nếu không có mục ✗."""
     _apply_demo_env()
     results: list[tuple[bool, str, str, bool]] = []
 
@@ -191,11 +188,11 @@ def check(expect_running: bool = False) -> bool:
         engine.dispose()
         item(users == DEMO_USERS and admins == 1, f"DB {DEMO_DB}: {users} tài khoản demo, tài khoản quản trị {DEMO_ADMIN[0]}", "chạy demo/reset.ps1")
         item(alerts == 0 or expect_running, f"DB {DEMO_DB}: {alerts} cảnh báo còn từ lần demo trước", "muốn demo từ đầu: demo/reset.ps1",
-             warn_only=True)  # chỉ nhắc, không chặn khởi động
+             warn_only=True)
         if latest is not None:
             age = (datetime.now(timezone.utc) - latest).days
             item(age <= MAX_HISTORY_AGE_DAYS, f"lịch sử đăng nhập kết thúc {age} ngày trước", "chạy demo/reset.ps1 (lịch sử cũ làm mọi lần đăng nhập demo bị coi là ngủ đông)")
-    except Exception as exc:  # noqa: BLE001 - công cụ kiểm tra: báo lỗi, không sập
+    except Exception as exc:  # noqa: BLE001
         item(False, f"kết nối DB {DEMO_DB}: {type(exc).__name__}", "bật Docker (docker compose up -d) rồi chạy demo/reset.ps1")
 
     try:
@@ -209,14 +206,14 @@ def check(expect_running: bool = False) -> bool:
     artifacts = BACKEND / "ml" / "artifacts"
     for rel, what in (("rba/hybrid_cp2.joblib", "mô hình hybrid_cp2"), ("isolation_forest.joblib", "mô hình địa lý–thời gian"),
                       ("scaler.joblib", "bộ chuẩn hoá của mô hình địa lý"), ("meta.json", "hiệu chỉnh mô hình địa lý")):
-        item((artifacts / rel).is_file(), f"{what} ({rel})", "thiếu tệp mô hình — chép thư mục backend/ml/artifacts từ máy đã huấn luyện")
+        item((artifacts / rel).is_file(), f"{what} ({rel})", "thiếu tệp mô hình, chép thư mục backend/ml/artifacts từ máy đã huấn luyện")
     for name in ("GeoLite2-City.mmdb", "GeoLite2-ASN.mmdb"):
         item((BACKEND / "geoip" / name).is_file(), f"GeoIP {name}", "xem docs/geoip-setup.md")
     threat = BACKEND / "threat_intel"
     item(threat.is_dir() and any(threat.iterdir()), "danh sách Tor/VPN/datacenter (threat_intel/)", "venv\\Scripts\\python.exe -m scripts.update_threat_feeds")
 
     try:
-        # Nạp mô hình như backend lúc khởi động: mã đặc trưng đổi mà mô hình cũ thì backend âm thầm tắt ML.
+        # Nạp mô hình như backend vì đổi mã đặc trưng mà giữ mô hình cũ thì backend âm thầm tắt ML.
         from sqlalchemy.orm import sessionmaker
 
         from app.detection import hybrid_runtime, model_registry
@@ -229,7 +226,7 @@ def check(expect_running: bool = False) -> bool:
         finally:
             db.close()
             engine.dispose()
-        item(ml_on, "mô hình hybrid_cp2 nạp được (không rơi về chế độ chỉ luật)", "xem log: thiếu tệp hoặc chữ ký đặc trưng không khớp — cần huấn luyện lại")
+        item(ml_on, "mô hình hybrid_cp2 nạp được (không rơi về chế độ chỉ luật)", "xem log: thiếu tệp hoặc chữ ký đặc trưng không khớp, cần huấn luyện lại")
     except Exception as exc:  # noqa: BLE001
         item(False, f"nạp mô hình hybrid_cp2: {type(exc).__name__}", "xem thông báo lỗi phía trên")
 
@@ -249,7 +246,6 @@ def check(expect_running: bool = False) -> bool:
 
 
 def ensure() -> None:
-    """Dựng DB demo nếu chưa có, thiếu tài khoản demo hoặc lịch sử cũ hơn `MAX_HISTORY_AGE_DAYS`."""
     _apply_demo_env()
     from sqlalchemy import create_engine, text
 
@@ -258,19 +254,19 @@ def ensure() -> None:
         with engine.connect() as conn:
             ready = conn.execute(text("SELECT count(*) FROM users WHERE username LIKE 'user0%'")).scalar() == DEMO_USERS
             latest = conn.execute(text("SELECT max(created_at) FROM login_events WHERE is_synthetic")).scalar()
-    except Exception:  # noqa: BLE001 - DB chưa tồn tại / chưa có bảng
+    except Exception:  # noqa: BLE001
         ready, latest = False, None
     finally:
         engine.dispose()
     age = None if latest is None else (datetime.now(timezone.utc) - latest).days
     if ready and age is not None and age <= MAX_HISTORY_AGE_DAYS:
-        # Giữ dữ liệu nhưng vẫn áp migration mới, nếu không mã mới đọc cột mà DB cũ chưa có.
+        # Vẫn áp migration mới để mã mới không đọc cột mà DB cũ chưa có.
         subprocess.run([sys.executable, "-m", "alembic", "upgrade", "head"], cwd=BACKEND, check=True, env=os.environ.copy(),
                        stdout=subprocess.DEVNULL)
-        print(f"DB demo {DEMO_DB} đã có — giữ nguyên dữ liệu, đã cập nhật lược đồ (làm sạch: demo/reset.ps1).", flush=True)
+        print(f"DB demo {DEMO_DB} đã có, giữ nguyên dữ liệu, đã cập nhật lược đồ (làm sạch: demo/reset.ps1).", flush=True)
     else:
         if ready:
-            print(f"Lịch sử demo đã cũ {age} ngày — dựng lại cho mốc thời gian hôm nay.", flush=True)
+            print(f"Lịch sử demo đã cũ {age} ngày, dựng lại cho mốc thời gian hôm nay.", flush=True)
         reset()
 
 

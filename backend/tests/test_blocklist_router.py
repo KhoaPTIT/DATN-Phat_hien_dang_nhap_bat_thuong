@@ -1,5 +1,3 @@
-"""GET /blocklist và DELETE /blocklist/{id} (mở khoá)."""
-
 from datetime import datetime, timedelta, timezone
 
 from app.models import Admin, AuditLog, BlocklistEntry, User
@@ -64,7 +62,6 @@ def test_delete_removes_the_entry_writes_an_audit_log_and_invalidates_the_cache(
     assert log.actor == "admin" and log.target_type == "blocklist" and log.target_id == entry_id
     assert log.detail["kind"] == "ip" and log.detail["value"] == "203.0.113.66"
 
-    # Sau khi mở khoá, đăng nhập lại từ IP đó không còn bị chặn (cache bị vô hiệu ngay).
     login = client.post("/login", json={"username": "alice", "password": PASSWORD})
     assert login.status_code != 423
 

@@ -1,6 +1,3 @@
-"""Backend chạy được và báo đúng trạng thái kết nối DB."""
-
-
 def test_health_returns_200_and_connected(client):
     response = client.get("/health")
     assert response.status_code == 200

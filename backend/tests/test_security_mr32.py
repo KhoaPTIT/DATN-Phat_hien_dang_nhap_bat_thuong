@@ -1,8 +1,3 @@
-"""Bảo vệ đăng nhập quản trị (giới hạn, khoá, ghi vết), JWT, CORS, OTP demo và độ dài mật khẩu.
-
-IP nguồn trong test lấy từ header `x-test-ip`.
-"""
-
 from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 
@@ -38,7 +33,6 @@ def _login(client, password, ip, username="admin"):
 
 
 def _age_rows(db_session, minutes, actions=(admin_guard.FAILURE,)):
-    """Đẩy các dòng audit về quá khứ thay vì chờ thật."""
     old = datetime.now(timezone.utc) - timedelta(minutes=minutes)
     db_session.query(AuditLog).filter(AuditLog.action.in_(actions)).update({AuditLog.created_at: old}, synchronize_session=False)
     db_session.commit()
@@ -53,7 +47,7 @@ def test_five_wrong_passwords_lock_the_account_even_for_the_right_password(clien
     for _ in range(admin_guard.MAX_FAILURES_PER_ACCOUNT):
         assert _login(client, "sai", ATTACKER).status_code == 401
 
-    locked = _login(client, ADMIN_PASSWORD, OTHER)  # IP khác nhưng cũng lạ: cùng nhóm "IP lạ" của tài khoản
+    locked = _login(client, ADMIN_PASSWORD, OTHER)
 
     assert locked.status_code == 429
     assert 0 < int(locked.headers["Retry-After"]) <= 15 * 60
@@ -72,12 +66,12 @@ def test_a_locked_attempt_does_not_run_bcrypt(client, db_session, admin, monkeyp
 
 
 def test_smart_lockout_attacker_from_a_new_ip_cannot_lock_out_the_admin_at_a_familiar_ip(client, db_session, admin):
-    assert _login(client, ADMIN_PASSWORD, HOME).status_code == 200  # HOME thành IP quen
+    assert _login(client, ADMIN_PASSWORD, HOME).status_code == 200
     for _ in range(admin_guard.MAX_FAILURES_PER_ACCOUNT):
         _login(client, "sai", ATTACKER)
 
-    assert _login(client, ADMIN_PASSWORD, ATTACKER).status_code == 429  # nhóm IP lạ đã khoá
-    assert _login(client, ADMIN_PASSWORD, HOME).status_code == 200  # nhóm IP quen vẫn mở
+    assert _login(client, ADMIN_PASSWORD, ATTACKER).status_code == 429
+    assert _login(client, ADMIN_PASSWORD, HOME).status_code == 200
 
 
 def test_failures_from_the_familiar_ip_are_counted_on_their_own(client, db_session, admin):
@@ -102,15 +96,14 @@ def test_the_lock_expires_after_the_window_and_rejected_attempts_do_not_extend_i
     for _ in range(admin_guard.MAX_FAILURES_PER_ACCOUNT):
         _login(client, "sai", ATTACKER)
     for _ in range(3):
-        assert _login(client, "sai", ATTACKER).status_code == 429  # cứ thử tiếp trong lúc khoá
+        assert _login(client, "sai", ATTACKER).status_code == 429
 
-    _age_rows(db_session, minutes=16)  # chỉ lần sai được lùi thời gian; lần bị từ chối vẫn là vừa xong
+    _age_rows(db_session, minutes=16)
 
     assert _login(client, ADMIN_PASSWORD, ATTACKER).status_code == 200
 
 
 def test_attempts_still_in_flight_count_before_the_password_check(db_session):
-    """Lần thử được ghi (tạm là sai) trước khi đếm và trước bcrypt, nên request song song không vượt giới hạn."""
     now = datetime.now(timezone.utc)
     attempts = [admin_guard.begin(db_session, username="admin", ip=ATTACKER, user_agent=None, now=now) for _ in range(admin_guard.MAX_FAILURES_PER_ACCOUNT + 1)]
 
@@ -122,13 +115,13 @@ def test_one_ip_spraying_many_usernames_is_throttled(client, db_session, admin):
     for i in range(admin_guard.MAX_FAILURES_PER_IP):
         assert _login(client, "sai", ATTACKER, username=f"khong-ton-tai-{i}").status_code == 401
 
-    response = _login(client, ADMIN_PASSWORD, ATTACKER)  # tên khác, chưa sai lần nào, nhưng IP đã hết lượt
+    response = _login(client, ADMIN_PASSWORD, ATTACKER)
 
     assert response.status_code == 429
     db_session.expire_all()
     last = db_session.query(AuditLog).order_by(AuditLog.id.desc()).first()
     assert last.action == admin_guard.REJECTED and last.detail["scope"] == "ip"
-    assert _login(client, ADMIN_PASSWORD, HOME).status_code == 200  # IP khác không bị ảnh hưởng
+    assert _login(client, ADMIN_PASSWORD, HOME).status_code == 200
 
 
 def test_unknown_admin_username_costs_a_bcrypt_check_too(client, db_session, admin, monkeypatch):
@@ -151,7 +144,7 @@ def test_every_attempt_is_audited_and_visible_to_admins(client, db_session, admi
     assert client.get("/admin/login-attempts").status_code == 401
     rows = client.get("/admin/login-attempts", headers={"Authorization": f"Bearer {token}"}).json()
 
-    assert [r["outcome"] for r in rows] == ["success", "failed", "success"]  # mới nhất trước
+    assert [r["outcome"] for r in rows] == ["success", "failed", "success"]
     assert rows[1] == {**rows[1], "username": "root", "ip": ATTACKER, "familiar_ip": False, "user_agent": "pytest-ua", "refused_scope": None}
     assert rows[0]["familiar_ip"] is True and rows[2]["familiar_ip"] is False
     success = db_session.query(AuditLog).filter(AuditLog.action == admin_guard.SUCCESS).first()

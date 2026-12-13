@@ -1,8 +1,4 @@
-"""Xác định IP nguồn của request.
-
-`X-Forwarded-For` chỉ được tin khi `TRUST_FORWARDED_FOR=true` và kết nối đến từ `TRUSTED_PROXIES`;
-đọc từ phải sang trái vì phần đầu header do client tự khai.
-"""
+"""X-Forwarded-For chỉ được tin khi kết nối đến từ proxy tin cậy, đọc từ phải sang trái."""
 
 from __future__ import annotations
 
@@ -21,9 +17,7 @@ def _valid_ip(value: str) -> str | None:
 
 
 def resolve_client_ip(request: Request) -> str:
-    """Mặc định dùng IP TCP; chỉ đọc X-Forwarded-For từ proxy tin cậy."""
-    # uvicorn `--proxy-headers` tự thay địa chỉ bằng X-Forwarded-For mà không kiểm định dạng;
-    # demo chạy `--no-proxy-headers`, ở đây vẫn từ chối mọi giá trị không phải IP.
+    # Vẫn từ chối mọi giá trị không phải IP vì uvicorn proxy-headers không kiểm định dạng.
     peer = request.client.host if request.client else "unknown"
     if _valid_ip(peer) is None:
         peer = "unknown"

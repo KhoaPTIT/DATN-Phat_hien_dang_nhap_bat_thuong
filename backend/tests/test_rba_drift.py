@@ -1,5 +1,3 @@
-"""PSI: công thức, NaN, đặc trưng gần hằng số, báo cáo và cờ mẫu quá nhỏ."""
-
 import numpy as np
 import pandas as pd
 import pytest
@@ -16,12 +14,11 @@ def test_identical_distributions_give_a_psi_near_zero():
 def test_a_large_shift_gives_a_large_psi():
     rng = np.random.default_rng(1)
     reference = rng.normal(0, 1, 3000)
-    shifted = rng.normal(4, 1, 1000)  # lệch hẳn ra ngoài phạm vi đã thấy ở tham chiếu
+    shifted = rng.normal(4, 1, 1000)
     assert drift.population_stability_index(reference, shifted) > 1.0
 
 
 def test_psi_is_symmetric_in_magnitude_but_not_in_sign_convention():
-    """Đổi vai trò hai phân phối lệch vẫn phải cho PSI lớn ở cả hai chiều."""
     rng = np.random.default_rng(2)
     a, b = rng.normal(0, 1, 3000), rng.normal(3, 1, 3000)
     assert drift.population_stability_index(a, b) > 0.5 and drift.population_stability_index(b, a) > 0.5
@@ -56,8 +53,8 @@ def test_psi_report_sorts_by_drift_descending_and_flags_low_confidence_current_s
     reference = pd.DataFrame({"stable": rng.normal(0, 1, 2000), "drifted": rng.normal(0, 1, 2000), "missing_in_current": rng.normal(0, 1, 2000)})
     current = pd.DataFrame({"stable": rng.normal(0, 1, 20), "drifted": rng.normal(5, 1, 20), "missing_in_current": np.full(20, np.nan)})
     rows = drift.psi_report(reference, current, feature_names=["stable", "drifted", "missing_in_current"])
-    assert [r.feature for r in rows[:1]] == ["drifted"]  # trôi nhiều nhất lên đầu
-    assert all(r.low_confidence for r in rows)  # 20 < MIN_CURRENT_ROWS (30)
+    assert [r.feature for r in rows[:1]] == ["drifted"]
+    assert all(r.low_confidence for r in rows)
     missing_row = next(r for r in rows if r.feature == "missing_in_current")
     assert np.isnan(missing_row.psi) and missing_row.n_current == 0 and missing_row.verdict == "không đủ dữ liệu"
 
@@ -69,7 +66,7 @@ def test_render_lists_every_feature_with_its_verdict_and_flags_low_confidence():
         drift.FeatureDrift("c", float("nan"), "không đủ dữ liệu", 100, 0, True),
     ]
     text = drift.render(rows)
-    for expected in ("a", "0.020", "ổn định", "b", "0.400", "trôi đáng kể", "mẫu hiện tại quá ít", "c", "—", "không đủ dữ liệu"):
+    for expected in ("a", "0.020", "ổn định", "b", "0.400", "trôi đáng kể", "mẫu hiện tại quá ít", "c", "-", "không đủ dữ liệu"):
         assert expected in text, expected
 
 
@@ -92,7 +89,6 @@ def _make_user_and_events(db_session, *, count, ip="1.2.3.4"):
 
 
 def test_current_frame_uses_the_injected_session_not_the_real_configured_one(db_session, monkeypatch):
-    """current_frame() phải dùng session được truyền vào, không tự mở SessionLocal."""
     from ml.rba.drift import current_frame
 
     def _boom():
@@ -107,7 +103,6 @@ def test_current_frame_uses_the_injected_session_not_the_real_configured_one(db_
 
 
 def test_current_frame_limit_keeps_the_most_recent_rows_not_the_oldest(db_session):
-    """`limit` giữ các dòng gần nhất, kiểm qua u_n_success tăng dần."""
     from ml.rba.drift import current_frame
 
     _make_user_and_events(db_session, count=10)
@@ -115,11 +110,10 @@ def test_current_frame_limit_keeps_the_most_recent_rows_not_the_oldest(db_sessio
     result = current_frame(db=db_session, limit=3)
 
     assert len(result) == 3
-    assert result["u_n_success"].min() >= 7  # dòng thứ 8,9,10 (0-based 7,8,9) có ít nhất 7 lần thành công trước đó
+    assert result["u_n_success"].min() >= 7
 
 
 def test_system_windows_compare_the_first_rows_with_the_most_recent_rows_without_overlap(db_session):
-    """Cửa sổ đầu và cửa sổ gần nhất của log thật không chồng nhau."""
     from ml.rba.drift import system_windows
 
     _make_user_and_events(db_session, count=10)
@@ -129,7 +123,7 @@ def test_system_windows_compare_the_first_rows_with_the_most_recent_rows_without
     assert reference.frame["u_n_success"].max() <= 2 and current.frame["u_n_success"].min() >= 7
     assert reference.end < current.start
 
-    first_half, second_half = system_windows(db_session, limit=50)  # chưa đủ 2 × limit -> chia đôi theo thời gian
+    first_half, second_half = system_windows(db_session, limit=50)
     assert len(first_half.frame) == len(second_half.frame) == 5 and first_half.end < second_half.start
 
 

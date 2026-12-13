@@ -1,5 +1,3 @@
-"""Tầng 3 không bao giờ chặn luồng đăng nhập, kể cả khi chưa train model."""
-
 import app.detection.ml_model as ml_model
 from ml.features import FEATURE_NAMES
 
@@ -26,7 +24,6 @@ def test_predict_returns_none_when_model_not_trained(monkeypatch):
 
 
 def test_predict_works_with_real_trained_model_if_present():
-    """Có artifacts thì model phải tải được và trả đúng dạng; chưa train thì bỏ qua."""
     _reset_module_cache()
     if not ml_model.is_available():
         import pytest
@@ -42,7 +39,6 @@ def test_predict_works_with_real_trained_model_if_present():
 
 
 def test_predict_matches_sklearn_predict_and_score_samples_exactly_if_trained():
-    """Bộ chấm nhanh phải cho cùng cờ và điểm như sklearn."""
     import numpy as np
 
     _reset_module_cache()
@@ -50,7 +46,7 @@ def test_predict_matches_sklearn_predict_and_score_samples_exactly_if_trained():
         import pytest
 
         pytest.skip("Chưa train model ML")
-    assert ml_model._fast_forest is not None  # bộ chấm nhanh qua được kiểm tra trùng khớp với model thật
+    assert ml_model._fast_forest is not None
 
     rng = np.random.default_rng(7)
     for _ in range(50):
@@ -63,7 +59,6 @@ def test_predict_matches_sklearn_predict_and_score_samples_exactly_if_trained():
 
 
 def test_predict_margin_is_the_distance_to_the_models_own_threshold_if_trained():
-    """`margin` = offset_ − score_samples, > 0 khi mô hình gắn cờ."""
     import numpy as np
 
     _reset_module_cache()
@@ -93,7 +88,7 @@ def test_geo_slope_is_none_without_a_model_or_for_a_model_trained_before_mr22(mo
     monkeypatch.setattr(ml_model, "_ARTIFACTS_DIR", "duong-dan-khong-ton-tai")
     assert ml_model.geo_slope() is None
 
-    _pretend_loaded({"feature_mean": []})  # meta.json cũ: không có "geo_calibration"
+    _pretend_loaded({"feature_mean": []})
     assert ml_model.geo_slope() is None
 
     _pretend_loaded({"geo_calibration": {"slope": 48.5}})
@@ -118,7 +113,6 @@ def test_predict_never_raises_on_malformed_features():
 
         pytest.skip("Chưa train model ML")
 
-    # Thiếu key thì predict() phải nuốt lỗi và trả None.
     result = ml_model.predict({})
 
     assert result is None
@@ -140,11 +134,9 @@ def test_explain_highlights_most_deviated_feature_if_trained():
 
         pytest.skip("Chưa train model ML")
 
-    # Đặc trưng bình thường: không có gì đáng nói.
     normal_explanation = ml_model.explain(_SAMPLE_FEATURES)
     assert isinstance(normal_explanation, str)
 
-    # Khoảng cách nhà rất lớn phải được nêu là bất thường.
     far_features = dict(_SAMPLE_FEATURES)
     far_features["distance_km_from_home"] = 20000.0
     far_explanation = ml_model.explain(far_features)

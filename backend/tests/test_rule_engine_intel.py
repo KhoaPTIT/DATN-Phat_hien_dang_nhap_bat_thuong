@@ -1,5 +1,3 @@
-"""Nguồn danh tiếng: tập CIDR, danh sách Tor/datacenter/VPN nạp từ file, blocklist có hạn dùng."""
-
 import json
 
 import pytest
@@ -22,7 +20,7 @@ def test_cidr_set_matches_addresses_inside_and_only_inside_the_networks():
 
 def test_cidr_set_merges_overlapping_and_adjacent_networks():
     cidrs = CidrSet(["10.0.0.0/25", "10.0.0.128/25", "10.0.0.0/24", "10.0.1.0/24"])
-    assert len(cidrs) == 1  # /25 + /25 = /24, kề /24 khác -> một khoảng 10.0.0.0-10.0.1.255
+    assert len(cidrs) == 1
     assert "10.0.1.200" in cidrs and "10.0.2.0" not in cidrs
 
 
@@ -30,7 +28,7 @@ def test_cidr_set_ignores_ipv6_and_junk_input_without_raising():
     cidrs = CidrSet(["10.0.0.0/8", "2001:db8::/32"])
     assert "2001:db8::1" not in cidrs and "khong-phai-ip" not in cidrs and "" not in cidrs
     assert len(CidrSet()) == 0 and "1.1.1.1" not in CidrSet()
-    assert CidrSet(["192.168.1.5/24"]).__contains__("192.168.1.200")  # bit máy chủ được chuẩn hoá như update_threat_feeds
+    assert CidrSet(["192.168.1.5/24"]).__contains__("192.168.1.200")
 
 
 def write_feeds(folder, tor="1.1.1.1\n2.2.2.2\n", datacenter="10.0.0.0/8\n", vpn="172.16.0.0/12\n"):
@@ -47,13 +45,11 @@ def test_threat_intel_loads_the_three_lists_and_classifies_addresses(tmp_path):
     assert intel.is_tor("1.1.1.1") and intel.is_tor("2001:db8::1") and not intel.is_tor("3.3.3.3")
     assert intel.in_datacenter("10.4.5.6") and not intel.in_datacenter("11.0.0.1")
     assert intel.in_vpn("172.20.0.1") and not intel.in_vpn("172.32.0.1")
-    assert intel.fetched_at.isoformat() == "2026-09-20T14:19:30+00:00"  # tuổi của danh sách là tuổi của nguồn cũ nhất
-    # Thư mục test không có tệp `datacenter_asns`.
+    assert intel.fetched_at.isoformat() == "2026-09-20T14:19:30+00:00"
     assert intel.status()["entries"] == {"tor": 2, "datacenter": 1, "datacenter_asns": 0, "vpn": 1}
 
 
 def test_datacenter_asn_list_marks_an_ip_of_a_hosting_asn_as_datacenter(tmp_path):
-    """IP thuộc ASN trong `datacenter_asns.txt` được coi là datacenter khi biết ASN."""
     from app.detection.engine.intel import DATACENTER_ASN_FILE, parse_asn
 
     write_feeds(tmp_path)
@@ -100,25 +96,25 @@ def test_blocklist_matches_ip_cidr_asn_and_username():
     assert block.match(attempt(ip="1.2.3.4")).reason == "IP đã dò mật khẩu"
     assert block.match(attempt(ip="10.9.200.1")).kind == "cidr"
     assert block.match(attempt(ip="8.8.8.8", asn=64512)).kind == "asn"
-    assert block.match(attempt(ip="8.8.8.8", username="Admin")).kind == "username"  # không phân biệt hoa thường
+    assert block.match(attempt(ip="8.8.8.8", username="Admin")).kind == "username"
     assert block.match(attempt(ip="8.8.8.8", asn=64513)) is None
-    assert block.match(attempt(ip="khong-phai-ip")) is None  # IP hỏng không làm sập, chỉ còn khớp theo ASN/tên
+    assert block.match(attempt(ip="khong-phai-ip")) is None
 
 
 def test_blocklist_entries_expire_by_event_time_not_wall_clock():
     block = Blocklist()
     block.add("ip", "1.2.3.4", "tạm chặn 1 giờ", ttl=3600, now=1000.0)
     assert block.match(attempt(ts=1000.0 + 3599)) is not None
-    assert block.match(attempt(ts=1000.0 + 3600)) is None  # đúng hạn thì hết hiệu lực
+    assert block.match(attempt(ts=1000.0 + 3600)) is None
     assert len(block.entries(ts=1500.0)) == 1 and block.entries(ts=9999.0) == []
     with pytest.raises(ValueError):
-        block.add("ip", "5.6.7.8", ttl=60)  # đặt hạn cần biết `now`
+        block.add("ip", "5.6.7.8", ttl=60)
 
 
 def test_blocklist_remove_and_input_validation():
     block = Blocklist()
     block.add("ip", "2001:0db8:0000:0000:0000:0000:0000:0001")
-    assert block.match(attempt(ip="2001:db8::1")) is not None  # IPv6 được chuẩn hoá
+    assert block.match(attempt(ip="2001:db8::1")) is not None
     assert block.remove("ip", "2001:db8::1") is True and block.remove("ip", "2001:db8::1") is False
     for kind, value in (("ip", "999.1.1.1"), ("cidr", "khong-phai-cidr"), ("asn", "AS-abc"), ("email", "a@b.c")):
         with pytest.raises(ValueError):

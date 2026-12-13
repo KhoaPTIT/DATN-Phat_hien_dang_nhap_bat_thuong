@@ -13,27 +13,27 @@ Mã: [`backend/app/detection/engine/`](../backend/app/detection/engine/) · ki�
 | [`brute_force`](#brute_force) | Dò mật khẩu một tài khoản | Đoán và dò mật khẩu | cao | enforce | `alert` | T1110.001 |
 | [`credential_stuffing`](#credential_stuffing) | Nhồi thông tin đăng nhập | Đoán và dò mật khẩu | cao | enforce | `alert` | T1110.004 |
 | [`password_spray_slow`](#password_spray_slow) | Rải mật khẩu chậm | Đoán và dò mật khẩu | cao | enforce | `alert` | T1110.003 |
-| [`distributed_bruteforce`](#distributed_bruteforce) | Dò mật khẩu phân tán vào một tài khoản | Đoán và dò mật khẩu | cao | enforce | — | T1110.001, T1090 |
-| [`username_enumeration`](#username_enumeration) | Dò danh sách tài khoản | Đoán và dò mật khẩu | trung bình | enforce | — | T1589 |
+| [`distributed_bruteforce`](#distributed_bruteforce) | Dò mật khẩu phân tán vào một tài khoản | Đoán và dò mật khẩu | cao | enforce | - | T1110.001, T1090 |
+| [`username_enumeration`](#username_enumeration) | Dò danh sách tài khoản | Đoán và dò mật khẩu | trung bình | enforce | - | T1589 |
 | [`success_after_failures`](#success_after_failures) | Thành công sau chuỗi sai | Đoán và dò mật khẩu | cao | enforce | `step_up` | T1110.001 |
 | [`otp_guessing`](#otp_guessing) | Đoán mã OTP liên tục | Đoán và dò mật khẩu | cao | enforce | `lock` | T1110 |
 | [`blocked_retry`](#blocked_retry) | Tiếp tục thử khi đang bị khoá | Đoán và dò mật khẩu | trung bình | enforce | `step_up` | T1110 |
-| [`multi_account_success`](#multi_account_success) | Một IP đăng nhập thành công vào nhiều tài khoản | Đoán và dò mật khẩu | cao | enforce | — | T1078, T1110.004 |
-| [`bot_user_agent`](#bot_user_agent) | User-Agent là bot | Tự động hoá | thấp | enforce | — | T1110 |
-| [`scripted_client`](#scripted_client) | Client kịch bản / công cụ | Tự động hoá | trung bình | enforce | — | T1110 |
-| [`ua_rotation`](#ua_rotation) | Xoay User-Agent | Tự động hoá | trung bình | enforce | — | T1110.004 |
-| [`regular_rhythm`](#regular_rhythm) | Nhịp thử đều như máy | Tự động hoá | trung bình | shadow | — | T1110 |
-| [`success_burst`](#success_burst) | Đăng nhập thành công dồn dập | Tự động hoá | trung bình | enforce | — | T1078 |
-| [`tor_exit`](#tor_exit) | Đăng nhập từ Tor exit node | Danh tiếng hạ tầng | trung bình | enforce | — | T1090.003 |
-| [`datacenter_ip`](#datacenter_ip) | Đăng nhập từ dải IP datacenter | Danh tiếng hạ tầng | thấp | shadow | — | T1090.002 |
-| [`vpn_ip`](#vpn_ip) | Đăng nhập từ dải IP VPN thương mại | Danh tiếng hạ tầng | thấp | shadow | — | T1090 |
-| [`blocklist_hit`](#blocklist_hit) | Nguồn nằm trong blocklist | Danh tiếng hạ tầng | cao | enforce | `lock` | — |
+| [`multi_account_success`](#multi_account_success) | Một IP đăng nhập thành công vào nhiều tài khoản | Đoán và dò mật khẩu | cao | enforce | - | T1078, T1110.004 |
+| [`bot_user_agent`](#bot_user_agent) | User-Agent là bot | Tự động hoá | thấp | enforce | - | T1110 |
+| [`scripted_client`](#scripted_client) | Client kịch bản / công cụ | Tự động hoá | trung bình | enforce | - | T1110 |
+| [`ua_rotation`](#ua_rotation) | Xoay User-Agent | Tự động hoá | trung bình | enforce | - | T1110.004 |
+| [`regular_rhythm`](#regular_rhythm) | Nhịp thử đều như máy | Tự động hoá | trung bình | shadow | - | T1110 |
+| [`success_burst`](#success_burst) | Đăng nhập thành công dồn dập | Tự động hoá | trung bình | enforce | - | T1078 |
+| [`tor_exit`](#tor_exit) | Đăng nhập từ Tor exit node | Danh tiếng hạ tầng | trung bình | enforce | - | T1090.003 |
+| [`datacenter_ip`](#datacenter_ip) | Đăng nhập từ dải IP datacenter | Danh tiếng hạ tầng | thấp | shadow | - | T1090.002 |
+| [`vpn_ip`](#vpn_ip) | Đăng nhập từ dải IP VPN thương mại | Danh tiếng hạ tầng | thấp | shadow | - | T1090 |
+| [`blocklist_hit`](#blocklist_hit) | Nguồn nằm trong blocklist | Danh tiếng hạ tầng | cao | enforce | `lock` | - |
 | [`anonymizer_new_device`](#anonymizer_new_device) | Đăng nhập qua Tor/VPN/datacenter bằng thiết bị lạ | Danh tiếng hạ tầng | trung bình | enforce | `step_up` | T1090, T1078 |
 | [`impossible_travel`](#impossible_travel) | Di chuyển bất khả thi | Ngữ cảnh tài khoản | cao | enforce | `alert` | T1078 |
-| [`multi_context_simultaneous`](#multi_context_simultaneous) | Đăng nhập cùng lúc từ nhiều quốc gia | Ngữ cảnh tài khoản | cao | enforce | — | T1078 |
-| [`country_hop`](#country_hop) | Tài khoản bị thử từ nhiều quốc gia | Ngữ cảnh tài khoản | trung bình | shadow | — | T1078, T1090 |
-| [`dormant_account_login`](#dormant_account_login) | Tài khoản ngủ đông đăng nhập lại | Ngữ cảnh tài khoản | trung bình | enforce | — | T1078 |
-| [`rare_network_login`](#rare_network_login) | Đăng nhập từ nhà mạng cực hiếm | Ngữ cảnh tài khoản | trung bình | shadow | — | T1078 |
+| [`multi_context_simultaneous`](#multi_context_simultaneous) | Đăng nhập cùng lúc từ nhiều quốc gia | Ngữ cảnh tài khoản | cao | enforce | - | T1078 |
+| [`country_hop`](#country_hop) | Tài khoản bị thử từ nhiều quốc gia | Ngữ cảnh tài khoản | trung bình | shadow | - | T1078, T1090 |
+| [`dormant_account_login`](#dormant_account_login) | Tài khoản ngủ đông đăng nhập lại | Ngữ cảnh tài khoản | trung bình | enforce | - | T1078 |
+| [`rare_network_login`](#rare_network_login) | Đăng nhập từ nhà mạng cực hiếm | Ngữ cảnh tài khoản | trung bình | shadow | - | T1078 |
 
 ## 2. Cách hoạt động
 
@@ -42,7 +42,7 @@ Mã: [`backend/app/detection/engine/`](../backend/app/detection/engine/) · ki�
 - **Trạng thái cửa sổ thời gian** (đếm lần sai, đếm tên/IP/User-Agent khác nhau...) nằm ở `WindowStore`: `MemoryStore` cho replay và test, `RedisStore` cho luồng thật; một bộ test chung chứng minh hai cài đặt cùng hợp đồng và cho cùng kết quả trên lưu lượng ngẫu nhiên. Chi phí mỗi sự kiện bị chặn bởi ngưỡng, không tăng theo độ dài cửa sổ.
 - **Luật khớp là bằng chứng có trọng số** cho hybrid risk engine ([`hybrid-risk-engine.md`](hybrid-risk-engine.md)): trọng số là độ chính xác đã hiệu chỉnh của luật, nên luật ồn tự đóng góp ít. **Luật xác định mang hành động tối thiểu**: khớp ở chế độ `enforce` thì hành động ít nhất là mức đó (`alert` < `step_up` < `lock`) bất kể điểm, tổng quát hoá cơ chế ghi đè trước đây chỉ dành cho `blocklist_hit`. Mức hiện tại là tạm thời bằng số đo báo nhầm.
 - **Ba chế độ** cho mỗi luật: `enforce` (bằng chứng + được ép hành động tối thiểu), `shadow` (vẫn chạy, vẫn là bằng chứng có trọng số, nhưng không BAO giờ tự ép hành động, luật chưa kiểm chứng đủ trên log thật), `off` (không chạy).
-- **Một bộ luật duy nhất**: tầng 1 (ba luật đếm Redis riêng) và bảng cộng điểm tay của tầng 2 đã xoá; ánh xạ từng thành phần cũ sang luật ở đây: [`rule-unification.md`](rule-unification.md).
+- **Một bộ luật duy nhất**: tầng 1 (ba luật đếm Redis riêng) và bảng cộng điểm tay của tầng 2 đã xoá; ánh xạ từng thành phần cũ sang luật ở đây: [`architecture-history.md#mot-bo-luat`](architecture-history.md#mot-bo-luat).
 - **Thiếu dữ liệu ≠ báo động:** luật cần dữ liệu mà lần thử không có (ví dụ chưa có file GeoLite2-ASN) bị **bỏ qua** và `Evaluation.skipped` ghi lý do; luật gặp lỗi được ghi ở `Evaluation.errors` và không ảnh hưởng luật khác hay luồng đăng nhập.
 - **Thông điệp** ngắn tiếng Việt cùng phong cách chuỗi cảnh báo hiện có; ba luật gốc (`brute_force`, `credential_stuffing`, `impossible_travel`) giữ đúng chuỗi và ngưỡng mặc định của luật tầng 1 cũ (đã xoá).
 - Ánh xạ MITRE ATT&CK là **gần đúng**: ATT&CK mô tả kỹ thuật của kẻ tấn công, còn luật nhận diện dấu hiệu của chúng trong log đăng nhập.
@@ -68,7 +68,7 @@ Ghi đè chế độ và tham số theo từng luật bằng JSON (`RuleConfig.f
 | [T1090.002](https://attack.mitre.org/techniques/T1090/002/) | Proxy: External Proxy | `datacenter_ip` |
 | [T1090.003](https://attack.mitre.org/techniques/T1090/003/) | Proxy: Multi-hop Proxy | `tor_exit` |
 | [T1589](https://attack.mitre.org/techniques/T1589/) | Gather Victim Identity Information | `username_enumeration` |
-| — | không ánh xạ kỹ thuật cụ thể | `blocklist_hit` |
+| - | không ánh xạ kỹ thuật cụ thể | `blocklist_hit` |
 
 ## 4. Dữ liệu cần có
 
@@ -91,21 +91,21 @@ Thiếu dữ liệu thì luật tương ứng bị bỏ qua (xem mục 2).
 
 ### Đoán và dò mật khẩu
 
-#### <a id="brute_force"></a>`brute_force` — Dò mật khẩu một tài khoản
+#### <a id="brute_force"></a>`brute_force`: Dò mật khẩu một tài khoản
 
 Nhiều lần đăng nhập sai vào cùng một tên đăng nhập trong thời gian ngắn (đoán mật khẩu), từ bất kỳ IP nào.
 
 - **Mức nghiêm trọng:** cao · **chế độ mặc định:** enforce (bằng chứng + được ép hành động tối thiểu) · **hành động tối thiểu:** `alert` (cảnh báo)
 - **MITRE ATT&CK:** T1110.001 (Brute Force: Password Guessing)
 - **Dữ liệu cần:** không (chỉ cần `LoginAttempt`)
-- **Ghi chú:** Ngưỡng và cửa sổ theo docs/api-contract.md mục 6 (giả định chưa đối chiếu với dữ liệu thật). Khớp ở mỗi lần sai từ lần thứ `threshold` trở đi; cảnh báo trùng được gộp thành một sự cố. Hành động tối thiểu `alert`: chỉ hiện cho quản trị, không cản người dùng. Cái giá đo trên bộ kịch bản có nhãn: 1,85% lần thử hợp lệ, toàn bộ là chính chủ quên mật khẩu (sai 5–6 lần), ca mà số lần sai một mình không phân biệt được với dò mật khẩu ngắn (5–12 lần). Bỏ mức ép thì 30% biến thể dò mật khẩu từ IP dân cư Việt Nam bằng trình duyệt thường không còn được luật tự cảnh báo, và "nhập sai 5 lần" không còn ra cảnh báo nào (docs/rule-recalibration.md).
+- **Ghi chú:** Ngưỡng và cửa sổ theo docs/api-contract.md mục 6 (giả định chưa đối chiếu với dữ liệu thật). Khớp ở mỗi lần sai từ lần thứ `threshold` trở đi; cảnh báo trùng được gộp thành một sự cố. Hành động tối thiểu `alert`: chỉ hiện cho quản trị, không cản người dùng. Cái giá đo trên bộ kịch bản có nhãn: 1,85% lần thử hợp lệ, toàn bộ là chính chủ quên mật khẩu (sai 5–6 lần), ca mà số lần sai một mình không phân biệt được với dò mật khẩu ngắn (5–12 lần). Bỏ mức ép thì 30% biến thể dò mật khẩu từ IP dân cư Việt Nam bằng trình duyệt thường không còn được luật tự cảnh báo, và "nhập sai 5 lần" không còn ra cảnh báo nào (docs/calibration.md#trong-so-luat).
 
 | Tham số | Mặc định | Đơn vị | Khoảng | Ý nghĩa |
 |---|---|---|---|---|
 | `threshold` | `5` | lần | 2–1000 | số lần sai tối thiểu để báo |
 | `window_s` | `300` | giây | 10–86400 | độ dài cửa sổ |
 
-#### <a id="credential_stuffing"></a>`credential_stuffing` — Nhồi thông tin đăng nhập
+#### <a id="credential_stuffing"></a>`credential_stuffing`: Nhồi thông tin đăng nhập
 
 Một IP (hoặc một nhà mạng/ASN) thử nhiều tên đăng nhập khác nhau với nhiều lần sai trong thời gian ngắn, thường dùng danh sách tài khoản/mật khẩu bị lộ. Luật xét cả phạm vi nhà mạng (botnet xoay IP trong cùng nhà mạng), nới ngưỡng một nửa khi thấy xoay User-Agent, và bỏ qua khi tỉ lệ thành công cao (nhiều người dùng thật sau cùng một cổng NAT).
 
@@ -119,20 +119,20 @@ Một IP (hoặc một nhà mạng/ASN) thử nhiều tên đăng nhập khác n
 | `window_s` | `300` | giây | 10–86400 | độ dài cửa sổ |
 | `min_fails` | `10` | lần | 2–100000 | số lần sai tối thiểu từ một IP |
 | `min_users` | `5` | tên | 2–100000 | số tên đăng nhập khác nhau tối thiểu từ một IP |
-| `max_success_ratio` | `0.5` | — | 0–1 | quá tỉ lệ thành công này (trên tổng thử của IP/ASN) thì coi là lưu lượng hợp lệ |
+| `max_success_ratio` | `0.5` | - | 0–1 | quá tỉ lệ thành công này (trên tổng thử của IP/ASN) thì coi là lưu lượng hợp lệ |
 | `asn_min_fails` | `40` | lần | 2–1000000 | số lần sai tối thiểu từ một ASN (phạm vi ASN) |
 | `asn_min_users` | `20` | tên | 2–1000000 | số tên đăng nhập khác nhau tối thiểu từ một ASN |
 | `ua_rotation_min` | `4` | UA | 2–1000 | số User-Agent khác nhau (trong các lần sai của IP) coi là đang xoay UA |
-| `ua_rotation_relax` | `0.5` | — | 0.1–1 | hệ số nhân ngưỡng IP khi đang xoay UA (0,5 = nới một nửa) |
+| `ua_rotation_relax` | `0.5` | - | 0.1–1 | hệ số nhân ngưỡng IP khi đang xoay UA (0,5 = nới một nửa) |
 
-#### <a id="password_spray_slow"></a>`password_spray_slow` — Rải mật khẩu chậm
+#### <a id="password_spray_slow"></a>`password_spray_slow`: Rải mật khẩu chậm
 
 Một IP (hoặc ASN) thử nhiều tài khoản nhưng mỗi tài khoản chỉ vài lần, trải dài hàng giờ: một hai mật khẩu phổ biến được rải khắp danh sách để né ngưỡng theo tài khoản và theo thời gian ngắn. Không báo khi tốc độ đã đủ nhanh để luật nhồi thông tin đăng nhập xử lý.
 
 - **Mức nghiêm trọng:** cao · **chế độ mặc định:** enforce (bằng chứng + được ép hành động tối thiểu) · **hành động tối thiểu:** `alert` (cảnh báo)
 - **MITRE ATT&CK:** T1110.003 (Brute Force: Password Spraying)
 - **Dữ liệu cần:** không (chỉ cần `LoginAttempt`)
-- **Ghi chú:** Đếm tài khoản khác nhau bị chặn ở 200 (K.CAP) nên tỉ lệ lần sai/tài khoản là cận trên; IP tấn công khổng lồ do `credential_stuffing` bắt. thêm điều kiện tỉ lệ thành công (0,2, đặt trước khi đo), NAT văn phòng lớn có vài chục người gõ sai mỗi ngày nhưng phần lớn lần thử thành công, IP rải mật khẩu thì gần như không bao giờ; hành động tối thiểu `alert` chỉ ở phạm vi IP (phạm vi ASN không ép, như `credential_stuffing`). Số đo RBA và bộ kịch bản có nhãn: docs/behavior-expansion-1.md.
+- **Ghi chú:** Đếm tài khoản khác nhau bị chặn ở 200 (K.CAP) nên tỉ lệ lần sai/tài khoản là cận trên; IP tấn công khổng lồ do `credential_stuffing` bắt. thêm điều kiện tỉ lệ thành công (0,2, đặt trước khi đo), NAT văn phòng lớn có vài chục người gõ sai mỗi ngày nhưng phần lớn lần thử thành công, IP rải mật khẩu thì gần như không bao giờ; hành động tối thiểu `alert` chỉ ở phạm vi IP (phạm vi ASN không ép, như `credential_stuffing`). Số đo RBA và bộ kịch bản có nhãn: docs/calibration.md#mo-rong-1.
 
 | Tham số | Mặc định | Đơn vị | Khoảng | Ý nghĩa |
 |---|---|---|---|---|
@@ -142,9 +142,9 @@ Một IP (hoặc ASN) thử nhiều tài khoản nhưng mỗi tài khoản chỉ
 | `max_fails_per_hour` | `120` | lần | 1–100000 | tối đa số lần sai của IP trong 1 giờ gần nhất; 120 = 10 lần/5 phút, ngưỡng nhồi thông tin quy ra giờ (nhanh hơn thì không phải "chậm") |
 | `asn_min_users` | `40` | tên | 3–1000000 | số tài khoản khác nhau tối thiểu từ một ASN (phạm vi ASN) |
 | `asn_max_fails_per_hour` | `600` | lần | 1–1000000 | tối đa số lần sai của ASN trong 1 giờ gần nhất (nhiều IP nên cho phép nhiều hơn một IP) |
-| `max_success_ratio` | `0.2` | — | 0–1 | phạm vi IP: quá tỉ lệ thành công này (trên tổng thử của IP trong cửa sổ) thì coi là NAT có nhiều người dùng thật |
+| `max_success_ratio` | `0.2` | - | 0–1 | phạm vi IP: quá tỉ lệ thành công này (trên tổng thử của IP trong cửa sổ) thì coi là NAT có nhiều người dùng thật |
 
-#### <a id="distributed_bruteforce"></a>`distributed_bruteforce` — Dò mật khẩu phân tán vào một tài khoản
+#### <a id="distributed_bruteforce"></a>`distributed_bruteforce`: Dò mật khẩu phân tán vào một tài khoản
 
 Một tài khoản bị đoán mật khẩu từ nhiều IP khác nhau (mỗi IP chỉ vài lần nên không chạm ngưỡng theo IP), thường qua proxy hoặc botnet.
 
@@ -158,7 +158,7 @@ Một tài khoản bị đoán mật khẩu từ nhiều IP khác nhau (mỗi IP
 | `min_fails` | `8` | lần | 2–100000 | số lần sai tối thiểu vào tài khoản |
 | `min_ips` | `5` | IP | 2–100000 | số IP khác nhau tối thiểu |
 
-#### <a id="username_enumeration"></a>`username_enumeration` — Dò danh sách tài khoản
+#### <a id="username_enumeration"></a>`username_enumeration`: Dò danh sách tài khoản
 
 Một IP thử nhiều tên đăng nhập không tồn tại, dò xem tài khoản nào có thật trước khi đoán mật khẩu.
 
@@ -172,7 +172,7 @@ Một IP thử nhiều tên đăng nhập không tồn tại, dò xem tài kho�
 | `window_s` | `600` | giây | 10–86400 | độ dài cửa sổ |
 | `min_usernames` | `8` | tên | 2–100000 | số tên không tồn tại khác nhau tối thiểu từ một IP |
 
-#### <a id="success_after_failures"></a>`success_after_failures` — Thành công sau chuỗi sai
+#### <a id="success_after_failures"></a>`success_after_failures`: Thành công sau chuỗi sai
 
 Đăng nhập thành công vào một tài khoản ngay sau nhiều lần sai gần đây (từ bất kỳ IP nào), dấu hiệu kẻ tấn công đã đoán trúng mật khẩu.
 
@@ -186,42 +186,42 @@ Một IP thử nhiều tên đăng nhập không tồn tại, dò xem tài kho�
 | `window_s` | `600` | giây | 10–86400 | độ dài cửa sổ nhìn lại |
 | `min_fails` | `5` | lần | 2–100000 | số lần sai tối thiểu trước đó vào tài khoản |
 
-#### <a id="otp_guessing"></a>`otp_guessing` — Đoán mã OTP liên tục
+#### <a id="otp_guessing"></a>`otp_guessing`: Đoán mã OTP liên tục
 
 Một tài khoản nhập sai mã xác thực thêm (OTP) nhiều lần, qua nhiều lượt đăng nhập. Người này có mật khẩu đúng nhưng không có mã, nên mật khẩu gần như chắc chắn đã lộ.
 
 - **Mức nghiêm trọng:** cao · **chế độ mặc định:** enforce (bằng chứng + được ép hành động tối thiểu) · **hành động tối thiểu:** `lock` (khoá tạm)
 - **MITRE ATT&CK:** T1110 (Brute Force)
 - **Dữ liệu cần:** `account`
-- **Ghi chú:** Lần nhập sai mã được ghi từ `POST /login/verify-otp`; mã hết lượt buộc đăng nhập lại để lấy mã mới, nên luật chấm ở lần đăng nhập kế tiếp và ép khoá, mỗi mã cho 5 lần đoán, sau hai mã là khoá 30 phút: đoán 6 chữ số trở thành bất khả thi. Ngưỡng 10 đặt trước khi đo: một mã hết lượt có thể là chính chủ đọc nhầm mã cũ, hai mã liên tiếp thì gần như chắc là kẻ có mật khẩu. Không đo được trên RBA (không có bước OTP); số đo trên bộ kịch bản có nhãn: docs/behavior-expansion-2.md.
+- **Ghi chú:** Lần nhập sai mã được ghi từ `POST /login/verify-otp`; mã hết lượt buộc đăng nhập lại để lấy mã mới, nên luật chấm ở lần đăng nhập kế tiếp và ép khoá, mỗi mã cho 5 lần đoán, sau hai mã là khoá 30 phút: đoán 6 chữ số trở thành bất khả thi. Ngưỡng 10 đặt trước khi đo: một mã hết lượt có thể là chính chủ đọc nhầm mã cũ, hai mã liên tiếp thì gần như chắc là kẻ có mật khẩu. Không đo được trên RBA (không có bước OTP); số đo trên bộ kịch bản có nhãn: docs/calibration.md#mo-rong-2.
 
 | Tham số | Mặc định | Đơn vị | Khoảng | Ý nghĩa |
 |---|---|---|---|---|
 | `window_s` | `86400` | giây | 600–86400 | độ dài cửa sổ |
 | `min_failures` | `10` | lần | 1–100000 | số lần nhập sai mã tối thiểu (mỗi mã cho 5 lần, 10 là hết lượt hai mã) |
 
-#### <a id="blocked_retry"></a>`blocked_retry` — Tiếp tục thử khi đang bị khoá
+#### <a id="blocked_retry"></a>`blocked_retry`: Tiếp tục thử khi đang bị khoá
 
 Nhiều lần thử vào một tài khoản (hoặc từ một IP) trong lúc nó đang bị khoá, bị từ chối ngay ở cửa nhưng vẫn tiếp tục: kẻ tấn công kiên trì (người thật thường thử lại vài lần rồi chờ).
 
 - **Mức nghiêm trọng:** trung bình · **chế độ mặc định:** enforce (bằng chứng + được ép hành động tối thiểu) · **hành động tối thiểu:** `step_up` (xác thực thêm)
 - **MITRE ATT&CK:** T1110 (Brute Force)
 - **Dữ liệu cần:** không (chỉ cần `LoginAttempt`)
-- **Ghi chú:** Lần thử bị từ chối vì khoá không qua pipeline (`POST /login` trả 423 ngay, trước cả bước kiểm tra mật khẩu), chỉ được ghi vào bộ đếm, nên luật chấm ở lần thử đầu tiên sau khi khoá hết hạn. Ép xác thực thêm chứ không khoá lại: chủ tài khoản có mã OTP qua được, kẻ chỉ có mật khẩu thì không; khoá lại sẽ cho kẻ tấn công cách giữ chủ tài khoản bị khoá mãi. Ngưỡng 10 đặt trước khi đo. Không đo được trên RBA (không có khoá); số đo trên bộ kịch bản có nhãn: docs/behavior-expansion-2.md.
+- **Ghi chú:** Lần thử bị từ chối vì khoá không qua pipeline (`POST /login` trả 423 ngay, trước cả bước kiểm tra mật khẩu), chỉ được ghi vào bộ đếm, nên luật chấm ở lần thử đầu tiên sau khi khoá hết hạn. Ép xác thực thêm chứ không khoá lại: chủ tài khoản có mã OTP qua được, kẻ chỉ có mật khẩu thì không; khoá lại sẽ cho kẻ tấn công cách giữ chủ tài khoản bị khoá mãi. Ngưỡng 10 đặt trước khi đo. Không đo được trên RBA (không có khoá); số đo trên bộ kịch bản có nhãn: docs/calibration.md#mo-rong-2.
 
 | Tham số | Mặc định | Đơn vị | Khoảng | Ý nghĩa |
 |---|---|---|---|---|
 | `window_s` | `3600` | giây | 600–86400 | độ dài cửa sổ (khoá tự động kéo dài 30 phút) |
 | `min_attempts` | `10` | lần | 1–100000 | số lần bị từ chối tối thiểu trong cửa sổ |
 
-#### <a id="multi_account_success"></a>`multi_account_success` — Một IP đăng nhập thành công vào nhiều tài khoản
+#### <a id="multi_account_success"></a>`multi_account_success`: Một IP đăng nhập thành công vào nhiều tài khoản
 
 Một IP đăng nhập thành công vào nhiều tài khoản khác nhau trong thời gian ngắn, tài khoản nào cũng từ IP và thiết bị chưa từng dùng: dấu hiệu kẻ đã có danh sách mật khẩu đúng (sau nhồi thông tin) đang vào từng tài khoản.
 
 - **Mức nghiêm trọng:** cao · **chế độ mặc định:** enforce (bằng chứng + được ép hành động tối thiểu)
 - **MITRE ATT&CK:** T1078 (Valid Accounts), T1110.004 (Brute Force: Credential Stuffing)
 - **Dữ liệu cần:** `account`
-- **Ghi chú:** NAT văn phòng (IP quen với từng người) và wifi hội nghị (thiết bị của chính mình) không tính; chỉ báo khi chính lần thử này cũng lạ cả IP lẫn thiết bị. Giới hạn đã biết: phòng máy đào tạo (IP và máy đều lạ với mọi người) trông giống hệt, cần danh sách mạng nội bộ đáng tin. Ngưỡng 5 tài khoản/giờ đặt trước khi đo; số đo: docs/behavior-expansion-2.md.
+- **Ghi chú:** NAT văn phòng (IP quen với từng người) và wifi hội nghị (thiết bị của chính mình) không tính; chỉ báo khi chính lần thử này cũng lạ cả IP lẫn thiết bị. Giới hạn đã biết: phòng máy đào tạo (IP và máy đều lạ với mọi người) trông giống hệt, cần danh sách mạng nội bộ đáng tin. Ngưỡng 5 tài khoản/giờ đặt trước khi đo; số đo: docs/calibration.md#mo-rong-2.
 
 | Tham số | Mặc định | Đơn vị | Khoảng | Ý nghĩa |
 |---|---|---|---|---|
@@ -230,7 +230,7 @@ Một IP đăng nhập thành công vào nhiều tài khoản khác nhau trong t
 
 ### Tự động hoá
 
-#### <a id="bot_user_agent"></a>`bot_user_agent` — User-Agent là bot
+#### <a id="bot_user_agent"></a>`bot_user_agent`: User-Agent là bot
 
 User-Agent được thư viện phân tích UA nhận là bot/trình thu thập tự động.
 
@@ -239,7 +239,7 @@ User-Agent được thư viện phân tích UA nhận là bot/trình thu thập 
 - **Dữ liệu cần:** không (chỉ cần `LoginAttempt`)
 - **Ghi chú:** Chỉ dựa vào UA nên kẻ tấn công nói dối UA là né được; giá trị là bắt các bot lười.
 
-#### <a id="scripted_client"></a>`scripted_client` — Client kịch bản / công cụ
+#### <a id="scripted_client"></a>`scripted_client`: Client kịch bản / công cụ
 
 User-Agent thuộc công cụ HTTP/dò quét (curl, python-requests, Hydra, trình duyệt không đầu...) hoặc thiếu hẳn (trình duyệt thật luôn gửi User-Agent).
 
@@ -250,10 +250,10 @@ User-Agent thuộc công cụ HTTP/dò quét (curl, python-requests, Hydra, trì
 
 | Tham số | Mặc định | Đơn vị | Khoảng | Ý nghĩa |
 |---|---|---|---|---|
-| `markers` | `curl/, wget/, python-requests, python-urllib, python-httpx, aiohttp, go-http-client, libwww-perl, … (26 mục)` | — | — | chuỗi con (chữ thường) của User-Agent coi là client kịch bản |
-| `flag_empty_ua` | `true` | — | — | coi User-Agent trống là client kịch bản |
+| `markers` | `curl/, wget/, python-requests, python-urllib, python-httpx, aiohttp, go-http-client, libwww-perl, … (26 mục)` | - | - | chuỗi con (chữ thường) của User-Agent coi là client kịch bản |
+| `flag_empty_ua` | `true` | - | - | coi User-Agent trống là client kịch bản |
 
-#### <a id="ua_rotation"></a>`ua_rotation` — Xoay User-Agent
+#### <a id="ua_rotation"></a>`ua_rotation`: Xoay User-Agent
 
 Cùng một IP đăng nhập thất bại với nhiều User-Agent khác nhau trong thời gian ngắn. Công cụ nhồi thông tin hay đổi User-Agent để né nhận diện.
 
@@ -268,7 +268,7 @@ Cùng một IP đăng nhập thất bại với nhiều User-Agent khác nhau tr
 | `min_distinct_ua` | `5` | UA | 2–1000 | số User-Agent khác nhau tối thiểu |
 | `min_fails` | `8` | lần | 2–100000 | số lần sai tối thiểu của IP |
 
-#### <a id="regular_rhythm"></a>`regular_rhythm` — Nhịp thử đều như máy
+#### <a id="regular_rhythm"></a>`regular_rhythm`: Nhịp thử đều như máy
 
 Các lần đăng nhập sai gần nhất từ một IP cách nhau đều đặn và dày (độ lệch chuẩn nhỏ so với trung bình). Con người không gõ đều đến vậy.
 
@@ -281,16 +281,16 @@ Các lần đăng nhập sai gần nhất từ một IP cách nhau đều đặn
 |---|---|---|---|---|
 | `samples` | `10` | lần | 5–100 | số lần sai gần nhất dùng để đo nhịp |
 | `max_mean_interval_s` | `30` | giây | 0–3600 | khoảng cách trung bình tối đa giữa hai lần (chậm hơn thì không tính là dồn dập) |
-| `max_cv` | `0.15` | — | 0–1 | hệ số biến thiên tối đa (độ lệch chuẩn / trung bình) của khoảng cách |
+| `max_cv` | `0.15` | - | 0–1 | hệ số biến thiên tối đa (độ lệch chuẩn / trung bình) của khoảng cách |
 
-#### <a id="success_burst"></a>`success_burst` — Đăng nhập thành công dồn dập
+#### <a id="success_burst"></a>`success_burst`: Đăng nhập thành công dồn dập
 
 Một tài khoản đăng nhập thành công nhiều lần trong vài phút: thông tin đăng nhập có thể đang bị công cụ tự động dùng (lấy phiên, cào dữ liệu, kiểm tra tài khoản đã đánh cắp) hoặc bị chia cho nhiều người dùng cùng lúc.
 
 - **Mức nghiêm trọng:** trung bình · **chế độ mặc định:** enforce (bằng chứng + được ép hành động tối thiểu)
 - **MITRE ATT&CK:** T1078 (Valid Accounts)
 - **Dữ liệu cần:** `account`
-- **Ghi chú:** Ngưỡng 8 lần/10 phút đặt trước khi đo: người thật đăng nhập lại 2–6 lần liền (hết phiên, nhiều tab, đổi máy) là chuyện thường, nên nhãn `rapid_fire` 3–4 lần của bộ dữ liệu tổng hợp không được coi là tấn công. Không đo được trên RBA (thời điểm có thành phần ngẫu nhiên, như `regular_rhythm`); số đo trên bộ kịch bản có nhãn: docs/behavior-expansion-1.md.
+- **Ghi chú:** Ngưỡng 8 lần/10 phút đặt trước khi đo: người thật đăng nhập lại 2–6 lần liền (hết phiên, nhiều tab, đổi máy) là chuyện thường, nên nhãn `rapid_fire` 3–4 lần của bộ dữ liệu tổng hợp không được coi là tấn công. Không đo được trên RBA (thời điểm có thành phần ngẫu nhiên, như `regular_rhythm`); số đo trên bộ kịch bản có nhãn: docs/calibration.md#mo-rong-1.
 
 | Tham số | Mặc định | Đơn vị | Khoảng | Ý nghĩa |
 |---|---|---|---|---|
@@ -299,7 +299,7 @@ Một tài khoản đăng nhập thành công nhiều lần trong vài phút: th
 
 ### Danh tiếng hạ tầng
 
-#### <a id="tor_exit"></a>`tor_exit` — Đăng nhập từ Tor exit node
+#### <a id="tor_exit"></a>`tor_exit`: Đăng nhập từ Tor exit node
 
 IP nguồn nằm trong danh sách exit node chính thức của Tor Project, lưu lượng bị ẩn nguồn gốc qua nhiều chặng.
 
@@ -308,7 +308,7 @@ IP nguồn nằm trong danh sách exit node chính thức của Tor Project, lư
 - **Dữ liệu cần:** `tor_list`
 - **Ghi chú:** Tor có người dùng hợp lệ (riêng tư, kiểm duyệt) nên chỉ mức trung bình; danh sách là bản chụp, exit node đổi hằng ngày.
 
-#### <a id="datacenter_ip"></a>`datacenter_ip` — Đăng nhập từ dải IP datacenter
+#### <a id="datacenter_ip"></a>`datacenter_ip`: Đăng nhập từ dải IP datacenter
 
 IP nguồn thuộc dải của nhà cung cấp hosting/đám mây. Người dùng thật hiếm khi đăng nhập từ máy chủ, còn kẻ tấn công thì hay thuê VPS/proxy.
 
@@ -317,7 +317,7 @@ IP nguồn thuộc dải của nhà cung cấp hosting/đám mây. Người dùn
 - **Dữ liệu cần:** `datacenter_list`
 - **Ghi chú:** Danh sách cộng đồng (X4BNet lists_vpn) không đầy đủ và báo nhầm với VPN/đám mây của chính người dùng (làm việc từ xa); chế độ shadow đến khi đo được tỉ lệ báo nhầm trên log thật.
 
-#### <a id="vpn_ip"></a>`vpn_ip` — Đăng nhập từ dải IP VPN thương mại
+#### <a id="vpn_ip"></a>`vpn_ip`: Đăng nhập từ dải IP VPN thương mại
 
 IP nguồn thuộc dải của dịch vụ VPN thương mại, che vị trí thật, thường thấy khi kẻ tấn công muốn 'ở cùng nước' với nạn nhân.
 
@@ -326,7 +326,7 @@ IP nguồn thuộc dải của dịch vụ VPN thương mại, che vị trí th�
 - **Dữ liệu cần:** `vpn_list`
 - **Ghi chú:** Nhiều người dùng thật dùng VPN; chỉ có ý nghĩa khi kết hợp với tín hiệu khác (đổi quốc gia, thiết bị mới). Chế độ shadow mặc định.
 
-#### <a id="blocklist_hit"></a>`blocklist_hit` — Nguồn nằm trong blocklist
+#### <a id="blocklist_hit"></a>`blocklist_hit`: Nguồn nằm trong blocklist
 
 IP, dải CIDR, ASN hoặc tên đăng nhập của lần thử nằm trong blocklist do quản trị viên đặt (còn hiệu lực).
 
@@ -335,31 +335,31 @@ IP, dải CIDR, ASN hoặc tên đăng nhập của lần thử nằm trong bloc
 - **Dữ liệu cần:** không (chỉ cần `LoginAttempt`)
 - **Ghi chú:** Quyết định của con người nên không ánh xạ kỹ thuật MITRE cụ thể. Hạn dùng của mục chặn so với thời gian của sự kiện. Hành động tối thiểu `lock`. Bộ kịch bản có nhãn không có nguồn nào trong blocklist nên không đo được; đây là quyết định của quản trị viên, không phải ước lượng thống kê.
 
-#### <a id="anonymizer_new_device"></a>`anonymizer_new_device` — Đăng nhập qua Tor/VPN/datacenter bằng thiết bị lạ
+#### <a id="anonymizer_new_device"></a>`anonymizer_new_device`: Đăng nhập qua Tor/VPN/datacenter bằng thiết bị lạ
 
 IP nguồn thuộc Tor, VPN thương mại hoặc datacenter và thiết bị (User-Agent) chưa từng đăng nhập thành công vào tài khoản (đã có lịch sử). Kẻ có mật khẩu thường giấu nguồn bằng hạ tầng thuê, còn người dùng VPN thật thường dùng máy của chính mình.
 
 - **Mức nghiêm trọng:** trung bình · **chế độ mặc định:** enforce (bằng chứng + được ép hành động tối thiểu) · **hành động tối thiểu:** `step_up` (xác thực thêm)
 - **MITRE ATT&CK:** T1090 (Proxy), T1078 (Valid Accounts)
 - **Dữ liệu cần:** `account`, `user_agent`
-- **Ghi chú:** luật kết hợp duy nhất được thêm. Hành động tối thiểu `step_up`: chủ tài khoản (vd người dùng VPN đổi điện thoại mới) qua được bằng OTP, kẻ chỉ có mật khẩu thì bị chặn, đoán OTP thì `otp_guessing` khoá. Trọng số giữ ở mức của IP (trần 0,31 như `vpn_ip`/`datacenter_ip`), Không cộng thêm: phần "thiết bị mới" đã nằm trong nhóm mô hình; bản đầu dùng trọng số đo được (0,57) thì cộng với mô hình thành khoá 29/44 lần đăng nhập của người dùng VPN hợp lệ đổi điện thoại. Cùng nhóm "Danh tiếng hạ tầng" nên gộp bằng max với `tor_exit`/`vpn_ip`/`datacenter_ip` (cùng một IP, không đếm trùng). Đã đo và không thêm: + quốc gia mới (điểm thoát VPN đổi nước liên tục, khớp nhầm người dùng VPN hợp lệ), + đăng nhập sai (khớp người dùng VPN gõ sai mật khẩu bằng máy của mình), bot/script UA + đăng nhập sai (hai luật đó một mình đã đủ cảnh báo từ không bắt thêm gì, chỉ đếm trùng). Né được bằng cách chép đúng User-Agent của nạn nhân. Số đo: docs/combined-rules.md.
+- **Ghi chú:** luật kết hợp duy nhất được thêm. Hành động tối thiểu `step_up`: chủ tài khoản (vd người dùng VPN đổi điện thoại mới) qua được bằng OTP, kẻ chỉ có mật khẩu thì bị chặn, đoán OTP thì `otp_guessing` khoá. Trọng số giữ ở mức của IP (trần 0,31 như `vpn_ip`/`datacenter_ip`), Không cộng thêm: phần "thiết bị mới" đã nằm trong nhóm mô hình; bản đầu dùng trọng số đo được (0,57) thì cộng với mô hình thành khoá 29/44 lần đăng nhập của người dùng VPN hợp lệ đổi điện thoại. Cùng nhóm "Danh tiếng hạ tầng" nên gộp bằng max với `tor_exit`/`vpn_ip`/`datacenter_ip` (cùng một IP, không đếm trùng). Đã đo và không thêm: + quốc gia mới (điểm thoát VPN đổi nước liên tục, khớp nhầm người dùng VPN hợp lệ), + đăng nhập sai (khớp người dùng VPN gõ sai mật khẩu bằng máy của mình), bot/script UA + đăng nhập sai (hai luật đó một mình đã đủ cảnh báo từ không bắt thêm gì, chỉ đếm trùng). Né được bằng cách chép đúng User-Agent của nạn nhân. Số đo: docs/calibration.md#luat-ket-hop.
 
 ### Ngữ cảnh tài khoản
 
-#### <a id="impossible_travel"></a>`impossible_travel` — Di chuyển bất khả thi
+#### <a id="impossible_travel"></a>`impossible_travel`: Di chuyển bất khả thi
 
 Hai lần đăng nhập liên tiếp của một tài khoản cách nhau quá xa so với thời gian trôi qua (tốc độ vượt ngưỡng của máy bay).
 
 - **Mức nghiêm trọng:** cao · **chế độ mặc định:** enforce (bằng chứng + được ép hành động tối thiểu) · **hành động tối thiểu:** `alert` (cảnh báo)
 - **MITRE ATT&CK:** T1078 (Valid Accounts)
 - **Dữ liệu cần:** `account`, `geo`, `history`
-- **Ghi chú:** Ngưỡng 900 km/h (tốc độ máy bay). Bỏ qua khi thiếu GeoIP ở một trong hai lần; VPN/proxy làm sai lệch vị trí. Không chạy được trên RBA (không có toạ độ) nên trọng số được đo trên bộ kịch bản có nhãn; hành động tối thiểu `alert` (0 lần thử hợp lệ bị ép trên bộ kịch bản có nhãn, kể cả đi công tác bằng máy bay) để luật tự cảnh báo được (docs/rule-recalibration.md).
+- **Ghi chú:** Ngưỡng 900 km/h (tốc độ máy bay). Bỏ qua khi thiếu GeoIP ở một trong hai lần; VPN/proxy làm sai lệch vị trí. Không chạy được trên RBA (không có toạ độ) nên trọng số được đo trên bộ kịch bản có nhãn; hành động tối thiểu `alert` (0 lần thử hợp lệ bị ép trên bộ kịch bản có nhãn, kể cả đi công tác bằng máy bay) để luật tự cảnh báo được (docs/calibration.md#trong-so-luat).
 
 | Tham số | Mặc định | Đơn vị | Khoảng | Ý nghĩa |
 |---|---|---|---|---|
 | `max_speed_kmh` | `900` | km/h | 100–20000 | tốc độ di chuyển tối đa hợp lý |
 
-#### <a id="multi_context_simultaneous"></a>`multi_context_simultaneous` — Đăng nhập cùng lúc từ nhiều quốc gia
+#### <a id="multi_context_simultaneous"></a>`multi_context_simultaneous`: Đăng nhập cùng lúc từ nhiều quốc gia
 
 Một tài khoản có đăng nhập thành công từ hai quốc gia khác nhau trong vài phút; hai phiên song song như vậy không thể là cùng một người. Bổ sung cho luật di chuyển bất khả thi khi thiếu toạ độ.
 
@@ -373,7 +373,7 @@ Một tài khoản có đăng nhập thành công từ hai quốc gia khác nhau
 | `window_s` | `600` | giây | 10–86400 | độ dài cửa sổ |
 | `min_countries` | `2` | nước | 2–50 | số quốc gia khác nhau tối thiểu |
 
-#### <a id="country_hop"></a>`country_hop` — Tài khoản bị thử từ nhiều quốc gia
+#### <a id="country_hop"></a>`country_hop`: Tài khoản bị thử từ nhiều quốc gia
 
 Một tên đăng nhập bị thử (thành công hoặc thất bại) từ nhiều quốc gia khác nhau trong 24 giờ, dấu hiệu của proxy xoay vòng theo nước hoặc botnet toàn cầu.
 
@@ -387,7 +387,7 @@ Một tên đăng nhập bị thử (thành công hoặc thất bại) từ nhi�
 | `window_s` | `86400` | giây | 600–604800 | độ dài cửa sổ |
 | `min_countries` | `3` | nước | 2–50 | số quốc gia khác nhau tối thiểu |
 
-#### <a id="dormant_account_login"></a>`dormant_account_login` — Tài khoản ngủ đông đăng nhập lại
+#### <a id="dormant_account_login"></a>`dormant_account_login`: Tài khoản ngủ đông đăng nhập lại
 
 Tài khoản không có lần đăng nhập thành công nào trong nhiều tháng bỗng đăng nhập lại (mặc định chỉ báo khi kèm quốc gia hoặc thiết bị chưa từng thấy).
 
@@ -399,9 +399,9 @@ Tài khoản không có lần đăng nhập thành công nào trong nhiều thá
 | Tham số | Mặc định | Đơn vị | Khoảng | Ý nghĩa |
 |---|---|---|---|---|
 | `dormant_days` | `90` | ngày | 1–3650 | số ngày không đăng nhập thành công để coi là ngủ đông |
-| `require_change` | `true` | — | — | chỉ báo khi lần này có quốc gia hoặc thiết bị mới so với lịch sử |
+| `require_change` | `true` | - | - | chỉ báo khi lần này có quốc gia hoặc thiết bị mới so với lịch sử |
 
-#### <a id="rare_network_login"></a>`rare_network_login` — Đăng nhập từ nhà mạng cực hiếm
+#### <a id="rare_network_login"></a>`rare_network_login`: Đăng nhập từ nhà mạng cực hiếm
 
 Đăng nhập thành công từ một ASN mà tỉ lệ đăng nhập thành công của cả hệ thống từ ASN đó cực nhỏ (hoặc chưa từng có), tức là nhà mạng lạ so với mọi người dùng khác.
 
@@ -412,5 +412,5 @@ Tài khoản không có lần đăng nhập thành công nào trong nhiều thá
 
 | Tham số | Mặc định | Đơn vị | Khoảng | Ý nghĩa |
 |---|---|---|---|---|
-| `max_share` | `2e-05` | — | 0–0.01 | tỉ lệ đăng nhập thành công của cả hệ thống từ ASN này (bằng hoặc thấp hơn thì báo) |
+| `max_share` | `2e-05` | - | 0–0.01 | tỉ lệ đăng nhập thành công của cả hệ thống từ ASN này (bằng hoặc thấp hơn thì báo) |
 | `min_total` | `20000` | lần | 100–100000000 | số đăng nhập thành công toàn hệ thống tối thiểu trước khi luật có hiệu lực (thống kê quá ít thì ASN nào cũng 'hiếm') |

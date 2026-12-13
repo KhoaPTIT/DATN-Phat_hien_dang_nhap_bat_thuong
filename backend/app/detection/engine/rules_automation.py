@@ -1,8 +1,3 @@
-"""Nhóm luật tự động hoá: User-Agent bot, client kịch bản, xoay User-Agent, nhịp thử đều, đăng nhập thành công dồn dập.
-
-Không luật nào ở đây một mình kết luận là tấn công, vì người dùng thật cũng có thể dùng script hợp lệ.
-"""
-
 from __future__ import annotations
 
 import statistics
@@ -15,7 +10,7 @@ from app.detection.engine.types import Finding
 _DAY = 86_400
 CATEGORY = "Tự động hoá"
 
-# Dấu hiệu (chữ thường) của HTTP client, công cụ dò quét, trình duyệt không đầu. Bỏ `okhttp` vì là thư viện của ứng dụng Android thật.
+# Bỏ okhttp vì là thư viện của ứng dụng Android thật.
 SCRIPT_MARKERS = (
     "curl/", "wget/", "python-requests", "python-urllib", "python-httpx", "aiohttp", "go-http-client", "libwww-perl", "java/", "apache-httpclient",
     "postmanruntime", "insomnia", "axios/", "node-fetch", "undici", "scrapy", "hydra", "sqlmap", "nikto", "nmap", "masscan",
@@ -160,7 +155,7 @@ def regular_rhythm(ctx: RuleContext) -> Finding | None:
     notes=(
         "Ngưỡng 8 lần/10 phút đặt trước khi đo: người thật đăng nhập lại 2–6 lần liền (hết phiên, nhiều tab, đổi máy) là chuyện thường, "
         "nên nhãn `rapid_fire` 3–4 lần của bộ dữ liệu tổng hợp không được coi là tấn công. "
-        "Không đo được trên RBA (thời điểm có thành phần ngẫu nhiên, như `regular_rhythm`); số đo trên bộ kịch bản có nhãn: docs/behavior-expansion-1.md."
+        "Không đo được trên RBA (thời điểm có thành phần ngẫu nhiên, như `regular_rhythm`); số đo trên bộ kịch bản có nhãn: docs/calibration.md#mo-rong-1."
     ),
 )
 def success_burst(ctx: RuleContext) -> Finding | None:

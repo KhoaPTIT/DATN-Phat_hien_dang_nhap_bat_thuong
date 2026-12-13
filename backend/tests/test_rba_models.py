@@ -1,5 +1,3 @@
-"""Mô hình LightGBM / kNN / Autoencoder và dựng tập huấn luyện (dữ liệu tổng hợp nhỏ)."""
-
 import numpy as np
 import pandas as pd
 import pytest
@@ -119,7 +117,7 @@ def test_knn_distance_ranks_outliers_higher_and_is_chunk_invariant(table):
     scores = knn(probe)
     assert scores[:10].mean() > scores[10:].mean()
     small = Mo.KnnDistanceScorer(k=5, reference_rows=1500, chunk=7).fit(data)
-    assert np.allclose(small(probe), scores, rtol=2e-3, atol=1e-3)  # float32: thứ tự cộng của BLAS khác nhau theo cỡ khối
+    assert np.allclose(small(probe), scores, rtol=2e-3, atol=1e-3)
 
 
 def test_autoencoder_reconstructs_normal_rows_better_than_outliers(table):

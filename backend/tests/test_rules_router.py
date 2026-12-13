@@ -1,11 +1,9 @@
-"""GET /rules, PUT /rules/{id} (bật/tắt, chỉnh tham số) và DELETE /rules/{id} (khôi phục mặc định)."""
-
 from app.detection.engine.registry import REGISTRY
 from app.models import Admin, AuditLog, RuleOverride
 from app.security import hash_password
 
 ADMIN_PASSWORD = "MatKhauQuanTri123!"
-RULE_ID = "brute_force"  # có tham số int (threshold) để kiểm coerce/validate
+RULE_ID = "brute_force"
 
 
 def _admin_token(db_session, client):
@@ -35,7 +33,6 @@ def test_list_returns_every_registered_rule_at_its_default_mode_when_no_override
     assert rule["mode"] == rule["default_mode"] and rule["is_overridden"] is False
     assert rule["updated_by"] is None and rule["updated_at"] is None
     assert any(p["value"] == p["default"] for p in rule["params"])
-    # Hiện hành động tối thiểu của luật xác định; luật chỉ là bằng chứng thì không có.
     assert all(by_id[rid]["min_action"] == spec.min_action for rid, spec in REGISTRY.items())
     assert rule["min_action"] == "alert" and by_id["country_hop"]["min_action"] is None
 
@@ -71,7 +68,7 @@ def test_put_params_only_leaves_an_existing_mode_override_untouched(client, db_s
 
     assert response.status_code == 200
     body = response.json()
-    assert body["mode"] == "shadow"  # request không gửi "mode" nên không bị đổi về mặc định
+    assert body["mode"] == "shadow"
     changed = next(p for p in body["params"] if p["name"] == param.name)
     assert changed["value"] == new_value
 
@@ -116,7 +113,6 @@ def test_delete_removes_the_override_and_reverts_to_the_registry_default(client,
 
 
 def test_live_pipeline_now_respects_a_rule_override_that_used_to_be_ignored(db_session):
-    """`build_rule_engine` phải đọc ghi đè trong DB qua `refresh_rule_config`."""
     from app.detection.rule_engine_runtime import build_rule_engine, invalidate_rule_config_cache
 
     db_session.add(RuleOverride(rule_id=RULE_ID, mode="off", updated_by="test"))

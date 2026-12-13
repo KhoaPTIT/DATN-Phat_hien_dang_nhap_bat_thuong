@@ -1,6 +1,3 @@
-"""Đăng nhập đúng, đăng nhập sai, tài khoản không tồn tại.
-"""
-
 from app.models import LoginEvent, User
 from app.security import hash_password
 
@@ -21,8 +18,9 @@ def test_login_success_returns_200_and_logs_event(client, db_session):
     response = client.post("/login", json={"username": "alice", "password": PASSWORD})
 
     assert response.status_code == 200
-    # Lần đăng nhập bình thường: không bị khoá, không cần xác thực thêm.
-    assert response.json() == {
+    body = response.json()
+    assert isinstance(body.pop("session_token"), str)
+    assert body == {
         "success": True, "message": "Đăng nhập thành công.",
         "step_up_required": False, "challenge_id": None, "challenge_token": None, "demo_otp_code": None,
         "otp_sent_to": None, "otp_delivery_failed": False, "resend_after_seconds": None, "locked": False,
@@ -42,12 +40,11 @@ def test_login_wrong_password_returns_401_and_logs_failure(client, db_session):
 
     assert response.status_code == 401
     assert response.json()["success"] is False
-    # Mật khẩu gửi lên không được xuất hiện lại trong response.
     assert "SaiMatKhau" not in response.text
 
     event = db_session.query(LoginEvent).one()
     assert event.success is False
-    assert event.user_id is not None  # bob tồn tại, chỉ sai mật khẩu
+    assert event.user_id is not None
 
 
 def test_login_nonexistent_account_returns_401_and_logs_null_user(client, db_session):
@@ -63,7 +60,6 @@ def test_login_nonexistent_account_returns_401_and_logs_null_user(client, db_ses
 
 
 def test_password_check_runs_off_the_event_loop(client, db_session, monkeypatch):
-    """Bcrypt (~230 ms CPU) không được chạy trên event loop, nếu không các request đăng nhập đồng thời phải chờ nhau."""
     import asyncio
 
     from app.security import check_password
@@ -87,7 +83,6 @@ def test_password_check_runs_off_the_event_loop(client, db_session, monkeypatch)
 
 
 def test_unknown_username_costs_the_same_bcrypt_check_as_a_real_one(client, db_session, monkeypatch):
-    """Tên không tồn tại vẫn tốn một lần bcrypt để thời gian phản hồi không lộ tài khoản có thật."""
     import app.security as security
 
     calls = []
@@ -99,11 +94,10 @@ def test_unknown_username_costs_the_same_bcrypt_check_as_a_real_one(client, db_s
     client.post("/login", json={"username": "khong-ton-tai", "password": "SaiRoi"})
 
     assert len(calls) == 2
-    assert calls[0].startswith(b"$2b$12$") and calls[1].startswith(b"$2b$12$")  # cùng độ khó
+    assert calls[0].startswith(b"$2b$12$") and calls[1].startswith(b"$2b$12$")
 
 
 def test_login_error_message_identical_for_wrong_password_and_unknown_user(client, db_session):
-    """Cùng thông báo cho sai mật khẩu và tài khoản không tồn tại."""
     _create_user(db_session, "carol")
 
     wrong_password = client.post("/login", json={"username": "carol", "password": "SaiRoi"})

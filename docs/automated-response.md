@@ -1,58 +1,75 @@
 # Phản ứng tự động: mô phỏng toàn bộ luồng
 
-> **Ghi chép theo thời điểm**: mô tả thiết kế và số đo tại thời điểm thực hiện; hệ thống đã thay đổi sau đó. Bản hiện hành: [`architecture.md`](architecture.md) · mục lục: [`README.md`](README.md).
+> Báo cáo thực nghiệm theo giai đoạn: thiết kế và số đo được ghi tại thời điểm thực hiện, hệ thống đã thay đổi sau đó. Mô tả hệ thống
+> hiện hành: [`architecture.md`](architecture.md).
 
-> **:** Lần thử bị từ chối vì đang khoá và lần sai mã OTP giờ được đếm cho hai luật `blocked_retry` (xác thực thêm khi khoá hết hạn) và
-> `otp_guessing` (khoá khi sai ≥ 10 mã/24 giờ): xem [`behavior-expansion-2.md`](behavior-expansion-2.md). Số đo dưới đây là ảnh chụp.
+Thay đổi về sau cần lưu ý: lần thử bị từ chối vì đang khoá và lần nhập sai mã OTP hiện được đếm cho hai luật `blocked_retry` (yêu cầu
+xác thực thêm khi hết khoá) và `otp_guessing` (khoá khi sai từ 10 mã trong 24 giờ), xem [`calibration.md#mo-rong-2`](calibration.md#mo-rong-2).
+Mã OTP hiện được gửi qua email thay vì trả trong response ([`otp-email.md`](otp-email.md)). Chính sách khoá theo kết quả mật khẩu cũng đã
+thay đổi ([`architecture.md`](architecture.md) mục 4).
 
-Chạy qua HTTP thật (`TestClient`, không bỏ qua router như các script-15), mã nguồn: [`backend/scripts/automated_response_sim.py`](../backend/scripts/automated_response_sim.py). Cơ chế: [`app/detection/response_execution.py`](../backend/app/detection/response_execution.py), [`app/routers/auth.py`](../backend/app/routers/auth.py), [`app/routers/blocklist.py`](../backend/app/routers/blocklist.py).
+Mô phỏng chạy qua HTTP (`TestClient`, đi qua router thay vì gọi thẳng pipeline). Mã: [`backend/scripts/automated_response_sim.py`](../backend/scripts/automated_response_sim.py).
+Cơ chế: [`app/detection/response_execution.py`](../backend/app/detection/response_execution.py), [`app/routers/auth.py`](../backend/app/routers/auth.py),
+[`app/routers/blocklist.py`](../backend/app/routers/blocklist.py).
 
 ## Kịch bản 1: Khoá tự động (lock)
 
-Nạn nhân có tài khoản thật; kẻ tấn công có mật khẩu đúng (rò rỉ từ nơi khác) nhưng đến từ một ASN đã biết xấu.
+Nạn nhân có tài khoản thật; kẻ tấn công có mật khẩu đúng (bị lộ từ nơi khác) nhưng đăng nhập từ một ASN đã bị chặn.
 
 | Bước | Kết quả |
 |---|---|
-| 1. Nạn nhân đăng nhập bình thường (trước khi bị tấn công) | thành công |
-| 2. Kẻ tấn công đăng nhập đúng mật khẩu từ ASN đã bị chặn | HTTP 423, `locked=True` |
-| 3. Mục khoá mới nhắm vào tài khoản (không phải IP kẻ tấn công) | |
-| 4. Nạn nhân đăng nhập lại (IP riêng của họ, mật khẩu đúng) | bị khoá theo (423) |
-| 5. Admin thấy mục khoá trong `GET /blocklist` | |
-| 6. Admin mở khoá (`DELETE /blocklist/{id}`) | HTTP 204 |
-| 7. Nạn nhân đăng nhập lại sau khi admin mở khoá | thành công |
+| 1. Nạn nhân đăng nhập bình thường (trước khi bị tấn công) | Thành công |
+| 2. Kẻ tấn công đăng nhập đúng mật khẩu từ ASN đã bị chặn | HTTP 423, `locked=True`; đạt |
+| 3. Mục khoá mới nhắm vào tài khoản (không phải IP kẻ tấn công) | Đạt |
+| 4. Nạn nhân đăng nhập lại (IP riêng của họ, mật khẩu đúng) | Bị khoá theo (423); đạt |
+| 5. Quản trị viên thấy mục khoá trong `GET /blocklist` | Đạt |
+| 6. Quản trị viên mở khoá (`DELETE /blocklist/{id}`) | HTTP 204; đạt |
+| 7. Nạn nhân đăng nhập lại sau khi được mở khoá | Thành công |
 
-## Kịch bản 2: Xác thực thêm (step_up / OTP giả lập)
+## Kịch bản 2: Xác thực thêm (step_up, OTP giả lập)
 
-Không có luật GHI đè nào ra `step_up` như `blocklist_hit` ra `lock`, ép thẳng qua `hybrid_runtime` (kỹ thuật `_spy_on_evaluate` đã dùng ở `tests/test_pipeline_mr15.py`), xem docstring script.
+Không có luật nào ép `step_up` theo cách `blocklist_hit` ép `lock`, nên hành động `step_up` được ép trực tiếp qua `hybrid_runtime` (kỹ
+thuật `_spy_on_evaluate` đã dùng trong `tests/test_pipeline_mr15.py`), xem docstring của script.
 
 | Bước | Kết quả |
 |---|---|
-| 1. Đăng nhập đúng mật khẩu, hành động bị ép = step_up | HTTP 200, `step_up_required=True` |
-| 2. OTP giả lập được tạo (challenge_id + mã demo) | |
-| 3. Xác thực với mã sai | từ chối, message: "Mã xác thực không đúng hoặc đã hết hạn." |
-| 4. Xác thực với mã đúng | HTTP 200, thành công |
+| 1. Đăng nhập đúng mật khẩu, hành động bị ép là `step_up` | HTTP 200, `step_up_required=True`; đạt |
+| 2. Tạo thử thách OTP (challenge_id và mã demo) | Đạt |
+| 3. Xác thực với mã sai | Bị từ chối, thông báo "Mã xác thực không đúng hoặc đã hết hạn."; đạt |
+| 4. Xác thực với mã đúng | HTTP 200, thành công; đạt |
 
 ## Diễn giải
 
-- **Phát hiện đáng chú ý (bước 4, kịch bản 1)**: khoá tự động khoá tài khoản khi tài khoản có thật (`lock_kind_and_value`, `app/detection/response_execution.py`), nghĩa là sau một lần bị dò trúng mật khẩu từ hạ tầng khả nghi, chính chủ tài khoản cũng không đăng nhập được (từ bất kỳ IP nào, kể cả IP quen thuộc của họ) cho tới khi admin mở khoá hoặc hết `LOCK_TTL` (30 phút). Đây là đánh đổi AN toàn > tiện lợi có chủ đích (nếu mật khẩu đã lộ, phải ngăn tất cả các lần đăng nhập cho tới khi xác minh qua kênh khác), nhưng là một chi phí thật cho người dùng hợp lệ, không phải tác dụng phụ nên bỏ qua.
-- Precheck (`app/routers/auth.py`) không tra ASN (đắt) nên bước 2 chỉ bị bắt sau khi mật khẩu đã được xác thực và pipeline chấm điểm xong, khác bước 4 (bị bắt NGAY ở precheck, vì lần này là khoá theo tên tài khoản, loại precheck có kiểm), cả hai đường đều đúng, chỉ khác chỗ chặn.
-- `step_up` không có "cửa" xác định nào để tái lập tự nhiên qua toàn bộ rule engine + mô hình thật một cách đáng tin cậy (phụ thuộc hiệu chỉnh `ActionBands`, xem `docs/hybrid-risk-engine.md`), ép thẳng qua `hybrid_runtime` Là kỹ thuật kiểm thử chính thống, không phải né tránh (cùng cách `tests/test_pipeline_mr15.py` đã làm cho một vấn đề tương tự).
+- Bước 4 của kịch bản 1: khi tài khoản có thật, khoá tự động khoá chính tài khoản (`lock_kind_and_value` trong
+  `app/detection/response_execution.py`). Sau một lần bị dò trúng mật khẩu từ hạ tầng khả nghi, chủ tài khoản cũng không đăng nhập được
+  từ bất kỳ IP nào cho tới khi quản trị viên mở khoá hoặc hết `LOCK_TTL` (30 phút). Đây là lựa chọn ưu tiên an toàn: nếu mật khẩu đã lộ,
+  cần chặn mọi lần đăng nhập cho tới khi xác minh qua kênh khác; đổi lại, người dùng hợp lệ phải chịu chi phí thật.
+- Bước kiểm tra trước (`app/routers/auth.py`) không tra ASN vì tốn chi phí, nên bước 2 chỉ bị chặn sau khi mật khẩu đã được xác thực và
+  pipeline chấm điểm xong. Bước 4 bị chặn ngay ở bước kiểm tra trước vì lần này mục khoá theo tên tài khoản, loại có được kiểm tra. Cả hai
+  đường đều đúng, chỉ khác điểm chặn.
+- `step_up` không có điều kiện tất định nào để tái tạo tự nhiên qua toàn bộ rule engine và mô hình (phụ thuộc vào hiệu chỉnh
+  `ActionBands`, xem [`hybrid-risk-engine.md`](hybrid-risk-engine.md)), nên ép hành động qua `hybrid_runtime` là cách kiểm thử phù hợp.
 
 ## Giới hạn
 
-- Cả hai kịch bản chạy 1 lần, minh hoạ cơ chế, không phải khảo sát thống kê trên diện rộng.
-- DB SQLite in-memory + fakeredis (không phải Postgres/Redis dev thật), số đo độ trễ (khác script này) nằm ở mục riêng bên dưới, đo qua HTTP thật.
-- Kịch bản `step_up` dùng hành động ép cứng, không phải điểm số tự nhiên, không nói lên được ngưỡng thật sự dễ/khó đạt step_up thế nào trong dữ liệu thật (đó là câu hỏi của hiệu chỉnh `ActionBands`, đã bàn ở `docs/hybrid-risk-engine.md`, không phải).
-- Chưa mô phỏng OTP hết hạn / quá số lần thử sai / challenge bị dùng lại, các nhánh đó đã có test đơn vị đầy đủ ở `backend/tests/test_auth_mr16.py`, không lặp lại ở đây (script này minh hoạ luồng, không thay thế bộ test).
+- Cả hai kịch bản chạy 1 lần để minh hoạ cơ chế, không phải khảo sát thống kê.
+- Mô phỏng dùng SQLite trong bộ nhớ và fakeredis (không phải PostgreSQL/Redis thật); số đo độ trễ ở mục dưới được đo riêng qua HTTP.
+- Kịch bản `step_up` dùng hành động ép cứng, không cho biết ngưỡng `step_up` dễ hay khó đạt trên dữ liệu thật; đó là câu hỏi của việc
+  hiệu chỉnh `ActionBands` ([`hybrid-risk-engine.md`](hybrid-risk-engine.md)).
+- Chưa mô phỏng OTP hết hạn, quá số lần thử sai hay thử thách bị dùng lại; các nhánh này đã có test đơn vị trong
+  `backend/tests/test_auth_mr16.py`.
 
-## Độ trễ (đo riêng, HTTP thật, Postgres dev thật, `scripts/benchmark_login.py`)
+## Độ trễ (đo riêng qua HTTP, PostgreSQL thật, `scripts/benchmark_login.py`)
 
-30 request tuần tự mỗi kịch bản, cùng máy, cùng phiên đo (để so sánh công bằng, số tuyệt đối cao hơn baseline vì máy đang chạy nhiều tiến trình khác lúc đo, không phải vì; xem cột chênh lệch để tách hai hiệu ứng):
+30 request tuần tự cho mỗi kịch bản, cùng máy, cùng phiên đo. Số tuyệt đối cao hơn lần đo cơ sở trước đó vì máy đang chạy nhiều tiến
+trình khác lúc đo, không phải do thay đổi đang đánh giá; cột chênh lệch tách hai hiệu ứng này.
 
 | Kịch bản | min | median | p95 | max |
 |---|---|---|---|---|
-| Sai mật khẩu (nền, không đổi) | 347,8 ms | 596,0 ms | 1.193,4 ms | 2.366,9 ms |
-| Đúng mật khẩu (mới, chờ đồng bộ kết quả chấm điểm) | 641,8 ms | 735,6 ms | 793,9 ms | 2.730,1 ms |
-| **Chênh lệch (median)** | | **+139,6 ms** | | |
+| Sai mật khẩu (pipeline chạy nền, không đổi) | 347,8 ms | 596,0 ms | 1.193,4 ms | 2.366,9 ms |
+| Đúng mật khẩu (chờ kết quả chấm điểm) | 641,8 ms | 735,6 ms | 793,9 ms | 2.730,1 ms |
+| Chênh lệch (median) | | +139,6 ms | | |
 
-Chênh lệch trung vị (~140 ms) khớp cùng bậc độ lớn với chi phí pipeline trong tiến trình đã đo (`docs/realtime-integration.md` mục 3.1: mean 28,1 ms, **p99 134,2 ms**), phần lớn khác biệt tuyệt đối giữa hai lần đo (735 ms hôm nay so với 280 ms) đến từ môi trường đo (máy dev đang chạy nhiều tiến trình khác khi đo), không phải từ thay đổi, đo cả hai đường trong cùng một phiên (bảng trên) mới là số đáng tin để đánh giá chi phí thật của việc chuyển sang chờ đồng bộ.
+Chênh lệch trung vị (khoảng 140 ms) cùng bậc với chi phí pipeline trong tiến trình đã đo ([`architecture-history.md#tich-hop`](architecture-history.md#tich-hop)
+mục 3.1: trung bình 28,1 ms, p99 134,2 ms). Phần lớn khác biệt tuyệt đối giữa hai lần đo (735 ms so với 280 ms ở lần đo trước) đến từ môi
+trường đo; số so sánh đáng tin là hai đường được đo trong cùng một phiên như bảng trên.

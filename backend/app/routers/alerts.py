@@ -1,8 +1,3 @@
-"""Danh sách cảnh báo và phản hồi "Đúng"/"Báo nhầm" của quản trị viên.
-
-Ngưỡng được chỉnh định kỳ bởi `scripts/retrain_from_feedback.py`, không chỉnh ngay khi bấm.
-"""
-
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 
@@ -13,8 +8,7 @@ from app.schemas import AlertFeedbackRequest, AlertOut, PaginatedAlerts
 
 router = APIRouter()
 
-# "priority": novelty × độ tin cậy × importance; "recent": mới nhất lên đầu.
-# NULLS LAST: cảnh báo không có priority_score xếp cuối.
+# NULLS LAST để cảnh báo không có priority_score xếp cuối.
 _SORTS = {
     "priority": (Alert.priority_score.desc().nulls_last(), Alert.created_at.desc()),
     "recent": (Alert.created_at.desc(),),
@@ -60,7 +54,6 @@ def submit_alert_feedback(
     if alert is None:
         raise HTTPException(status_code=404, detail="Không thấy cảnh báo")
 
-    # Cho phép đổi phản hồi; mỗi lần thêm một dòng audit_log mới.
     alert.status = "resolved" if payload.correct else "false_positive"
     alert.feedback = payload.note
 

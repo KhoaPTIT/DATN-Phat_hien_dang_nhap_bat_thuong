@@ -94,7 +94,6 @@
   background: var(--border);
 }
 
-/* Chi tiết chiến dịch */
 
 .campaign-detail__summary {
   display: flex;
@@ -130,7 +129,7 @@
   overflow: auto;
 }
 
-/* Khai báo sau .campaign-detail__panel để ghi đè: khung đồ thị không cuộn. */
+/* Khai báo sau .campaign-detail__panel để ghi đè. */
 .campaign-detail__panel--graph {
   grid-column: 1 / -1;
   max-height: none;

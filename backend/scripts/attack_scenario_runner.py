@@ -17,7 +17,7 @@ from sqlalchemy import create_engine, select
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
-from app import models  # noqa: F401 - đăng ký toàn bộ bảng vào Base.metadata trước create_all (xem alert_intelligence_sim.py)
+from app import models  # noqa: F401 - đăng ký mọi bảng vào Base.metadata trước create_all
 from app.database import Base
 from app.security import hash_password
 from ml.attack_scenarios import ScenarioSpec, all_scenarios
@@ -35,9 +35,9 @@ class ScenarioOutcome:
     expect_detectable: bool
     total_attack_steps: int
     detected: bool
-    first_detected_step: int | None  # vị trí 1-based trong attack_attempts, không tính bước baseline
+    first_detected_step: int | None
     total_alerts: int
-    mechanisms: list[str] = field(default_factory=list)  # vd ["hybrid_risk (rule=password_spray_slow)", "ml_anomaly"]
+    mechanisms: list[str] = field(default_factory=list)
 
 
 def _fresh_session_factory():
@@ -47,7 +47,6 @@ def _fresh_session_factory():
 
 
 def _wire(session_factory) -> None:
-    """Như alert_intelligence_sim._wire, thêm xoá cache rule_overrides của lần chạy trước."""
     import app.detection.pipeline as pipeline_module
     import app.detection.rate_counter as rate_counter_module
     from app.detection import hybrid_runtime, model_registry
@@ -63,7 +62,7 @@ def _wire(session_factory) -> None:
         model_registry.ensure_registered(db)
         hybrid_runtime.load_at_startup(db)
         if not hybrid_runtime.get_engine().ml_available:
-            raise RuntimeError("Không nạp được mô hình hybrid_cp2 thật — runner cần model thật để đo, không dùng fallback chỉ luật.")
+            raise RuntimeError("Không nạp được mô hình hybrid_cp2 thật, runner cần model thật để đo, không dùng fallback chỉ luật.")
     finally:
         db.close()
 
@@ -83,10 +82,7 @@ def _create_victims(session_factory, usernames: tuple[str, ...]) -> None:
 
 
 def _insert_baseline(session_factory, spec: ScenarioSpec) -> None:
-    """Chèn bước baseline thẳng thành LoginEvent kèm GeoIP, fingerprint và hồ sơ như pipeline thật.
-
-    Nếu không, mô hình địa lý-thời gian luôn thấy thiết bị và vị trí mới.
-    """
+    """Chèn baseline như pipeline thật, nếu không mô hình luôn thấy thiết bị và vị trí mới."""
     from app.detection.baseline import record_known_device_if_new, record_known_location_if_new, update_baseline_after_successful_login
     from app.detection.geoip import lookup_ip
     from app.models import LoginEvent, User
@@ -135,7 +131,6 @@ def _all_alert_mechanisms(session_factory) -> list[str]:
     db = session_factory()
     try:
         mechanisms = []
-        # Một loại cảnh báo duy nhất, phân biệt bằng luật đại diện.
         for a in db.execute(select(Alert)).scalars():
             mechanisms.append(f"hybrid_risk (rule={a.rule_id})" if a.rule_id else "hybrid_risk (chỉ ML, không luật nào khớp)")
         return mechanisms
@@ -193,13 +188,13 @@ def render(payload: dict) -> str:
     n_missed_unexpectedly = [s["title"] for s in scenarios if s["expect_detectable"] and not s["detected"]]
 
     lines = [
-        "# Thư viện tấn công mô phỏng v2 — scorecard (MR18)",
+        "# Thư viện kịch bản tấn công mô phỏng",
         "",
         "9 kịch bản mới, mỗi kịch bản hiệu chỉnh có chủ đích để vượt hẳn ngưỡng THẬT của một luật cụ thể "
         "(`docs/rule-catalog.md`), chạy qua CHÍNH pipeline thật (rule engine v2 + hybrid risk engine, model `hybrid_cp2` "
-        "thật) — mã nguồn: [`ml/attack_scenarios.py`](../backend/ml/attack_scenarios.py) (đặc tả) + "
+        "thật), mã nguồn: [`ml/attack_scenarios.py`](../backend/ml/attack_scenarios.py) (đặc tả) + "
         "[`scripts/attack_scenario_runner.py`](../backend/scripts/attack_scenario_runner.py) (chạy + đo). "
-        "Mỗi kịch bản chạy **đúng 1 lần** (không phải nhiều 'trial' — xem docstring runner: các kịch bản xác định, "
+        "Mỗi kịch bản chạy **đúng 1 lần** (không phải nhiều 'trial', xem docstring runner: các kịch bản xác định, "
         "không có nguồn ngẫu nhiên nào để lấy trung bình một cách có ý nghĩa).",
         "",
         "## Kết quả chính",
@@ -207,14 +202,14 @@ def render(payload: dict) -> str:
         f"- **{n_detected_among_expected}/{n_expected_detectable}** kịch bản được kỳ vọng phát hiện được đã thực sự có alert.",
     ]
     if n_missed_unexpectedly:
-        lines.append(f"- ⚠️ **Bỏ sót NGOÀI dự kiến** (đáng chú ý, không phải kịch bản `targeted_mimic` cố ý khó): {', '.join(n_missed_unexpectedly)}.")
+        lines.append(f"- **Bỏ sót NGOÀI dự kiến** (đáng chú ý, không phải kịch bản `targeted_mimic` cố ý khó): {', '.join(n_missed_unexpectedly)}.")
     else:
-        lines.append("- Không có kịch bản nào bị bỏ sót NGOÀI dự kiến (chỉ `targeted_mimic`, cố ý khó, có thể bị bỏ sót — xem bảng dưới).")
+        lines.append("- Không có kịch bản nào bị bỏ sót NGOÀI dự kiến (chỉ `targeted_mimic`, cố ý khó, có thể bị bỏ sót, xem bảng dưới).")
     lines += ["", "## Scorecard", "", "| Kịch bản | Luật nhắm tới | Phát hiện? | Bước phát hiện | Số alert | Cơ chế |", "|---|---|---|---|---|---|"]
     for s in scenarios:
-        detected_mark = "✅" if s["detected"] else ("➖ (cố ý khó)" if not s["expect_detectable"] else "❌")
-        step = f"{s['first_detected_step']}/{s['total_attack_steps']}" if s["first_detected_step"] else "—"
-        mechanisms = "; ".join(sorted(set(s["mechanisms"]))) or "—"
+        detected_mark = "Có" if s["detected"] else ("Không (cố ý khó)" if not s["expect_detectable"] else "Không")
+        step = f"{s['first_detected_step']}/{s['total_attack_steps']}" if s["first_detected_step"] else "-"
+        mechanisms = "; ".join(sorted(set(s["mechanisms"]))) or "-"
         lines.append(f"| {s['title']} | `{s['rule_hint']}` | {detected_mark} | {step} | {s['total_alerts']} | {mechanisms} |")
 
     lines += [
@@ -222,60 +217,60 @@ def render(payload: dict) -> str:
         "## Diễn giải",
         "",
         "- \"Bước phát hiện\" là vị trí (1-based) trong CHUỖI TẤN CÔNG (không tính các lần đăng nhập nền thiết lập lịch "
-        "sử quen thuộc trước đó) mà lần ĐẦU TIÊN xuất hiện alert — không phải \"giây\" vì tốc độ demo không phản ánh tốc "
+        "sử quen thuộc trước đó) mà lần ĐẦU TIÊN xuất hiện alert, không phải \"giây\" vì tốc độ demo không phản ánh tốc "
         "độ tấn công thật.",
-        "- ⚠️ **`ml_anomaly` (tầng 3, Tuần 7) gần như LUÔN xuất hiện, kể cả khi đăng nhập KHỚP HỆT thói quen đã thiết lập** "
-        "— xác nhận trực tiếp bằng đối chứng riêng (tài khoản có 10-35 lần đăng nhập baseline giống hệt nhau, lần tiếp "
+        "- **`ml_anomaly` (tầng 3) gần như LUÔN xuất hiện, kể cả khi đăng nhập KHỚP HỆT thói quen đã thiết lập** "
+        "- xác nhận trực tiếp bằng đối chứng riêng (tài khoản có 10-35 lần đăng nhập baseline giống hệt nhau, lần tiếp "
         "theo CÙNG IP/UA/giờ vẫn bị báo). Mô hình tầng 3 huấn luyện TOÀN CỤC trên user101-140 (`ml/generate_dataset.py`), "
-        "không huấn luyện lại riêng cho từng tài khoản mới trong kịch bản — một tài khoản hoàn toàn mới có thể tự nhiên "
+        "không huấn luyện lại riêng cho từng tài khoản mới trong kịch bản, một tài khoản hoàn toàn mới có thể tự nhiên "
         "\"trông lạ\" so với phân bố đã học dù hành vi nội tại nhất quán. Vì vậy cột \"Cơ chế\" ở trên KHÔNG coi `ml_anomaly` "
-        "là bằng chứng phát hiện ĐÚNG KIỂU tấn công — chỉ các cơ chế CÒN LẠI (luật tầng 1/2 cụ thể, `hybrid_risk` có "
+        "là bằng chứng phát hiện ĐÚNG KIỂU tấn công, chỉ các cơ chế CÒN LẠI (luật tầng 1/2 cụ thể, `hybrid_risk` có "
         "`rule=`) mới phản ánh tín hiệu THỰC SỰ đặc trưng cho kịch bản. Đây là đặc tính đã biết của tầng 3 (ngoài phạm vi "
-        "sửa của MR18 — sửa được cần huấn luyện lại/hiệu chỉnh lại ngưỡng, việc của MR6/Tuần 7), không phải bug.",
-        "- ⚠️ **Bug thật tự phát hiện khi dựng baseline cho kịch bản**: chèn lịch sử \"quen thuộc\" bằng cách ghi thẳng "
+        "sửa ở bước này; sửa được cần huấn luyện lại/hiệu chỉnh lại ngưỡng, việc của bước huấn luyện mô hình), không phải lỗi.",
+        "- **Bug thật tự phát hiện khi dựng baseline cho kịch bản**: chèn lịch sử \"quen thuộc\" bằng cách ghi thẳng "
         "`LoginEvent` (không qua pipeline) mà QUÊN tính `device_fingerprint`/GeoIP (`country`/`city`/`latitude`/"
-        "`longitude`) — giống HỆT cách `scripts/alert_intelligence_sim.py::_seed_history` (MR13) làm — khiến MỌI dòng "
+        "`longitude`), giống HỆT cách `scripts/alert_intelligence_sim.py::_seed_history` làm, khiến MỌI dòng "
         "baseline trông \"chưa từng thấy thiết bị/vị trí này\" dù được lặp lại hàng chục lần, làm sai lệch `is_new_device`/"
         "`is_new_location` (tầng 3) một cách có hệ thống. Đã sửa trong `_insert_baseline()` (tính GeoIP + "
-        "`compute_device_fingerprint` THẬT, y hệt pipeline sống sẽ làm) — CHƯA sửa ngược lại `alert_intelligence_sim.py` "
-        "(ngoài phạm vi MR18, để lại ghi chú cho lần sau). MR22: sửa đó chưa đủ — dòng nền còn phải được ghi vào "
+        "`compute_device_fingerprint` THẬT, y hệt pipeline sống sẽ làm), CHƯA sửa ngược lại `alert_intelligence_sim.py` "
+        "(để lại ghi chú cho lần sau). Về sau phát hiện sửa đó chưa đủ, dòng nền còn phải được ghi vào "
         "`known_devices`/`known_locations`/`user_baseline` như một lần đăng nhập thành công thật (đã thêm); trước đó caveat "
-        "`ml_anomaly` ở trên một phần là do chính bộ chạy kịch bản. Từ MR22 tầng 3 không còn alert riêng (nguồn `ml_geo`).",
-        "- **`rare_network_login` một mình KHÔNG đủ để tạo alert** (trả lời câu hỏi để ngỏ ở `docs/rule-catalog.md` — "
-        "\"giá trị thật đo bằng kịch bản mô phỏng ở MR18\"): kịch bản `same_country_proxy` (cùng nước, cùng thiết bị, "
-        "CHỈ đổi ASN) chỉ còn `ml_anomaly` (xem caveat trên) — trọng số hiệu chỉnh của `rare_network_login` (2,6%, "
+        "`ml_anomaly` ở trên một phần là do chính bộ chạy kịch bản. Về sau tầng 3 không còn alert riêng (nguồn `ml_geo`).",
+        "- **`rare_network_login` một mình KHÔNG đủ để tạo alert** (trả lời câu hỏi để ngỏ ở `docs/rule-catalog.md`, "
+        "\"giá trị thật đo bằng kịch bản mô phỏng\"): kịch bản `same_country_proxy` (cùng nước, cùng thiết bị, "
+        "CHỈ đổi ASN) chỉ còn `ml_anomaly` (xem caveat trên), trọng số hiệu chỉnh của `rare_network_login` (2,6%, "
         "`app/detection/hybrid/profiles/rba_calibrated.json`) một mình không đủ vượt ngưỡng `alert_at=32`. Rule ở chế độ "
         "`shadow` là hợp lý: một tín hiệu yếu, cần corroborate bởi tín hiệu khác mới đáng báo.",
-        "- **`distributed_bruteforce` được hiệu chỉnh với trọng số 0,0** (mẫu val chỉ 2 dòng — "
+        "- **`distributed_bruteforce` được hiệu chỉnh với trọng số 0,0** (mẫu val chỉ 2 dòng, "
         "`rba_calibrated.json`), nghĩa là rule này KHÔNG ĐÓNG GÓP GÌ cho điểm hybrid dù khớp rõ ràng. Kịch bản "
-        "`distributed_botnet` vẫn được phát hiện — nhưng qua `impossible_travel` (tầng 1), một hệ quả CỦA VIỆC chọn IP "
+        "`distributed_botnet` vẫn được phát hiện, nhưng qua `impossible_travel` (tầng 1), một hệ quả CỦA VIỆC chọn IP "
         "botnet cách xa nhau về địa lý, KHÔNG PHẢI vì `distributed_bruteforce` được nhận diện. Một botnet dùng hạ tầng "
         "CÙNG khu vực địa lý (vẫn nhiều IP/ASN khác nhau nhưng không kích hoạt di chuyển bất khả thi) nhiều khả năng sẽ "
-        "KHÔNG bị bắt qua đường này — chưa kiểm chứng trực tiếp (xem Giới hạn).",
+        "KHÔNG bị bắt qua đường này, chưa kiểm chứng trực tiếp (xem Giới hạn).",
         "- **`username_enumeration` (weight mặc định 0,05, chưa hiệu chỉnh) không tạo alert nào** dù vượt hẳn ngưỡng "
-        "riêng của rule (10 tên >> 8) — không có luật tầng 1 nào dự phòng cho việc dò danh sách tài khoản (khác "
+        "riêng của rule (10 tên >> 8), không có luật tầng 1 nào dự phòng cho việc dò danh sách tài khoản (khác "
         "`impossible_travel`/`brute_force`/`credential_stuffing`, đều có bản gốc tầng 1). Đây là BỎ SÓT THẬT, đáng để ý "
         "khi ưu tiên hiệu chỉnh lại rule ở các MR sau.",
-        "- `targeted_mimic` CỐ Ý thiết kế khó (không luật enforce nào có lý do khớp, chỉ còn tín hiệu ML yếu) — đây là "
-        "kịch bản \"ML dẫn đầu\" mà MR13 (`scripts/alert_intelligence_sim.py`) đã để ngỏ cho MR18. Bị gắn cờ (qua "
-        "`ml_anomaly`/`hybrid_risk` chỉ ML) — nhưng xem caveat `ml_anomaly` ở trên: KHÔNG thể khẳng định chắc đây là "
+        "- `targeted_mimic` CỐ Ý thiết kế khó (không luật enforce nào có lý do khớp, chỉ còn tín hiệu ML yếu), đây là "
+        "kịch bản \"ML dẫn đầu\" mà `scripts/alert_intelligence_sim.py` đã để ngỏ. Bị gắn cờ (qua "
+        "`ml_anomaly`/`hybrid_risk` chỉ ML), nhưng xem caveat `ml_anomaly` ở trên: KHÔNG thể khẳng định chắc đây là "
         "phát hiện ĐÚNG kiểu mô phỏng tinh vi, hay lại là hiệu ứng tài khoản mới. Kết quả mơ hồ này TỰ NÓ là một phát "
         "hiện trung thực đáng ghi nhận, không phải một câu trả lời gọn gàng.",
         "",
         "## Giới hạn",
         "",
-        "- Mỗi kịch bản chạy 1 lần với tham số đã hiệu chỉnh để vượt HẲN ngưỡng (không sát ngưỡng) — KHÔNG đo được độ "
+        "- Mỗi kịch bản chạy 1 lần với tham số đã hiệu chỉnh để vượt HẲN ngưỡng (không sát ngưỡng), KHÔNG đo được độ "
         "NHẠY ở biên (vd `password_spray_slow` với đúng 15 tài khoản thay vì 18 có còn bắt được không).",
-        "- Chưa kiểm chứng biến thể \"botnet CÙNG khu vực địa lý\" cho `distributed_botnet` (xem Diễn giải) — nghi ngờ "
+        "- Chưa kiểm chứng biến thể \"botnet CÙNG khu vực địa lý\" cho `distributed_botnet` (xem Diễn giải), nghi ngờ "
         "có căn cứ (trọng số 0,0 + không có rule dự phòng) nhưng chưa đo trực tiếp bằng một kịch bản chính thức.",
         "- `ml_anomaly` (tầng 3) báo động gần như luôn luôn cho tài khoản MỚI bất kể có tấn công hay không (xem Diễn "
-        "giải) — làm giảm giá trị của cột \"Cơ chế\" cho những kịch bản CHỈ có `ml_anomaly`; cần tài khoản có lịch sử "
+        "giải), làm giảm giá trị của cột \"Cơ chế\" cho những kịch bản CHỈ có `ml_anomaly`; cần tài khoản có lịch sử "
         "SÂU hơn (bằng hoặc hơn phạm vi huấn luyện tầng 3, 30-55 lần/user) hoặc hiệu chỉnh lại ngưỡng tầng 3 mới đo được "
-        "chính xác — ngoài phạm vi MR18.",
-        "- IP CÔNG KHAI THẬT nhưng KHÔNG PHẢI hạ tầng tấn công thật — GeoIP/ASN thật, hành vi tấn công là dàn dựng.",
-        "- Không đo trên nhiều tài khoản nạn nhân/hồ sơ lịch sử khác nhau cho mỗi kịch bản — 1 nạn nhân mẫu/kịch bản.",
+        "chính xác, ngoài phạm vi bước này.",
+        "- IP CÔNG KHAI THẬT nhưng KHÔNG PHẢI hạ tầng tấn công thật, GeoIP/ASN thật, hành vi tấn công là dàn dựng.",
+        "- Không đo trên nhiều tài khoản nạn nhân/hồ sơ lịch sử khác nhau cho mỗi kịch bản, 1 nạn nhân mẫu/kịch bản.",
         "- Dùng làm dữ liệu cho \"mô hình B\" (địa lý-thời gian): xem mục riêng trong "
-        "[`docs/model-b-geo-time.md`](model-b-geo-time.md).",
+        "[`docs/ml-geo-model.md#kieu-bat-thuong-bo-sung`](ml-geo-model.md#kieu-bat-thuong-bo-sung).",
         "",
     ]
     return "\n".join(lines)

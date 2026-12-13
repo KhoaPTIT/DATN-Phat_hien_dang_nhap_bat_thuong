@@ -1,7 +1,4 @@
-"""Đặc trưng hành vi cho mô hình địa lý-thời gian (tầng 3).
-
-Đặc trưng chỉ dùng lịch sử trước sự kiện; bản offline và bản realtime phải cho cùng kết quả.
-"""
+"""Đặc trưng cho mô hình địa lý thời gian; chỉ dùng lịch sử trước sự kiện, bản offline và realtime phải cho cùng kết quả."""
 
 from __future__ import annotations
 
@@ -24,19 +21,17 @@ FEATURE_NAMES = [
     "distance_km_from_home",
 ]
 
-# Giá trị mặc định khi chưa có lịch sử: coi như đã lâu không đăng nhập.
+# Chưa có lịch sử thì coi như đã lâu không đăng nhập.
 _NO_HISTORY_MINUTES_SINCE_LAST = 24 * 60.0
 
 
 @dataclass
 class UserHistoryState:
-    """Trạng thái tích luỹ của một user, cập nhật theo thời gian tăng dần."""
-
-    known_locations: set = field(default_factory=set)  # {(country, city)}
-    known_devices: set = field(default_factory=set)  # {device_fingerprint}
-    login_hours: list = field(default_factory=list)  # giờ (float) các lần login trước đó
-    recent_timestamps: list = field(default_factory=list)  # datetime các lần login trước đó
-    home_location: tuple | None = None  # (lat, lon), vị trí lần đăng nhập đầu tiên có geo
+    known_locations: set = field(default_factory=set)
+    known_devices: set = field(default_factory=set)
+    login_hours: list = field(default_factory=list)
+    recent_timestamps: list = field(default_factory=list)
+    home_location: tuple | None = None
 
 
 def compute_features(
@@ -49,7 +44,6 @@ def compute_features(
     device_fingerprint: str | None,
     created_at: datetime,
 ) -> dict:
-    """Vector đặc trưng cho một lần đăng nhập từ `state`; gọi update_state() sau khi tính."""
     hour = created_at.hour + created_at.minute / 60
     hour_sin = math.sin(2 * math.pi * hour / 24)
     hour_cos = math.cos(2 * math.pi * hour / 24)
@@ -102,7 +96,6 @@ def update_state(
     device_fingerprint: str | None,
     created_at: datetime,
 ) -> None:
-    """Cập nhật lịch sử bằng sự kiện vừa tính."""
     if country is not None:
         state.known_locations.add((country, city))
     if device_fingerprint is not None:
@@ -128,10 +121,7 @@ def compute_realtime_features(
     device_fingerprint: str | None,
     created_at: datetime,
 ) -> dict:
-    """Bản realtime của compute_features(), tính từ DB cho pipeline.
-
-    Phải cho cùng kết quả với bản offline và phải gọi trước khi cập nhật baseline của lần đăng nhập này.
-    """
+    """Phải gọi trước khi cập nhật baseline của lần đăng nhập này để khớp với bản offline."""
     # Import trễ để tránh vòng lặp import.
     from app.detection.baseline import is_known_device, is_known_location
     from app.models import LoginEvent, completed_login
@@ -150,8 +140,7 @@ def compute_realtime_features(
     is_new_location = 0.0 if is_known_location(db, user_id, country, city) else 1.0
     is_new_device = 0.0 if is_known_device(db, user_id, device_fingerprint) else 1.0
 
-    # Chặn `created_at < created_at` vì pipeline đã ghi lần thử hiện tại trước khi gọi; thiếu chặn trên thì
-    # `minutes_since_last_login` luôn bằng 0 ở luồng thật, lệch với lúc train.
+    # Chặn created_at nhỏ hơn lần hiện tại vì pipeline đã ghi lần thử trước khi gọi.
     previous_event = (
         db.query(LoginEvent)
         .filter(LoginEvent.user_id == user_id, completed_login(), LoginEvent.created_at < created_at)
@@ -159,7 +148,7 @@ def compute_realtime_features(
         .first()
     )
     if previous_event is not None:
-        # SQLite có thể mất tzinfo nên chuẩn hoá cả hai về UTC trước khi trừ.
+        # SQLite có thể mất tzinfo nên chuẩn hoá về UTC trước khi trừ.
         minutes_since_last = max((ensure_utc(created_at) - ensure_utc(previous_event.created_at)).total_seconds() / 60, 0.0)
     else:
         minutes_since_last = _NO_HISTORY_MINUTES_SINCE_LAST

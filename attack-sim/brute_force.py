@@ -17,7 +17,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--target", required=True, help="Username bị tấn công")
     parser.add_argument("--attempts", type=int, default=DEFAULT_ATTEMPTS)
-    add_common_args(parser, default_source_ip="203.0.113.10")  # TEST-NET-3 (RFC 5737)
+    add_common_args(parser, default_source_ip="203.0.113.10")
     args = parser.parse_args()
 
     print(f"[brute_force] Bắn {args.attempts} lần sai mật khẩu vào tài khoản '{args.target}'...")

@@ -1,5 +1,3 @@
-"""Báo cáo tinh chỉnh luật: chọn bậc chỉ trên train, gộp bộ luật, ngân sách đơn điệu, định dạng tài liệu và hồ sơ."""
-
 import json
 
 import numpy as np
@@ -13,7 +11,6 @@ from ml.rba.rule_tuning import LADDERS
 
 
 def synthetic_frame(n: int = 6_000, seed: int = 0) -> pd.DataFrame:
-    """Dòng bình thường khớp thưa ở bậc thấp, dòng tấn công khớp nhiều ở bậc cao; thêm 12 ca ATO."""
     rng = np.random.default_rng(seed)
     partition = rng.choice(["train", "val", "test", "late"], size=n, p=[0.5, 0.15, 0.2, 0.15])
     attack = rng.random(n) < 0.08
@@ -29,9 +26,9 @@ def synthetic_frame(n: int = 6_000, seed: int = 0) -> pd.DataFrame:
     is_attack = df["is_attack_ip"].to_numpy() | df["is_ato"].to_numpy()
     for ladder in LADDERS:
         level = np.zeros(len(df), dtype=np.uint8)
-        alive = rng.random(len(df)) < np.where(is_attack, 0.7, 0.35)  # xác suất khớp ở bậc lỏng nhất
+        alive = rng.random(len(df)) < np.where(is_attack, 0.7, 0.35)
         level[alive] = 1
-        for rung in range(2, len(ladder.rungs) + 1):  # mỗi bậc chặt hơn giữ lại 55% (dòng tấn công 80%)
+        for rung in range(2, len(ladder.rungs) + 1):
             alive &= rng.random(len(df)) < np.where(is_attack, 0.8, 0.55)
             level[alive] = rung
         df[ladder.column] = level
@@ -58,7 +55,7 @@ def test_every_ladder_gets_a_row_per_rung_and_partition(payload):
         for row in entry["rungs"]:
             assert set(RT.PARTITIONS) <= set(row) and set(row["ato"]) == {"past", "future", "all"} and row["train"]["fa10k"] >= 0
         fa = [row["train"]["fa10k"] for row in entry["rungs"]]
-        assert all(a >= b - 1e-9 for a, b in zip(fa, fa[1:])), f"{ladder.name}: bậc chặt hơn không được báo nhầm nhiều hơn"  # lồng nhau -> đơn điệu
+        assert all(a >= b - 1e-9 for a, b in zip(fa, fa[1:])), f"{ladder.name}: bậc chặt hơn không được báo nhầm nhiều hơn"
 
 
 def _independent_fa(frame, part, column, rung):
@@ -73,11 +70,10 @@ def test_both_procedures_are_recomputed_independently(frame, payload):
         both = next((r for r in range(1, len(ladder.rungs) + 1) if max(_independent_fa(frame, p, ladder.column, r) for p in ("train", "val")) <= RT.PRIMARY_BUDGET), None)
         selected = payload["ladders"][ladder.name]["selected"]
         assert selected["train_only"][str(RT.PRIMARY_BUDGET)] == only and selected["train_val"][str(RT.PRIMARY_BUDGET)] == both, ladder.name
-        assert both is None or only is None or both >= only  # thêm điều kiện không bao giờ làm bậc lỏng hơn
+        assert both is None or only is None or both >= only
 
 
 def test_selection_never_looks_at_test_late_or_ato_and_the_original_procedure_not_even_at_val(frame):
-    """Quy trình đặt trước chỉ dùng train, quy trình sửa dùng train và val; không bao giờ dùng test, late hay ATO."""
     subset = LADDERS[:3]
 
     def payload_with(zeroed):
@@ -95,15 +91,15 @@ def test_selection_never_looks_at_test_late_or_ato_and_the_original_procedure_no
     beyond_selection, without_val = payload_with(["test", "late", "ato"]), payload_with(["val", "test", "late", "ato"])
     for ladder in subset:
         b = baseline["ladders"][ladder.name]["selected"]
-        assert beyond_selection["ladders"][ladder.name]["selected"] == b  # cả hai quy trình bất biến khi test/late/ATO bị xoá
-        assert without_val["ladders"][ladder.name]["selected"]["train_only"] == b["train_only"]  # quy trình đặt trước bất biến cả khi val bị xoá
+        assert beyond_selection["ladders"][ladder.name]["selected"] == b
+        assert without_val["ladders"][ladder.name]["selected"]["train_only"] == b["train_only"]
 
 
 def test_a_stricter_budget_never_selects_a_looser_rung(payload):
     for name, entry in payload["ladders"].items():
         for procedure in ("train_only", "train_val"):
-            picked = [entry["selected"][procedure][str(b)] for b in payload["budgets"]]  # ngân sách 2, 5, 10: tăng dần
-            as_number = [len(entry["rungs"]) + 1 if p is None else p for p in picked]  # không chọn được nghĩa là chặt hơn mọi bậc
+            picked = [entry["selected"][procedure][str(b)] for b in payload["budgets"]]
+            as_number = [len(entry["rungs"]) + 1 if p is None else p for p in picked]
             assert as_number[0] >= as_number[1] >= as_number[2], (name, procedure)
 
 
@@ -115,12 +111,12 @@ def test_the_rule_sets_are_unions_of_their_member_ladders(frame, payload):
         flagged = RP.union_flags(frame, members, parts["test"].index)
         assert payload["sets"][key]["test"] == parts["test"].metrics(flagged)
     default = payload["sets"]["default_enforce"]["members"]
-    assert set(default) == {l.name for l in LADDERS if l.rule_id not in shadow_by_default}  # chỉ luật mặc định enforce
+    assert set(default) == {l.name for l in LADDERS if l.rule_id not in shadow_by_default}
     assert all(default[l.name] == l.default_rung for l in LADDERS if l.name in default)
     assert set(payload["sets"]["tuned_enforce"]["members"]) <= set(payload["sets"]["tuned_all"]["members"])
     for key in ("train_only_enforce", "tuned_enforce"):
         assert set(payload["sets"][key]["members"]) <= {l.name for l in LADDERS if l.rule_id not in shadow_by_default}
-    assert not set(payload["sets"]["tuned_all"]["members"]) & set(RT.PROFILE_EXCLUDED)  # bậc thang bị loại không vào hồ sơ
+    assert not set(payload["sets"]["tuned_all"]["members"]) & set(RT.PROFILE_EXCLUDED)
     chosen_train_only = {n for n, e in payload["ladders"].items() if e["selected"]["train_only"][str(RT.PRIMARY_BUDGET)] is not None}
     assert set(payload["transfer"]["held"]) | set(payload["transfer"]["failed"]) == chosen_train_only and not set(payload["transfer"]["held"]) & set(payload["transfer"]["failed"])
 
@@ -138,12 +134,12 @@ def test_a_rule_without_any_usable_rung_becomes_shadow_in_the_profile(payload):
 def test_the_document_reports_defaults_selection_sets_and_limits(payload):
     text = RP.render(payload)
     for expected in (
-        "# Tinh chỉnh ngưỡng luật trên train RBA (MR10)", "## 1. Cách làm, quy trình sửa", "## 2. Kết quả theo từng luật", "## 3. Bộ luật gộp", "## 4. Bậc thang bị loại khỏi hồ sơ",
-        "## 5. Chi tiết từng bậc thang", "## 6. Luật không đánh giá được", "## 7. Giới hạn", "`brute_force`", "`credential_stuffing/asn`", "`dormant_account_login`", "◀", "hồ sơ (enforce)",
+        "# Tinh chỉnh ngưỡng luật trên train RBA", "## 1. Cách làm, quy trình sửa", "## 2. Kết quả theo từng luật", "## 3. Bộ luật gộp", "## 4. Bậc thang bị loại khỏi hồ sơ",
+        "## 5. Chi tiết từng bậc thang", "## 6. Luật không đánh giá được", "## 7. Giới hạn", "`brute_force`", "`credential_stuffing/asn`", "`dormant_account_login`", "(mặc định", "hồ sơ (enforce)",
         "chỉ train (enforce)", "ATO quá khứ", "username_enumeration", "Cỡ mẫu", "Quy trình sửa", "Quy trình đặt trước", "Chuyển giao của quy trình đặt trước",
     ):
         assert expected in text, expected
-    assert "✔" in text or all(entry["selected"]["train_only"][str(RT.PRIMARY_BUDGET)] is None for entry in payload["ladders"].values())
+    assert "(chọn: chỉ train" in text.split("## 5. Chi tiết từng bậc thang")[1] or all(entry["selected"]["train_only"][str(RT.PRIMARY_BUDGET)] is None for entry in payload["ladders"].values())
 
 
 def test_run_writes_the_document_profile_and_json(tmp_path, frame, monkeypatch):

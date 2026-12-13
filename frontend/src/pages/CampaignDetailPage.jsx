@@ -6,10 +6,8 @@ import { apiClient } from "../services/api";
 import { familyLabel } from "../services/risk";
 import "./CampaignsPage.css";
 
-// Chi tiết một chiến dịch: tài khoản bị nhắm, dòng thời gian, đồ thị liên kết.
 export default function CampaignDetailPage() {
   const { campaignId } = useParams();
-  // Kết quả gắn với chiến dịch đã tải; đổi chiến dịch thì kết quả cũ không còn khớp nên tự hiện trạng thái đang tải.
   const [loaded, setLoaded] = useState({ campaignId: null, campaign: null, error: null });
   const { campaign, error } = loaded.campaignId === campaignId ? loaded : { campaign: null, error: null };
 
