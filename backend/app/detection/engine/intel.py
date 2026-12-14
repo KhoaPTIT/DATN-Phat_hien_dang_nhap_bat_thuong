@@ -12,6 +12,7 @@ from app.detection.engine.types import LoginAttempt
 
 DEFAULT_DIR = Path(__file__).resolve().parents[3] / "threat_intel"
 TOR_FILE, DATACENTER_FILE, VPN_FILE = "tor_exit_ips.txt", "datacenter_cidrs.txt", "vpn_cidrs.txt"
+TOR_IPV6_FILE = "tor_exit_ipv6.txt"
 # IP thuộc ASN hosting cũng coi là datacenter vì dải CIDR không đầy đủ.
 DATACENTER_ASN_FILE = "datacenter_asns.txt"
 
@@ -59,6 +60,17 @@ def _read_lines(path: Path) -> list[str] | None:
     return [line.strip() for line in path.read_text(encoding="utf-8").splitlines() if line.strip() and not line.startswith("#")]
 
 
+def _normalize_ip(value: str) -> str | None:
+    """Dạng chuẩn để so khớp: IPv6 rút gọn chữ thường, ::ffff:a.b.c.d về IPv4."""
+    try:
+        address = ipaddress.ip_address(str(value).strip())
+    except ValueError:
+        return None
+    if address.version == 6 and address.ipv4_mapped is not None:
+        address = address.ipv4_mapped
+    return str(address)
+
+
 @dataclass
 class ThreatIntel:
     tor: frozenset[str] = frozenset()
@@ -72,6 +84,8 @@ class ThreatIntel:
     def load(cls, directory: Path | str | None = None) -> "ThreatIntel":
         folder = Path(directory) if directory is not None else DEFAULT_DIR
         tor, datacenter, vpn = (_read_lines(folder / name) for name in (TOR_FILE, DATACENTER_FILE, VPN_FILE))
+        tor_v6 = _read_lines(folder / TOR_IPV6_FILE)
+        tor_all = None if tor is None and tor_v6 is None else frozenset(_normalize_ip(x) or x for x in (*(tor or ()), *(tor_v6 or ())))
         asn_lines = _read_lines(folder / DATACENTER_ASN_FILE)
         datacenter_asns = frozenset(a for a in (parse_asn(line) for line in asn_lines or ()) if a is not None)
         fetched_at = None
@@ -83,16 +97,16 @@ class ThreatIntel:
             except (ValueError, KeyError, TypeError):
                 fetched_at = None
         return cls(
-            tor=frozenset(tor or ()),
+            tor=tor_all or frozenset(),
             datacenter=CidrSet(datacenter or ()),
             vpn=CidrSet(vpn or ()),
-            loaded={"tor": tor is not None, "datacenter": datacenter is not None or asn_lines is not None, "vpn": vpn is not None},
+            loaded={"tor": tor_all is not None, "datacenter": datacenter is not None or asn_lines is not None, "vpn": vpn is not None},
             fetched_at=fetched_at,
             datacenter_asns=datacenter_asns,
         )
 
     def is_tor(self, ip: str) -> bool:
-        return ip in self.tor
+        return ip in self.tor or _normalize_ip(ip) in self.tor
 
     def in_datacenter(self, ip: str, asn: int | None = None) -> bool:
         return ip in self.datacenter or (asn is not None and asn in self.datacenter_asns)

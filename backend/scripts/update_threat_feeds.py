@@ -24,6 +24,14 @@ class Feed:
 
 FEEDS = [
     Feed("tor_exit_ips.txt", "Tor Project, bulk exit list", "https://check.torproject.org/torbulkexitlist", "ip"),
+    # Bulk exit list chỉ có IPv4. Onionoo không đo địa chỉ thoát IPv6 nên lấy IPv6 của relay có cờ Exit
+    # và chính sách thoát IPv6 cho phép ít nhất một cổng; relay không thoát IPv6 bị loại.
+    Feed(
+        "tor_exit_ipv6.txt",
+        "Tor Project Onionoo, IPv6 của exit relay có chính sách thoát IPv6",
+        "https://onionoo.torproject.org/details?running=true&flag=Exit&fields=or_addresses,exit_policy_v6_summary",
+        "onionoo_exit_v6",
+    ),
     Feed(
         "datacenter_cidrs.txt",
         "X4BNet lists_vpn, datacenter IPv4",
@@ -39,7 +47,35 @@ FEEDS = [
 ]
 
 
+def _exits_ipv6(summary: object) -> bool:
+    if not isinstance(summary, dict):
+        return False
+    if summary.get("accept"):
+        return True
+    reject = summary.get("reject")
+    return bool(reject) and reject != ["1-65535"]
+
+
+def parse_onionoo_exit_v6(text: str) -> tuple[list[str], int]:
+    relays = json.loads(text).get("relays") or []
+    found: set[str] = set()
+    invalid = 0
+    for relay in relays:
+        if not _exits_ipv6(relay.get("exit_policy_v6_summary")):
+            continue
+        for addr in relay.get("or_addresses") or ():
+            if not addr.startswith("["):
+                continue
+            try:
+                found.add(str(ipaddress.IPv6Address(addr[1 : addr.index("]")])))
+            except ValueError:
+                invalid += 1
+    return sorted(found), invalid
+
+
 def parse_feed_text(text: str, kind: str) -> tuple[list[str], int]:
+    if kind == "onionoo_exit_v6":
+        return parse_onionoo_exit_v6(text)
     valid: list[str] = []
     invalid = 0
     for raw in text.splitlines():
